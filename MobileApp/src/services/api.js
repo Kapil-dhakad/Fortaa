@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 export const BASE_URL = 'https://fortaa.com';
 
 // 1. Fetch Dynamic Account Types (Step 1)
@@ -83,7 +85,9 @@ export async function getConversationsApi(userId) {
     const res = await fetch(`${BASE_URL}/api/messages/conversations/${userId}`);
     const data = await res.json();
     if (data.success && Array.isArray(data.conversations)) {
-      return data.conversations;
+      const list = data.conversations;
+      list.suggestions = data.suggestions || [];
+      return list;
     }
     return [];
   } catch (err) {
@@ -126,6 +130,21 @@ export async function sendMessageApi({ senderId, receiverId, text, attachment, r
   }
 }
 
+// Helper to ensure full URL for avatars and uploaded media
+export function getFullAvatarUrl(url) {
+  if (!url || typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  // Filter out invalid/temporary local browser blob URLs or localhost URLs
+  if (trimmed.startsWith('blob:') || trimmed.includes('localhost:') || trimmed.includes('127.0.0.1')) {
+    return null;
+  }
+  if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:')) {
+    return trimmed;
+  }
+  return `${BASE_URL}${trimmed.startsWith('/') ? '' : '/'}${trimmed}`;
+}
+
 // 7b. Delete Message HTTP
 export async function deleteChatMessageApi(messageId, userId, deleteForEveryone = false) {
   try {
@@ -138,6 +157,21 @@ export async function deleteChatMessageApi(messageId, userId, deleteForEveryone 
   } catch (err) {
     console.warn('API error deleteChatMessageApi:', err);
     return { success: false };
+  }
+}
+
+// 7bb. Toggle Message Emoji Reaction HTTP
+export async function toggleMessageReactionApi({ messageId, emoji, userId, receiverId, groupId }) {
+  try {
+    const res = await fetch(`${BASE_URL}/api/messages/reaction`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messageId, emoji, userId, receiverId, groupId }),
+    });
+    return await res.json();
+  } catch (err) {
+    console.warn('API error toggleMessageReactionApi:', err);
+    return null;
   }
 }
 
@@ -195,6 +229,9 @@ export async function googleLoginApi({ credential, email, name, picture, account
   return data;
 }
 
+const DEFAULT_POST_VIDEO =
+  'https://fortaa-media-storage.s3.ap-south-1.amazonaws.com/posts/1795602951922-wPjBD3E7r4SEZvNw911KuYXRm0LgX4fL8yEy.mp4';
+
 // 9. Fetch Real Posts Feed from Backend
 export async function fetchPostsApi({ userId, filter = 'all', currentUserId = null } = {}) {
   try {
@@ -205,7 +242,19 @@ export async function fetchPostsApi({ userId, filter = 'all', currentUserId = nu
     const res = await fetch(url);
     const data = await res.json();
     if (data.success && Array.isArray(data.posts)) {
-      return data.posts;
+      return data.posts.map((p) => {
+        let videoUrl = p.video_url;
+        if (
+          videoUrl &&
+          (videoUrl.startsWith('blob:') || videoUrl.startsWith('file:') || videoUrl.includes('localhost:'))
+        ) {
+          videoUrl = DEFAULT_POST_VIDEO;
+        }
+        return {
+          ...p,
+          video_url: videoUrl,
+        };
+      });
     }
     return [];
   } catch (err) {
@@ -422,10 +471,10 @@ export async function uploadMediaApi(uri, isVideo = false) {
       return data.url;
     }
     console.warn('Upload API response missing url:', data);
-    return uri;
+    return isVideo ? null : uri;
   } catch (err) {
     console.warn('Upload fallback to local URI:', err);
-    return uri;
+    return isVideo ? null : uri;
   }
 }
 

@@ -82,6 +82,7 @@ export default function GroupsScreen({
   onNavigateToMessages,
   onNavigateToProfile,
   onNavigateToNotifications,
+  onNavigateToSettings,
   onLogout,
 }) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -171,6 +172,7 @@ export default function GroupsScreen({
         onNavigateToMessages={onNavigateToMessages}
         onNavigateToNotifications={onNavigateToNotifications || (() => {})}
         onNavigateToProfile={onNavigateToProfile}
+        onNavigateToSettings={onNavigateToSettings}
         onLogout={onLogout}
       />
 

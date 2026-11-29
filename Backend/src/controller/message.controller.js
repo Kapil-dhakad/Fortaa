@@ -435,6 +435,25 @@ async function sendMessageHttp(req, res) {
       [Number(senderId), Number(receiverId), payloadToSave]
     );
 
+    const savedRow = insertRes.rows[0];
+    const finalMsg = {
+      ...savedRow,
+      text: cleanText,
+      attachment: attachment || null,
+    };
+
+    // Broadcast in real-time via Socket.IO to receiver and sender rooms
+    try {
+      const { getIO } = require('../socket/chat.socket');
+      const io = getIO();
+      if (io) {
+        io.to(`room_${String(receiverId)}`).emit('new_message', finalMsg);
+        io.to(`room_${String(senderId)}`).emit('new_message', finalMsg);
+      }
+    } catch (sockErr) {
+      console.warn('[HTTP sendMessage socket emit warning]:', sockErr.message);
+    }
+
     // Trigger smart email notification if recipient is away (Throttled to 1 email / 30min per sender)
     handleNewMessageEmailNotification({
       senderId: Number(senderId),
@@ -447,11 +466,7 @@ async function sendMessageHttp(req, res) {
 
     return res.status(201).json({
       success: true,
-      message: {
-        ...insertRes.rows[0],
-        text: cleanText,
-        attachment: attachment || null,
-      },
+      message: finalMsg,
     });
   } catch (error) {
     console.error('[sendMessageHttp Error]:', error);
@@ -709,6 +724,68 @@ async function reportChat(req, res) {
   }
 }
 
+/**
+ * Toggle emoji reaction on message via HTTP
+ */
+async function toggleReactionHttp(req, res) {
+  try {
+    const { messageId, emoji, userId, receiverId, groupId } = req.body;
+    if (!messageId || !userId) {
+      return res.status(400).json({ success: false, message: 'messageId and userId required' });
+    }
+
+    let updatedReactions = {};
+    if (db.isDBConnected()) {
+      try {
+        const msgRes = await db.query('SELECT reactions FROM messages WHERE id = $1', [Number(messageId)]);
+        if (msgRes.rows.length > 0 && msgRes.rows[0].reactions) {
+          const raw = msgRes.rows[0].reactions;
+          updatedReactions = typeof raw === 'object' ? { ...raw } : JSON.parse(raw || '{}');
+        }
+        if (emoji) {
+          if (updatedReactions[String(userId)] === emoji) {
+            delete updatedReactions[String(userId)];
+          } else {
+            updatedReactions[String(userId)] = emoji;
+          }
+        } else {
+          delete updatedReactions[String(userId)];
+        }
+        await db.query('UPDATE messages SET reactions = $1 WHERE id = $2', [
+          JSON.stringify(updatedReactions),
+          Number(messageId),
+        ]);
+      } catch (err) {
+        console.warn('[toggleReactionHttp DB warning]:', err.message);
+      }
+    } else {
+      if (emoji) updatedReactions[String(userId)] = emoji;
+    }
+
+    try {
+      const { getIO } = require('../socket/chat.socket');
+      const io = getIO();
+      if (io) {
+        const reactionEvent = {
+          messageId: Number(messageId),
+          emoji,
+          senderId: Number(userId),
+          reactions: updatedReactions,
+          receiverId: receiverId ? Number(receiverId) : null,
+          groupId: groupId || null,
+        };
+        if (receiverId) io.to(`room_${String(receiverId)}`).emit('message_reaction', reactionEvent);
+        io.to(`room_${String(userId)}`).emit('message_reaction', reactionEvent);
+      }
+    } catch {}
+
+    return res.status(200).json({ success: true, reactions: updatedReactions });
+  } catch (error) {
+    console.error('[toggleReactionHttp error]:', error);
+    return res.status(500).json({ success: false, message: 'Failed to toggle reaction' });
+  }
+}
+
 module.exports = {
   getConversations,
   getChatHistory,
@@ -719,5 +796,6 @@ module.exports = {
   toggleBlockUser,
   getBlockStatus,
   reportChat,
+  toggleReactionHttp,
 };
 

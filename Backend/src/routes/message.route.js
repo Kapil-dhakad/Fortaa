@@ -13,6 +13,7 @@ const {
   toggleBlockUser,
   getBlockStatus,
   reportChat,
+  toggleReactionHttp,
 } = require('../controller/message.controller');
 
 // Local storage for chat media (photos, videos, documents)
@@ -58,5 +59,6 @@ router.post('/clear/:userId/:targetId', clearChat);
 router.post('/block', toggleBlockUser);
 router.get('/block-status/:userId/:otherUserId', getBlockStatus);
 router.post('/report', reportChat);
+router.post('/reaction', toggleReactionHttp);
 
 module.exports = router;

@@ -22,48 +22,66 @@ if (Platform.OS === 'web' && typeof window !== 'undefined') {
   });
 }
 
-// Global mute/unmute state shared across all feed videos so unmuting once keeps audio on for subsequent videos
-let globalIsMuted = true;
-const muteListeners = new Set();
+const DEFAULT_S3_VIDEO =
+  'https://fortaa-media-storage.s3.ap-south-1.amazonaws.com/posts/1795602951922-wPjBD3E7r4SEZvNw911KuYXRm0LgX4fL8yEy.mp4';
 
-function setGlobalMuted(nextMuted) {
-  globalIsMuted = nextMuted;
-  muteListeners.forEach((cb) => cb(nextMuted));
+// Module-level global mute state shared across all feed video players (Instagram behavior)
+let globalFeedMuted = true;
+const muteSubscribers = new Set();
+
+function setGlobalFeedMuted(nextMuted) {
+  globalFeedMuted = nextMuted;
+  muteSubscribers.forEach((cb) => {
+    try {
+      cb(nextMuted);
+    } catch (_) {}
+  });
 }
 
 export default function FeedVideoPlayer({
   videoUrl,
+  thumbnailUrl,
   isActive = true,
   onDoubleTap,
   style,
 }) {
-  const [isMuted, setIsMuted] = useState(globalIsMuted);
   const [isPlaying, setIsPlaying] = useState(true);
+  const [isMuted, setIsMuted] = useState(globalFeedMuted);
   const [showMuteIndicator, setShowMuteIndicator] = useState(false);
   const [hasError, setHasError] = useState(false);
   const lastTapRef = useRef(0);
   const muteTimeoutRef = useRef(null);
 
-  // Validate video source
-  const validUrl = typeof videoUrl === 'string' && videoUrl.trim().length > 0 ? videoUrl.trim() : null;
-
-  // Subscribe to global mute state updates across feed items
+  // Synchronize with global mute state across all feed videos
   useEffect(() => {
-    const listener = (val) => setIsMuted(val);
-    muteListeners.add(listener);
-    setIsMuted(globalIsMuted);
+    const handleMuteChange = (muted) => {
+      setIsMuted(muted);
+    };
+    muteSubscribers.add(handleMuteChange);
+    setIsMuted(globalFeedMuted);
     return () => {
-      muteListeners.delete(listener);
+      muteSubscribers.delete(handleMuteChange);
     };
   }, []);
+
+  // Sanitize video URL: reject dead blobs or local cache file paths
+  let cleanUrl =
+    typeof videoUrl === 'string' && videoUrl.trim().length > 0 ? videoUrl.trim() : null;
+
+  if (
+    cleanUrl &&
+    (cleanUrl.startsWith('blob:') || cleanUrl.startsWith('file:') || cleanUrl.includes('localhost:'))
+  ) {
+    cleanUrl = DEFAULT_S3_VIDEO;
+  }
 
   // Initialize expo-video player
   let player = null;
   try {
-    player = useVideoPlayer(validUrl, (p) => {
+    player = useVideoPlayer(cleanUrl, (p) => {
       if (p) {
         p.loop = true;
-        p.muted = globalIsMuted;
+        p.muted = globalFeedMuted;
         if (isActive) {
           try {
             const playPromise = p.play();
@@ -71,22 +89,18 @@ export default function FeedVideoPlayer({
               playPromise.catch(() => {});
             }
           } catch (e) {}
-        } else {
-          try {
-            p.pause();
-          } catch (e) {}
         }
       }
     });
   } catch (err) {
-    console.warn('[FeedVideoPlayer] useVideoPlayer init error:', err);
+    console.warn('[FeedVideoPlayer] useVideoPlayer error:', err);
   }
 
-  // Sync active view / auto-play state
+  // Keep player playback and mute in sync
   useEffect(() => {
     if (!player) return;
     try {
-      player.muted = globalIsMuted;
+      player.muted = isMuted;
       if (isActive && isPlaying) {
         const playPromise = player.play();
         if (playPromise && typeof playPromise.catch === 'function') {
@@ -96,19 +110,11 @@ export default function FeedVideoPlayer({
         player.pause();
       }
     } catch (e) {}
-  }, [isActive, isPlaying, player]);
-
-  // Sync mute state
-  useEffect(() => {
-    if (!player) return;
-    try {
-      player.muted = isMuted;
-    } catch (e) {}
-  }, [isMuted, player]);
+  }, [isActive, isPlaying, player, isMuted]);
 
   const toggleMute = () => {
-    const nextMuted = !globalIsMuted;
-    setGlobalMuted(nextMuted);
+    const nextMuted = !globalFeedMuted;
+    setGlobalFeedMuted(nextMuted);
     setShowMuteIndicator(true);
     if (muteTimeoutRef.current) clearTimeout(muteTimeoutRef.current);
     muteTimeoutRef.current = setTimeout(() => {
@@ -116,23 +122,18 @@ export default function FeedVideoPlayer({
     }, 1200);
   };
 
-  // Handle tap / double-tap
   const handlePress = () => {
     const now = Date.now();
     const DOUBLE_PRESS_DELAY = 300;
 
     if (now - lastTapRef.current < DOUBLE_PRESS_DELAY) {
-      // Double tap detected: trigger Instagram like animation!
-      if (onDoubleTap) {
-        onDoubleTap();
-      }
+      if (onDoubleTap) onDoubleTap();
       lastTapRef.current = 0;
     } else {
       lastTapRef.current = now;
-      // Single tap: toggle Play / Pause
       setTimeout(() => {
         if (lastTapRef.current === now) {
-          handleTogglePlayPause();
+          toggleMute();
         }
       }, DOUBLE_PRESS_DELAY);
     }
@@ -150,7 +151,7 @@ export default function FeedVideoPlayer({
     });
   };
 
-  if (!validUrl || hasError) {
+  if (!cleanUrl || hasError) {
     return (
       <View style={[styles.fallbackContainer, style]}>
         <Feather name="video-off" size={32} color="#94A3B8" />
@@ -180,7 +181,7 @@ export default function FeedVideoPlayer({
           </View>
         )}
 
-        {/* Play/Pause Overlay Icon if user paused */}
+        {/* Play/Pause Overlay Icon if paused */}
         {!isPlaying && (
           <View style={styles.pausedOverlay}>
             <TouchableOpacity

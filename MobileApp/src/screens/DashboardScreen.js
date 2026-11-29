@@ -36,16 +36,23 @@ import {
   getPostLikersApi,
   toggleFollowApi,
   getLeadersApi,
+  getFullAvatarUrl,
 } from '../services/api';
 
 const { width } = Dimensions.get('window');
 
-// ─── DYNAMIC ASPECT-RATIO FEED IMAGE COMPONENT ───
+// ─── DYNAMIC ASPECT-RATIO FEED IMAGE COMPONENT (CACHED & OPTIMIZED) ───
+const imageRatioCache = new Map();
+
 function FeedPostImage({ uri, style }) {
-  const [aspectRatio, setAspectRatio] = useState(null);
+  const [aspectRatio, setAspectRatio] = useState(imageRatioCache.get(uri) || null);
 
   useEffect(() => {
     if (!uri) return;
+    if (imageRatioCache.has(uri)) {
+      setAspectRatio(imageRatioCache.get(uri));
+      return;
+    }
     let isMounted = true;
     Image.getSize(
       uri,
@@ -53,11 +60,15 @@ function FeedPostImage({ uri, style }) {
         if (isMounted && w > 0 && h > 0) {
           // Clamp between 0.65 (portrait ~9:14) and 1.91 (landscape banner)
           const ratio = Math.max(0.65, Math.min(1.91, w / h));
+          imageRatioCache.set(uri, ratio);
           setAspectRatio(ratio);
         }
       },
       () => {
-        if (isMounted) setAspectRatio(1);
+        if (isMounted) {
+          imageRatioCache.set(uri, 1);
+          setAspectRatio(1);
+        }
       }
     );
     return () => {
@@ -67,12 +78,13 @@ function FeedPostImage({ uri, style }) {
 
   return (
     <Image
-      source={{ uri }}
+      source={{ uri, cache: 'force-cache' }}
       style={[
         styles.postMediaImg,
         aspectRatio ? { aspectRatio } : { minHeight: 260 },
         style,
       ]}
+      fadeDuration={150}
       resizeMode="contain"
     />
   );
@@ -94,16 +106,18 @@ function DashboardPostCard({
   timeAgo,
   onPressAuthor,
   isVideoActive = true,
+  onPostLayout,
 }) {
   const hasLiked = !!post.has_liked;
   const likesCount = Number(post.likes_count) || 0;
   const commentsCount = Number(post.comments_count) || 0;
   const sharesCount = Number(post.shares_count) || 1;
   const authorInit = (post.author_name || 'U')[0].toUpperCase();
-  const resolvedAvatar =
+  const rawAvatar =
     post.author_avatar ||
     (leadersMap && (leadersMap[post.user_id] || leadersMap[post.author_name])) ||
     null;
+  const resolvedAvatar = getFullAvatarUrl(rawAvatar);
 
   // Determine Instagram-style like summary text
   const myName = user?.name || 'you';
@@ -208,7 +222,12 @@ function DashboardPostCard({
   const totalPollVotes = poll?.totalVotes || (poll?.options?.reduce((s, o) => s + (Number(o.votes) || 0), 0)) || 0;
 
   return (
-    <View style={styles.postCard}>
+    <View
+      style={styles.postCard}
+      onLayout={(e) => {
+        onPostLayout && onPostLayout(post.id, e.nativeEvent.layout);
+      }}
+    >
       {/* Post Header (Matching User's Web Mobile Screenshot) */}
       <View style={styles.postHeader}>
         <TouchableOpacity
@@ -316,6 +335,7 @@ function DashboardPostCard({
         <View style={styles.postMediaBox}>
           <FeedVideoPlayer
             videoUrl={post.video_url}
+            thumbnailUrl={post.thumbnail_url || post.image_url}
             isActive={isVideoActive}
             onDoubleTap={triggerDoubleTapLike}
           />
@@ -459,6 +479,7 @@ export default function DashboardScreen({
   onNavigateToMessages,
   onNavigateToProfile,
   onNavigateToNotifications,
+  onNavigateToSettings,
   onLogout,
 }) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -556,6 +577,11 @@ export default function DashboardScreen({
   // Active Video in Screen Viewport
   const [activeVideoId, setActiveVideoId] = useState(null);
   const [isStoryViewerOpen, setIsStoryViewerOpen] = useState(false);
+  const postLayoutsRef = useRef({});
+
+  const handlePostLayout = (postId, layout) => {
+    postLayoutsRef.current[postId] = layout;
+  };
 
   // Pause feed videos when story viewer modal is open
   useEffect(() => {
@@ -800,21 +826,64 @@ export default function DashboardScreen({
         onNavigateToMessages={onNavigateToMessages}
         onNavigateToNotifications={onNavigateToNotifications || (() => {})}
         onNavigateToProfile={onNavigateToProfile}
+        onNavigateToSettings={onNavigateToSettings}
         onLogout={onLogout}
       />
 
       <ScrollView
         contentContainerStyle={styles.feedContent}
         showsVerticalScrollIndicator={false}
+        scrollEventThrottle={16}
         onScroll={(e) => {
-          const y = e.nativeEvent.contentOffset.y;
-          // Approximate height of stories + create post ~200px, post card ~460px
-          const postIndex = Math.max(0, Math.floor((y - 100) / 460));
-          if (filteredPosts[postIndex]) {
-            setActiveVideoId(filteredPosts[postIndex].id);
+          const scrollY = e.nativeEvent.contentOffset.y;
+          const viewportHeight = e.nativeEvent.layoutMeasurement?.height || 600;
+          const viewportCenter = scrollY + viewportHeight / 2;
+
+          const videoPosts = filteredPosts.filter(
+            (p) => p.video_url || p.media_type === 'video'
+          );
+
+          if (videoPosts.length === 0) return;
+
+          let bestPostId = null;
+          let minDistance = Infinity;
+
+          videoPosts.forEach((p) => {
+            const layout = postLayoutsRef.current[p.id];
+            if (layout && layout.height > 0) {
+              const postTop = layout.y;
+              const postBottom = layout.y + layout.height;
+              // Check if post overlaps with the current screen view
+              const isVisible =
+                postBottom > scrollY + 60 && postTop < scrollY + viewportHeight - 60;
+              if (isVisible) {
+                const postCenter = postTop + layout.height / 2;
+                const dist = Math.abs(postCenter - viewportCenter);
+                if (dist < minDistance) {
+                  minDistance = dist;
+                  bestPostId = p.id;
+                }
+              }
+            }
+          });
+
+          // Fallback if layout measurements haven't registered yet
+          if (!bestPostId) {
+            const postIndex = Math.max(0, Math.floor((scrollY + 100) / 460));
+            if (
+              filteredPosts[postIndex] &&
+              (filteredPosts[postIndex].video_url || filteredPosts[postIndex].media_type === 'video')
+            ) {
+              bestPostId = filteredPosts[postIndex].id;
+            } else if (scrollY < 200 && videoPosts[0]) {
+              bestPostId = videoPosts[0].id;
+            }
+          }
+
+          if (bestPostId && bestPostId !== activeVideoId) {
+            setActiveVideoId(bestPostId);
           }
         }}
-        scrollEventThrottle={32}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -931,6 +1000,7 @@ export default function DashboardScreen({
               timeAgo={timeAgo}
               onPressAuthor={(author) => setSelectedLeader(author)}
               isVideoActive={!isStoryViewerOpen && activeVideoId === post.id}
+              onPostLayout={handlePostLayout}
             />
           ))
         )}

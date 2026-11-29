@@ -122,6 +122,7 @@ export default function ProfileScreen({
         onNavigateToMessages={onNavigateToMessages}
         onNavigateToNotifications={onNavigateToNotifications || (() => {})}
         onNavigateToProfile={() => {}}
+        onNavigateToSettings={onNavigateToSettings}
         onLogout={onLogout}
       />
 

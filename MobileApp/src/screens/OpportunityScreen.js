@@ -15,6 +15,7 @@ export default function OpportunityScreen({
   user,
   onNavigateToMessages,
   onNavigateToProfile,
+  onNavigateToSettings,
   onLogout,
 }) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -55,6 +56,7 @@ export default function OpportunityScreen({
         onNavigateToMessages={onNavigateToMessages}
         onNavigateToNotifications={() => Alert.alert('Notifications', 'No new notifications right now.')}
         onNavigateToProfile={onNavigateToProfile}
+        onNavigateToSettings={onNavigateToSettings}
         onLogout={onLogout}
       />
 

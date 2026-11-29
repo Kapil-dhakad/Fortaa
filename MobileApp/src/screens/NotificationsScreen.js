@@ -20,6 +20,7 @@ import {
   fetchNotificationsApi,
   markNotificationsReadApi,
   deleteNotificationApi,
+  getFullAvatarUrl,
 } from '../services/api';
 import { clearNotificationBadge } from '../services/unreadCountService';
 
@@ -119,6 +120,7 @@ export default function NotificationsScreen({
   onNavigateTab,
   onNavigateToMessages,
   onNavigateToProfile,
+  onNavigateToSettings,
   onLogout,
 }) {
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
@@ -138,7 +140,7 @@ export default function NotificationsScreen({
           id: String(item.id),
           actor_id: item.actor_id || item.ref_id,
           actor: item.actor_name || 'Fortaa Leader',
-          actor_avatar: item.actor_avatar || null,
+          actor_avatar: getFullAvatarUrl(item.actor_avatar) || null,
           type: item.type || 'system',
           message:
             item.message?.replace(item.actor_name || '', '').trim() ||
@@ -292,8 +294,18 @@ export default function NotificationsScreen({
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.moreIconBtn}
-            onPress={() => setSelectedNotifAction(item)}
+            style={[
+              styles.moreIconBtn,
+              selectedNotifAction?.id === item.id && styles.moreIconBtnActive,
+            ]}
+            onPress={(e) => {
+              if (selectedNotifAction?.id === item.id) {
+                setSelectedNotifAction(null);
+                return;
+              }
+              const pageY = e?.nativeEvent?.pageY || 160;
+              setSelectedNotifAction({ ...item, pageY });
+            }}
             activeOpacity={0.7}
           >
             <Feather name="more-horizontal" size={16} color="#64748B" />
@@ -314,26 +326,29 @@ export default function NotificationsScreen({
         onNavigateToMessages={onNavigateToMessages}
         onNavigateToNotifications={() => {}}
         onNavigateToProfile={onNavigateToProfile}
+        onNavigateToSettings={onNavigateToSettings}
         onLogout={onLogout}
       />
 
-      {/* 2. Notifications Subheader (Screenshot 3 Parity) */}
+      {/* 2. Notifications Subheader (Left-aligned Title & Refresh button) */}
       <View style={styles.subHeader}>
-        <TouchableOpacity
-          style={styles.backCircleBtn}
-          onPress={onNavigateBack || (() => onNavigateTab && onNavigateTab('dashboard'))}
-          activeOpacity={0.7}
-        >
-          <Feather name="arrow-left" size={18} color="#1E1B4B" />
-        </TouchableOpacity>
+        <View style={styles.subHeaderLeft}>
+          <TouchableOpacity
+            style={styles.backCircleBtn}
+            onPress={onNavigateBack || (() => onNavigateTab && onNavigateTab('dashboard'))}
+            activeOpacity={0.7}
+          >
+            <Feather name="arrow-left" size={18} color="#1E1B4B" />
+          </TouchableOpacity>
 
-        <View style={styles.titleWithBadge}>
-          <Text style={styles.subHeaderTitle}>Notifications</Text>
-          {unreadCount > 0 && (
-            <View style={styles.newBadgePill}>
-              <Text style={styles.newBadgeText}>{unreadCount} new</Text>
-            </View>
-          )}
+          <View style={styles.titleWithBadge}>
+            <Text style={styles.subHeaderTitle}>Notifications</Text>
+            {unreadCount > 0 && (
+              <View style={styles.newBadgePill}>
+                <Text style={styles.newBadgeText}>{unreadCount} new</Text>
+              </View>
+            )}
+          </View>
         </View>
 
         <TouchableOpacity
@@ -353,6 +368,7 @@ export default function NotificationsScreen({
         </View>
       ) : (
         <FlatList
+          style={{ flex: 1 }}
           data={notifications}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
@@ -368,49 +384,57 @@ export default function NotificationsScreen({
         />
       )}
 
-      {/* 3-Dots Action Modal */}
+      {/* 3-Dots Floating Dropdown Popover (Exact Match to Screenshot 2) */}
       <Modal
         visible={!!selectedNotifAction}
         transparent
         animationType="fade"
         onRequestClose={() => setSelectedNotifAction(null)}
       >
-        <TouchableWithoutFeedback onPress={() => setSelectedNotifAction(null)}>
-          <View style={styles.modalBackdrop}>
-            <View style={styles.modalSheet}>
-              <TouchableOpacity
-                style={styles.modalOption}
-                onPress={() => {
-                  if (selectedNotifAction) {
-                    setNotifications((prev) =>
-                      prev.map((n) =>
-                        n.id === selectedNotifAction.id ? { ...n, read: !n.read } : n
-                      )
-                    );
-                    setSelectedNotifAction(null);
-                  }
-                }}
-              >
-                <Feather
-                  name={selectedNotifAction?.read ? 'mail' : 'check'}
-                  size={16}
-                  color="#5321E8"
-                />
-                <Text style={styles.modalOptionText}>
-                  {selectedNotifAction?.read ? 'Mark as unread' : 'Mark as read'}
-                </Text>
-              </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.popoverBackdrop}
+          activeOpacity={1}
+          onPress={() => setSelectedNotifAction(null)}
+        >
+          <View
+            style={[
+              styles.floatingDropdownCard,
+              {
+                top:
+                  (selectedNotifAction?.pageY || 160) > Dimensions.get('window').height - 130
+                    ? Math.max(60, (selectedNotifAction?.pageY || 160) - 95)
+                    : Math.min(Dimensions.get('window').height - 110, (selectedNotifAction?.pageY || 160) + 8),
+              },
+            ]}
+          >
+            <TouchableOpacity
+              style={styles.dropdownOption}
+              onPress={() => {
+                if (selectedNotifAction) {
+                  setNotifications((prev) =>
+                    prev.map((n) =>
+                      n.id === selectedNotifAction.id ? { ...n, read: !n.read } : n
+                    )
+                  );
+                  setSelectedNotifAction(null);
+                }
+              }}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.dropdownOptionText}>
+                {selectedNotifAction?.read ? 'Mark as read' : 'Mark as unread'}
+              </Text>
+            </TouchableOpacity>
 
-              <TouchableOpacity
-                style={styles.modalOption}
-                onPress={() => selectedNotifAction && handleDeleteNotif(selectedNotifAction.id)}
-              >
-                <Feather name="trash-2" size={16} color="#EF4444" />
-                <Text style={[styles.modalOptionText, { color: '#EF4444' }]}>Delete notification</Text>
-              </TouchableOpacity>
-            </View>
+            <TouchableOpacity
+              style={styles.dropdownOption}
+              onPress={() => selectedNotifAction && handleDeleteNotif(selectedNotifAction.id)}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.dropdownOptionText}>Delete</Text>
+            </TouchableOpacity>
           </View>
-        </TouchableWithoutFeedback>
+        </TouchableOpacity>
       </Modal>
 
       {/* Leader Profile Modal */}
@@ -435,7 +459,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#F3F4F6',
   },
 
-  // Subheader (Screenshot 3)
+  // Subheader (Screenshot 2 & 3 Parity)
   subHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -445,6 +469,11 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderBottomWidth: 1,
     borderBottomColor: '#E2E8F0',
+  },
+  subHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
   backCircleBtn: {
     width: 34,
@@ -595,7 +624,18 @@ const styles = StyleSheet.create({
     color: '#5321E8',
   },
   moreIconBtn: {
-    padding: 2,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  moreIconBtnActive: {
+    borderColor: '#F59E0B',
+    backgroundColor: '#FFFBEB',
   },
 
   centerBox: {
@@ -625,31 +665,33 @@ const styles = StyleSheet.create({
     color: '#64748B',
   },
 
-  // Modal
-  modalBackdrop: {
+  // 3-Dots Floating Dropdown Popover (Screenshot 2 Parity)
+  popoverBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.4)',
-    justifyContent: 'flex-end',
+    backgroundColor: 'rgba(0,0,0,0.06)',
   },
-  modalSheet: {
+  floatingDropdownCard: {
+    position: 'absolute',
+    right: 14,
+    width: 155,
     backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    paddingVertical: 14,
-    paddingHorizontal: 16,
-    gap: 6,
-  },
-  modalOption: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 10,
     borderRadius: 10,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.14,
+    shadowRadius: 10,
+    elevation: 8,
   },
-  modalOptionText: {
+  dropdownOption: {
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+  },
+  dropdownOptionText: {
     fontSize: 14,
-    fontWeight: '600',
     color: '#1E293B',
+    fontWeight: '500',
   },
 });

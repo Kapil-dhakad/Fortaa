@@ -124,6 +124,7 @@ export default function LeadersScreen({
   onNavigateToProfile,
   onLogout,
   onNavigateToNotifications,
+  onNavigateToSettings,
 }) {
   const [leaders, setLeaders] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -424,6 +425,7 @@ export default function LeadersScreen({
         onNavigateToMessages={onNavigateToMessages}
         onNavigateToNotifications={onNavigateToNotifications || (() => {})}
         onNavigateToProfile={onNavigateToProfile}
+        onNavigateToSettings={onNavigateToSettings}
         onLogout={onLogout}
       />
 

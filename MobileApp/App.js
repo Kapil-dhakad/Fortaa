@@ -126,7 +126,14 @@ export default function App() {
 
   // Open direct chat with leader
   const handleOpenChatWithLeader = (leader) => {
-    setActiveChatPartner(leader);
+    if (leader && (leader.id || leader.user_id)) {
+      setActiveChatPartner({
+        ...leader,
+        id: leader.id || leader.user_id,
+      });
+    } else {
+      setActiveChatPartner(null);
+    }
     setActiveTab('messages');
   };
 
@@ -175,8 +182,13 @@ export default function App() {
                 feedRefreshKey={feedRefreshKey}
                 onNavigateTab={(tab) => handleSelectTab(tab)}
                 onNavigateToMessages={(partner) => {
-                  if (partner && partner.id) {
-                    setActiveChatPartner(partner);
+                  if (partner && (partner.id || partner.user_id)) {
+                    setActiveChatPartner({
+                      ...partner,
+                      id: partner.id || partner.user_id,
+                    });
+                  } else {
+                    setActiveChatPartner(null);
                   }
                   setActiveTab('messages');
                 }}
@@ -192,7 +204,17 @@ export default function App() {
               <LeadersScreen
                 currentUser={user}
                 onOpenChat={handleOpenChatWithLeader}
-                onNavigateToMessages={() => setActiveTab('messages')}
+                onNavigateToMessages={(partner) => {
+                  if (partner && (partner.id || partner.user_id)) {
+                    setActiveChatPartner({
+                      ...partner,
+                      id: partner.id || partner.user_id,
+                    });
+                  } else {
+                    setActiveChatPartner(null);
+                  }
+                  setActiveTab('messages');
+                }}
                 onNavigateToProfile={() => setActiveTab('profile')}
                 onNavigateToNotifications={() => setActiveTab('notifications')}
                 onNavigateToSettings={() => setActiveTab('settings')}
@@ -204,7 +226,17 @@ export default function App() {
             {activeTab === 'opportunity' && (
               <OpportunityScreen
                 user={user}
-                onNavigateToMessages={() => setActiveTab('messages')}
+                onNavigateToMessages={(partner) => {
+                  if (partner && (partner.id || partner.user_id)) {
+                    setActiveChatPartner({
+                      ...partner,
+                      id: partner.id || partner.user_id,
+                    });
+                  } else {
+                    setActiveChatPartner(null);
+                  }
+                  setActiveTab('messages');
+                }}
                 onNavigateToProfile={() => setActiveTab('profile')}
                 onNavigateToSettings={() => setActiveTab('settings')}
                 onLogout={handleLogout}
@@ -232,7 +264,17 @@ export default function App() {
                   setUser(updated);
                   await saveUserSession(updated);
                 }}
-                onNavigateToMessages={() => setActiveTab('messages')}
+                onNavigateToMessages={(partner) => {
+                  if (partner && (partner.id || partner.user_id)) {
+                    setActiveChatPartner({
+                      ...partner,
+                      id: partner.id || partner.user_id,
+                    });
+                  } else {
+                    setActiveChatPartner(null);
+                  }
+                  setActiveTab('messages');
+                }}
                 onNavigateToNotifications={() => setActiveTab('notifications')}
                 onNavigateToSettings={() => setActiveTab('settings')}
                 onLogout={handleLogout}
@@ -245,8 +287,19 @@ export default function App() {
                 user={user}
                 onNavigateBack={() => setActiveTab('dashboard')}
                 onNavigateTab={(tab) => setActiveTab(tab)}
-                onNavigateToMessages={() => setActiveTab('messages')}
+                onNavigateToMessages={(partner) => {
+                  if (partner && (partner.id || partner.user_id)) {
+                    setActiveChatPartner({
+                      ...partner,
+                      id: partner.id || partner.user_id,
+                    });
+                  } else {
+                    setActiveChatPartner(null);
+                  }
+                  setActiveTab('messages');
+                }}
                 onNavigateToProfile={() => setActiveTab('profile')}
+                onNavigateToSettings={() => setActiveTab('settings')}
                 onLogout={handleLogout}
               />
             )}
@@ -259,9 +312,20 @@ export default function App() {
                   setActiveChatPartner(groupContact);
                   setActiveTab('messages');
                 }}
-                onNavigateToMessages={() => setActiveTab('messages')}
+                onNavigateToMessages={(partner) => {
+                  if (partner && (partner.id || partner.user_id)) {
+                    setActiveChatPartner({
+                      ...partner,
+                      id: partner.id || partner.user_id,
+                    });
+                  } else {
+                    setActiveChatPartner(null);
+                  }
+                  setActiveTab('messages');
+                }}
                 onNavigateToProfile={() => setActiveTab('profile')}
                 onNavigateToNotifications={() => setActiveTab('notifications')}
+                onNavigateToSettings={() => setActiveTab('settings')}
                 onLogout={handleLogout}
               />
             )}
@@ -270,7 +334,17 @@ export default function App() {
             {activeTab === 'settings' && (
               <SettingsScreen
                 user={user}
-                onNavigateToMessages={() => setActiveTab('messages')}
+                onNavigateToMessages={(partner) => {
+                  if (partner && (partner.id || partner.user_id)) {
+                    setActiveChatPartner({
+                      ...partner,
+                      id: partner.id || partner.user_id,
+                    });
+                  } else {
+                    setActiveChatPartner(null);
+                  }
+                  setActiveTab('messages');
+                }}
                 onNavigateToNotifications={() => setActiveTab('notifications')}
                 onNavigateToProfile={() => setActiveTab('profile')}
                 onLogout={handleLogout}
