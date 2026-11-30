@@ -1698,7 +1698,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    paddingBottom: 20,
+    paddingBottom: Platform.OS === 'ios' ? 24 : 34,
   },
   likersHeader: {
     flexDirection: 'row',
@@ -1801,7 +1801,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    paddingBottom: 20,
+    paddingBottom: Platform.OS === 'ios' ? 24 : 34,
   },
   commentsDragHandle: {
     width: 40,

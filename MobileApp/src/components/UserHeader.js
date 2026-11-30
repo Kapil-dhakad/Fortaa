@@ -328,6 +328,12 @@ export default function UserHeader({
   );
 }
 
+const safeHeaderTopPadding = Platform.select({
+  ios: 52,
+  android: Math.max((StatusBar.currentHeight || 0) + 16, 52),
+  default: 16,
+});
+
 const styles = StyleSheet.create({
   headerContainer: {
     width: '100%',
@@ -335,7 +341,7 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   gradientBg: {
-    paddingTop: Platform.OS === 'ios' ? 48 : (StatusBar.currentHeight ? StatusBar.currentHeight + 10 : 42),
+    paddingTop: safeHeaderTopPadding,
     paddingHorizontal: 14,
     paddingBottom: 12,
   },
@@ -455,7 +461,7 @@ const styles = StyleSheet.create({
   },
   dropdownCard: {
     position: 'absolute',
-    top: Platform.OS === 'ios' ? 84 : 74,
+    top: safeHeaderTopPadding + 38,
     right: 12,
     backgroundColor: '#FFFFFF',
     width: 210,

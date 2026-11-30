@@ -6,8 +6,8 @@ const { height: windowHeight } = Dimensions.get('window');
 const { height: screenHeight } = Dimensions.get('screen');
 const navBarDiff = Math.max(0, screenHeight - windowHeight);
 const safeBottomPadding = Platform.select({
-  ios: 22,
-  android: navBarDiff > 20 ? Math.min(navBarDiff + 2, 44) : 20,
+  ios: 26,
+  android: navBarDiff > 20 ? Math.min(navBarDiff + 4, 48) : 34,
   default: 8,
 });
 

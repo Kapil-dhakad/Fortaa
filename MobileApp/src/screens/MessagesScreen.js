@@ -33,6 +33,21 @@ import {
 import { refreshUnreadCounts } from '../services/unreadCountService';
 
 const { width } = Dimensions.get('window');
+const { height: windowHeight } = Dimensions.get('window');
+const { height: screenHeight } = Dimensions.get('screen');
+const navBarDiff = Math.max(0, screenHeight - windowHeight);
+
+const safeHeaderTopPadding = Platform.select({
+  ios: 52,
+  android: Math.max((StatusBar.currentHeight || 0) + 16, 52),
+  default: 16,
+});
+
+const safeBottomInset = Platform.select({
+  ios: 28,
+  android: navBarDiff > 20 ? Math.min(navBarDiff + 4, 52) : 40,
+  default: 10,
+});
 
 const QUICK_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 const EXTENDED_EMOJIS = ['🎉', '🔥', '👏', '🥳', '💯', '✨', '🤝', '💪', '😍', '🤩', '🎯', '🚀'];
@@ -119,6 +134,27 @@ export default function MessagesScreen({
   const [pinnedMessage, setPinnedMessage] = useState(null);
   const [infoModalMsg, setInfoModalMsg] = useState(null);
   const [deleteModalMsg, setDeleteModalMsg] = useState(null);
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
+
+  useEffect(() => {
+    const showSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      () => {
+        setIsKeyboardVisible(true);
+        setTimeout(() => scrollToBottom(true), 120);
+      }
+    );
+    const hideSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
+      () => {
+        setIsKeyboardVisible(false);
+      }
+    );
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [scrollToBottom]);
 
   const filterTabs = ['All', 'Unread', 'Direct', 'Group'];
 
@@ -826,7 +862,7 @@ export default function MessagesScreen({
     return (
       <KeyboardAvoidingView
         style={styles.chatContainer}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
       >
         {/* Chat Top Header */}
@@ -1251,7 +1287,12 @@ export default function MessagesScreen({
         )}
 
         {/* Bottom Input Bar */}
-        <View style={styles.chatInputBar}>
+        <View
+          style={[
+            styles.chatInputBar,
+            { paddingBottom: isKeyboardVisible ? 8 : safeBottomInset },
+          ]}
+        >
           <TouchableOpacity
             style={styles.chatAttachBtn}
             onPress={() => setAttachmentMenuOpen(!attachmentMenuOpen)}
@@ -1967,7 +2008,7 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#F8FAFC',
-    paddingTop: Platform.OS === 'ios' ? 48 : (StatusBar.currentHeight ? StatusBar.currentHeight + 12 : 44),
+    paddingTop: safeHeaderTopPadding,
   },
 
   /* Search & Filter Row */
@@ -2180,7 +2221,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 14,
-    paddingTop: Platform.OS === 'ios' ? 48 : (StatusBar.currentHeight ? StatusBar.currentHeight + 12 : 44),
+    paddingTop: safeHeaderTopPadding,
     paddingBottom: 10,
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
@@ -2405,7 +2446,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 12,
     paddingTop: 8,
-    paddingBottom: Platform.OS === 'ios' ? 24 : 10,
+    paddingBottom: Platform.OS === 'ios' ? 28 : safeBottomInset,
     backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
     borderTopColor: '#E2E8F0',
@@ -2437,7 +2478,7 @@ const styles = StyleSheet.create({
   dropdownBackdrop: { flex: 1, backgroundColor: 'rgba(0, 0, 0, 0.25)' },
   topRightOptionsCard: {
     position: 'absolute',
-    top: Platform.OS === 'web' ? 48 : (StatusBar.currentHeight ? StatusBar.currentHeight + 46 : 52),
+    top: Platform.OS === 'web' ? 48 : safeHeaderTopPadding + 42,
     right: 12,
     width: 190,
     backgroundColor: '#FFFFFF',
