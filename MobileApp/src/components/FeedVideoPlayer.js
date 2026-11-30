@@ -96,7 +96,15 @@ export default function FeedVideoPlayer({
     console.warn('[FeedVideoPlayer] useVideoPlayer error:', err);
   }
 
-  // Keep player playback and mute in sync
+  // Unmount cleanup: pause player safely
+  useEffect(() => {
+    return () => {
+      try {
+        if (player) player.pause();
+      } catch (_) {}
+    };
+  }, [player]);
+
   useEffect(() => {
     if (!player) return;
     try {
@@ -107,7 +115,9 @@ export default function FeedVideoPlayer({
           playPromise.catch(() => {});
         }
       } else {
-        player.pause();
+        try {
+          player.pause();
+        } catch (_) {}
       }
     } catch (e) {}
   }, [isActive, isPlaying, player, isMuted]);

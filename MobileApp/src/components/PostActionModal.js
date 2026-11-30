@@ -8,6 +8,7 @@ import {
   TouchableWithoutFeedback,
   Share,
   Alert,
+  Platform,
 } from 'react-native';
 import { Feather, MaterialIcons, Ionicons } from '@expo/vector-icons';
 
@@ -70,20 +71,30 @@ export default function PostActionModal({
   // Delete handler
   const handleDelete = () => {
     onClose();
-    Alert.alert(
-      'Delete Post',
-      'Are you sure you want to permanently delete this post?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: () => {
-            if (onDeletePost) onDeletePost(post.id);
+    if (Platform.OS === 'web') {
+      const confirmed =
+        typeof window !== 'undefined' && window.confirm
+          ? window.confirm('Are you sure you want to permanently delete this post?')
+          : true;
+      if (confirmed && onDeletePost) {
+        onDeletePost(post.id);
+      }
+    } else {
+      Alert.alert(
+        'Delete Post',
+        'Are you sure you want to permanently delete this post?',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Delete',
+            style: 'destructive',
+            onPress: () => {
+              if (onDeletePost) onDeletePost(post.id);
+            },
           },
-        },
-      ]
-    );
+        ]
+      );
+    }
   };
 
   const handleOpenAbout = () => {

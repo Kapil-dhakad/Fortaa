@@ -16,6 +16,7 @@ import {
   Alert,
   Animated,
   Platform,
+  KeyboardAvoidingView,
 } from 'react-native';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -37,6 +38,7 @@ import {
   toggleFollowApi,
   getLeadersApi,
   getFullAvatarUrl,
+  deletePostApi,
 } from '../services/api';
 
 const { width } = Dimensions.get('window');
@@ -562,6 +564,8 @@ export default function DashboardScreen({
   const [commentsLoading, setCommentsLoading] = useState(false);
   const [newCommentText, setNewCommentText] = useState('');
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
+  const [replyingToComment, setReplyingToComment] = useState(null);
+  const commentInputRef = useRef(null);
 
   // Post Likers Modal State
   const [likersModalPostId, setLikersModalPostId] = useState(null);
@@ -583,19 +587,29 @@ export default function DashboardScreen({
     postLayoutsRef.current[postId] = layout;
   };
 
-  // Pause feed videos when story viewer modal is open
+  // Pause feed videos when story viewer modal is open or when leaving Dashboard
   useEffect(() => {
     if (isStoryViewerOpen) {
       setActiveVideoId(null);
     }
   }, [isStoryViewerOpen]);
 
+  useEffect(() => {
+    return () => {
+      setActiveVideoId(null);
+    };
+  }, []);
+
   // Instagram Style Three-Dots Action Menu State
   const [actionMenuPost, setActionMenuPost] = useState(null);
 
-  const handleDeletePost = (postId) => {
-    setPosts((prev) => prev.filter((p) => p.id !== postId));
-    Alert.alert('Post Deleted', 'Your post has been removed successfully.');
+  const handleDeletePost = async (postId) => {
+    setPosts((prev) => prev.filter((p) => String(p.id) !== String(postId)));
+    try {
+      await deletePostApi(postId, user?.id);
+    } catch (e) {
+      console.warn('Dashboard deletePost error:', e);
+    }
   };
 
   const handleToggleFollow = async (post) => {
@@ -650,10 +664,12 @@ export default function DashboardScreen({
       }
       setLeadersMap(lMap);
       setPosts(data || []);
-      // Auto-set the first video post as active if present
-      const firstVidPost = (data || []).find((p) => p.video_url || p.media_type === 'video');
-      if (firstVidPost) {
-        setActiveVideoId(firstVidPost.id);
+      // Auto-set the first post as active video only if the top visible post is a video
+      const topPost = (data || [])[0];
+      if (topPost && (topPost.video_url || topPost.media_type === 'video')) {
+        setActiveVideoId(topPost.id);
+      } else {
+        setActiveVideoId(null);
       }
     } catch (err) {
       console.warn('Failed to load posts:', err);
@@ -724,6 +740,7 @@ export default function DashboardScreen({
     setActiveCommentsPost(post);
     setCommentsLoading(true);
     setNewCommentText('');
+    setReplyingToComment(null);
     try {
       const list = await getPostCommentsApi(post.id);
       setCommentsList(list);
@@ -735,21 +752,44 @@ export default function DashboardScreen({
     }
   };
 
+  // Reply to Comment (Instagram / Web Mobile style)
+  const handleReplyToComment = (comment) => {
+    const authorName = comment.author_name || 'Member';
+    setReplyingToComment({ id: comment.id, author_name: authorName });
+    const mention = `@${authorName} `;
+    setNewCommentText((prev) => {
+      if (prev.startsWith(mention)) return prev;
+      return `${mention}${prev.replace(/^@[a-zA-Z0-9_.\s]+/, '')}`;
+    });
+    if (commentInputRef.current) {
+      commentInputRef.current.focus();
+    }
+  };
+
+  const handleCancelReplyComment = () => {
+    setReplyingToComment(null);
+    setNewCommentText((prev) => prev.replace(/^@[a-zA-Z0-9_.\s]+/, ''));
+  };
+
   // Submit New Comment
   const handleAddComment = async () => {
     if (!newCommentText.trim() || !activeCommentsPost) return;
 
+    const trimmedText = newCommentText.trim();
     try {
       setIsSubmittingComment(true);
       const newComment = await addPostCommentApi(activeCommentsPost.id, {
         userId: user?.id || null,
         authorName: user?.name || 'Fortaa Leader',
-        authorAvatar: user?.avatar_url || null,
-        text: newCommentText.trim(),
+        authorAvatar: user?.avatarUrl || user?.avatar_url || null,
+        authorRole: user?.designation || user?.accountType || 'Member',
+        text: trimmedText,
+        content: trimmedText,
       });
 
       setCommentsList((prev) => [newComment, ...prev]);
       setNewCommentText('');
+      setReplyingToComment(null);
 
       // Update comment count on post
       setPosts((prev) =>
@@ -833,7 +873,7 @@ export default function DashboardScreen({
       <ScrollView
         contentContainerStyle={styles.feedContent}
         showsVerticalScrollIndicator={false}
-        scrollEventThrottle={16}
+        scrollEventThrottle={120}
         onScroll={(e) => {
           const scrollY = e.nativeEvent.contentOffset.y;
           const viewportHeight = e.nativeEvent.layoutMeasurement?.height || 600;
@@ -843,7 +883,10 @@ export default function DashboardScreen({
             (p) => p.video_url || p.media_type === 'video'
           );
 
-          if (videoPosts.length === 0) return;
+          if (videoPosts.length === 0) {
+            if (activeVideoId !== null) setActiveVideoId(null);
+            return;
+          }
 
           let bestPostId = null;
           let minDistance = Infinity;
@@ -853,9 +896,9 @@ export default function DashboardScreen({
             if (layout && layout.height > 0) {
               const postTop = layout.y;
               const postBottom = layout.y + layout.height;
-              // Check if post overlaps with the current screen view
+              // Check if video post strictly overlaps with current screen viewport
               const isVisible =
-                postBottom > scrollY + 60 && postTop < scrollY + viewportHeight - 60;
+                postBottom > scrollY + 80 && postTop < scrollY + viewportHeight - 80;
               if (isVisible) {
                 const postCenter = postTop + layout.height / 2;
                 const dist = Math.abs(postCenter - viewportCenter);
@@ -875,13 +918,18 @@ export default function DashboardScreen({
               (filteredPosts[postIndex].video_url || filteredPosts[postIndex].media_type === 'video')
             ) {
               bestPostId = filteredPosts[postIndex].id;
-            } else if (scrollY < 200 && videoPosts[0]) {
-              bestPostId = videoPosts[0].id;
+            } else if (
+              scrollY < 120 &&
+              filteredPosts[0] &&
+              (filteredPosts[0].video_url || filteredPosts[0].media_type === 'video')
+            ) {
+              bestPostId = filteredPosts[0].id;
             }
           }
 
-          if (bestPostId && bestPostId !== activeVideoId) {
-            setActiveVideoId(bestPostId);
+          // If photo is in viewport or no video visible, pause all videos (bestPostId = null)
+          if (bestPostId !== activeVideoId) {
+            setActiveVideoId(bestPostId || null);
           }
         }}
         refreshControl={
@@ -1089,20 +1137,34 @@ export default function DashboardScreen({
         visible={!!activeCommentsPost}
         animationType="slide"
         transparent
-        onRequestClose={() => setActiveCommentsPost(null)}
+        onRequestClose={() => {
+          setActiveCommentsPost(null);
+          setReplyingToComment(null);
+        }}
       >
         <TouchableOpacity
           style={styles.commentsBackdrop}
           activeOpacity={1}
-          onPress={() => setActiveCommentsPost(null)}
+          onPress={() => {
+            setActiveCommentsPost(null);
+            setReplyingToComment(null);
+          }}
         />
-        <View style={styles.commentsSheet}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.commentsSheet}
+        >
           <View style={styles.commentsDragHandle} />
 
           {/* Comments Header */}
           <View style={styles.commentsHeader}>
             <Text style={styles.commentsTitle}>Comments</Text>
-            <TouchableOpacity onPress={() => setActiveCommentsPost(null)}>
+            <TouchableOpacity
+              onPress={() => {
+                setActiveCommentsPost(null);
+                setReplyingToComment(null);
+              }}
+            >
               <Feather name="x" size={20} color="#374151" />
             </TouchableOpacity>
           </View>
@@ -1121,32 +1183,97 @@ export default function DashboardScreen({
           ) : (
             <FlatList
               data={commentsList}
-              keyExtractor={(item, index) => item.id || String(index)}
+              keyExtractor={(item, index) => (item.id ? String(item.id) : String(index))}
               style={styles.commentsScroll}
-              renderItem={({ item }) => (
-                <View style={styles.commentItem}>
-                  <View style={styles.commentAvatar}>
-                    <Text style={styles.commentAvatarText}>
-                      {(item.author_name || 'U')[0].toUpperCase()}
-                    </Text>
+              renderItem={({ item }) => {
+                const commentText = item.content || item.text || item.comment || '';
+                const match = commentText.match(/^(@[a-zA-Z0-9_.\s]+?)\s+(.*)$/);
+
+                return (
+                  <View style={styles.commentItem}>
+                    <View style={styles.commentAvatar}>
+                      {item.author_avatar ? (
+                        <Image
+                          source={{ uri: item.author_avatar }}
+                          style={styles.commentAvatarImg}
+                        />
+                      ) : (
+                        <Text style={styles.commentAvatarText}>
+                          {(item.author_name || 'U')[0].toUpperCase()}
+                        </Text>
+                      )}
+                    </View>
+                    <View style={styles.commentBody}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Text style={styles.commentAuthor}>{item.author_name || 'User'}</Text>
+                        {item.author_role ? (
+                          <View style={styles.commentRoleBadge}>
+                            <Text style={styles.commentRoleText}>{item.author_role}</Text>
+                          </View>
+                        ) : null}
+                      </View>
+
+                      {/* Comment text with styled @mention if reply */}
+                      <Text style={styles.commentText}>
+                        {match ? (
+                          <>
+                            <Text style={styles.commentMention}>{match[1]} </Text>
+                            {match[2]}
+                          </>
+                        ) : (
+                          commentText
+                        )}
+                      </Text>
+
+                      {/* Meta Row: Time & Reply button (Web Mobile Parity) */}
+                      <View style={styles.commentMetaRow}>
+                        <Text style={styles.commentTime}>
+                          {timeAgo(item.created_at)}
+                        </Text>
+                        <TouchableOpacity
+                          onPress={() => handleReplyToComment(item)}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          style={styles.commentReplyBtn}
+                        >
+                          <Text style={styles.commentReplyText}>Reply</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
                   </View>
-                  <View style={styles.commentBody}>
-                    <Text style={styles.commentAuthor}>{item.author_name || 'User'}</Text>
-                    <Text style={styles.commentText}>{item.content || item.text || item.comment}</Text>
-                    <Text style={styles.commentTime}>
-                      {timeAgo(item.created_at)}
-                    </Text>
-                  </View>
-                </View>
-              )}
+                );
+              }}
             />
+          )}
+
+          {/* Replying-To Banner (Web Mobile Parity) */}
+          {replyingToComment && (
+            <View style={styles.replyingToBanner}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                <Feather name="corner-down-right" size={13} color="#5321E8" />
+                <Text style={styles.replyingToText} numberOfLines={1}>
+                  Replying to <Text style={styles.replyingToName}>@{replyingToComment.author_name}</Text>
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={handleCancelReplyComment}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                style={styles.cancelReplyBtn}
+              >
+                <Feather name="x" size={14} color="#64748B" />
+              </TouchableOpacity>
+            </View>
           )}
 
           {/* Add Comment Input Bar */}
           <View style={styles.addCommentBar}>
             <TextInput
+              ref={commentInputRef}
               style={styles.addCommentInput}
-              placeholder="Add a comment for the network..."
+              placeholder={
+                replyingToComment
+                  ? `Reply to @${replyingToComment.author_name}...`
+                  : 'Add a comment for the network...'
+              }
               placeholderTextColor="#9CA3AF"
               value={newCommentText}
               onChangeText={setNewCommentText}
@@ -1166,7 +1293,7 @@ export default function DashboardScreen({
               )}
             </TouchableOpacity>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Global Create Post Modal */}
@@ -1712,7 +1839,63 @@ const styles = StyleSheet.create({
   commentBody: { flex: 1 },
   commentAuthor: { fontSize: 12.5, fontWeight: '700', color: '#0F172A' },
   commentText: { fontSize: 13, color: '#334155', marginTop: 2, lineHeight: 18 },
-  commentTime: { fontSize: 10.5, color: '#94A3B8', marginTop: 3 },
+  commentAvatarImg: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+  },
+  commentRoleBadge: {
+    backgroundColor: '#F3F0FF',
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 4,
+  },
+  commentRoleText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#5321E8',
+  },
+  commentTime: { fontSize: 10.5, color: '#94A3B8' },
+  commentMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 4,
+  },
+  commentReplyBtn: {
+    paddingVertical: 2,
+    paddingHorizontal: 4,
+  },
+  commentReplyText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  commentMention: {
+    color: '#5321E8',
+    fontWeight: '700',
+  },
+  replyingToBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#F3F0FF',
+    paddingHorizontal: 16,
+    paddingVertical: 7,
+    borderTopWidth: 1,
+    borderTopColor: '#DDD6FE',
+  },
+  replyingToText: {
+    fontSize: 12,
+    color: '#475569',
+  },
+  replyingToName: {
+    color: '#5321E8',
+    fontWeight: '700',
+  },
+  cancelReplyBtn: {
+    padding: 3,
+  },
 
   addCommentBar: {
     flexDirection: 'row',

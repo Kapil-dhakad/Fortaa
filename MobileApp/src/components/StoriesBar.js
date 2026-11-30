@@ -22,6 +22,7 @@ import { Feather, Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import { useVideoPlayer, VideoView } from 'expo-video';
+import CreateStoryModal from './CreateStoryModal';
 import {
   fetchStoriesApi,
   createStoryApi,
@@ -97,7 +98,8 @@ export default function StoriesBar({ user, onStoryModalOpenChange }) {
   const [viewersLoading, setViewersLoading] = useState(false);
   const [viewersLikesCount, setViewersLikesCount] = useState(0);
 
-  // Add Story Modal State
+  // Web-Mobile Parity Create Story Modal State
+  const [createStoryModalOpen, setCreateStoryModalOpen] = useState(false);
   const [addStoryModalVisible, setAddStoryModalVisible] = useState(false);
   const [storyText, setStoryText] = useState('');
   const [pickedMedia, setPickedMedia] = useState(null);
@@ -553,7 +555,7 @@ export default function StoriesBar({ user, onStoryModalOpenChange }) {
                   if (myGroupIndex !== -1) {
                     handleOpenGroup(myGroupIndex);
                   } else {
-                    handleDirectGalleryStory();
+                    setCreateStoryModalOpen(true);
                   }
                 }}
                 activeOpacity={0.85}
@@ -572,7 +574,10 @@ export default function StoriesBar({ user, onStoryModalOpenChange }) {
                     )}
                     <TouchableOpacity
                       style={styles.storyAddBadge}
-                      onPress={handleDirectGalleryStory}
+                      onPress={(e) => {
+                        e.stopPropagation && e.stopPropagation();
+                        setCreateStoryModalOpen(true);
+                      }}
                       activeOpacity={0.8}
                     >
                       <Feather name="plus" size={11} color="#FFFFFF" />
@@ -1065,102 +1070,15 @@ export default function StoriesBar({ user, onStoryModalOpenChange }) {
         </View>
       </Modal>
 
-      {/* ─── ADD STORY CREATOR MODAL ─── */}
-      <Modal
-        visible={addStoryModalVisible}
-        animationType="slide"
-        statusBarTranslucent
-        onRequestClose={() => setAddStoryModalVisible(false)}
-      >
-        <LinearGradient
-          colors={GRADIENT_PRESETS[selectedGradientIndex]}
-          style={styles.addStoryModalContainer}
-        >
-          {/* Header */}
-          <View style={styles.addStoryHeader}>
-            <TouchableOpacity onPress={() => setAddStoryModalVisible(false)}>
-              <Feather name="x" size={26} color="#fff" />
-            </TouchableOpacity>
-            <Text style={styles.addStoryHeaderTitle}>Add to Story</Text>
-            <TouchableOpacity
-              onPress={handlePublishStory}
-              disabled={isPublishing}
-              style={styles.shareStoryPill}
-            >
-              {isPublishing ? (
-                <ActivityIndicator size="small" color="#5321E8" />
-              ) : (
-                <Text style={styles.shareStoryPillText}>Share →</Text>
-              )}
-            </TouchableOpacity>
-          </View>
-
-          {/* Media Preview or Text Editor */}
-          <View style={styles.addStoryCanvas}>
-            {pickedMedia ? (
-              <View style={styles.storyMediaWrapper}>
-                <Image source={{ uri: pickedMedia }} style={styles.storyMediaCanvas} resizeMode="cover" />
-                <TouchableOpacity
-                  style={styles.clearMediaBtn}
-                  onPress={() => setPickedMedia(null)}
-                >
-                  <Feather name="x" size={16} color="#fff" />
-                </TouchableOpacity>
-              </View>
-            ) : (
-              <TextInput
-                style={styles.storyTextInput}
-                placeholder="Type your story update, leadership quote, or announcement..."
-                placeholderTextColor="rgba(255,255,255,0.7)"
-                multiline
-                value={storyText}
-                onChangeText={setStoryText}
-                textAlignVertical="center"
-              />
-            )}
-          </View>
-
-          {/* Bottom Controls */}
-          <View style={styles.addStoryBottomControls}>
-            {/* Color Palette Selector */}
-            {!pickedMedia && (
-              <View style={styles.paletteRow}>
-                {GRADIENT_PRESETS.map((grad, idx) => (
-                  <TouchableOpacity
-                    key={idx}
-                    onPress={() => setSelectedGradientIndex(idx)}
-                    style={[
-                      styles.paletteDot,
-                      selectedGradientIndex === idx && styles.paletteDotActive,
-                    ]}
-                  >
-                    <LinearGradient colors={grad} style={styles.paletteDotInner} />
-                  </TouchableOpacity>
-                ))}
-              </View>
-            )}
-
-            {/* Media Pickers: Photo, Video */}
-            <View style={styles.addStoryActionsRow}>
-              <TouchableOpacity
-                style={styles.storyMediaBtn}
-                onPress={() => handlePickMediaForStory('photo')}
-              >
-                <Feather name="image" size={20} color="#fff" />
-                <Text style={styles.storyMediaBtnText}>Photo</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.storyMediaBtn}
-                onPress={() => handlePickMediaForStory('video')}
-              >
-                <Feather name="video" size={20} color="#fff" />
-                <Text style={styles.storyMediaBtnText}>Video</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </LinearGradient>
-      </Modal>
+      {/* ─── WEB-MOBILE PARITY CREATE STORY MODAL (PHOTO, VIDEO, TEXT, POLL) ─── */}
+      <CreateStoryModal
+        visible={createStoryModalOpen}
+        onClose={() => setCreateStoryModalOpen(false)}
+        user={user}
+        onStoryCreated={() => {
+          loadStories();
+        }}
+      />
     </>
   );
 }

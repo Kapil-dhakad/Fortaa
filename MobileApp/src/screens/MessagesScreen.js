@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   StyleSheet,
   Text,
@@ -44,6 +44,24 @@ export default function MessagesScreen({
   onChatPartnerOpen,
 }) {
   const [selectedPartner, setSelectedPartner] = useState(activeChatPartner || null);
+  const flatListRef = useRef(null);
+  const isInitialChatLoadRef = useRef(true);
+
+  // WhatsApp-style instant/smooth auto-scroll to latest message
+  const scrollToBottom = useCallback((animated = false) => {
+    if (!flatListRef.current) return;
+    try {
+      flatListRef.current.scrollToEnd({ animated });
+    } catch (_) {}
+    if (Platform.OS === 'web') {
+      try {
+        const node = flatListRef.current.getScrollableNode?.() || flatListRef.current;
+        if (node && typeof node.scrollTop === 'number') {
+          node.scrollTop = node.scrollHeight;
+        }
+      } catch (_) {}
+    }
+  }, []);
 
   useEffect(() => {
     if (activeChatPartner) {
@@ -63,14 +81,14 @@ export default function MessagesScreen({
       Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
       () => {
         setTimeout(() => {
-          flatListRef.current?.scrollToEnd({ animated: true });
-        }, 120);
+          scrollToBottom(true);
+        }, 80);
       }
     );
     return () => {
       keyboardShowSub.remove();
     };
-  }, [selectedPartner]);
+  }, [selectedPartner, scrollToBottom]);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState('All');
 
@@ -101,8 +119,6 @@ export default function MessagesScreen({
   const [pinnedMessage, setPinnedMessage] = useState(null);
   const [infoModalMsg, setInfoModalMsg] = useState(null);
   const [deleteModalMsg, setDeleteModalMsg] = useState(null);
-
-  const flatListRef = useRef(null);
 
   const filterTabs = ['All', 'Unread', 'Direct', 'Group'];
 
@@ -325,6 +341,14 @@ export default function MessagesScreen({
     return () => clearInterval(interval);
   }, [currentUser?.id, currentUser?._id, selectedPartner?.id]);
 
+  // Reset initial load flag when switching partner so chat always opens at the bottom (WhatsApp-style)
+  useEffect(() => {
+    isInitialChatLoadRef.current = true;
+    if (selectedPartner) {
+      setMessages([]);
+    }
+  }, [selectedPartner?.id, selectedPartner?.user_id]);
+
   // Fetch real chat history if partner selected & live poll every 2.5s
   useEffect(() => {
     const myId = currentUser?.id || currentUser?._id;
@@ -335,6 +359,15 @@ export default function MessagesScreen({
       getChatHistoryApi(myId, partnerId).then((history) => {
         if (Array.isArray(history)) {
           setMessages(history);
+          if (isInitialChatLoadRef.current) {
+            requestAnimationFrame(() => scrollToBottom(false));
+            setTimeout(() => scrollToBottom(false), 40);
+            setTimeout(() => scrollToBottom(false), 120);
+            setTimeout(() => {
+              scrollToBottom(false);
+              isInitialChatLoadRef.current = false;
+            }, 260);
+          }
         }
         refreshUnreadCounts(myId);
       }).catch((e) => {
@@ -350,7 +383,7 @@ export default function MessagesScreen({
     }, 2500);
 
     return () => clearInterval(historyInterval);
-  }, [selectedPartner?.id, selectedPartner?.user_id, currentUser?.id, currentUser?._id]);
+  }, [selectedPartner?.id, selectedPartner?.user_id, currentUser?.id, currentUser?._id, scrollToBottom]);
 
   // Send Text Message
   const handleSend = async () => {
@@ -381,6 +414,7 @@ export default function MessagesScreen({
     setInputText('');
     setReplyingTo(null);
     setSending(true);
+    setTimeout(() => scrollToBottom(true), 40);
 
     try {
       if (myUserId && partnerId) {
@@ -428,6 +462,7 @@ export default function MessagesScreen({
 
     setMessages((prev) => [...prev, tempMsg]);
     setReplyingTo(null);
+    setTimeout(() => scrollToBottom(true), 40);
 
     try {
       if (myUserId && partnerId) {
@@ -861,8 +896,19 @@ export default function MessagesScreen({
           data={messages}
           keyExtractor={(item) => String(item.id)}
           contentContainerStyle={styles.messagesList}
-          onContentSizeChange={() => flatListRef.current?.scrollToEnd({ animated: true })}
-          onLayout={() => flatListRef.current?.scrollToEnd({ animated: false })}
+          initialNumToRender={50}
+          maxToRenderPerBatch={50}
+          windowSize={21}
+          onContentSizeChange={() => {
+            if (isInitialChatLoadRef.current) {
+              scrollToBottom(false);
+            } else {
+              scrollToBottom(true);
+            }
+          }}
+          onLayout={() => {
+            scrollToBottom(false);
+          }}
           renderItem={({ item }) => {
             const isMe = Number(item.sender_id) === Number(currentUser?.id || currentUser?._id || 999);
             const msgReactions = getMsgReactionList(item);
@@ -1550,7 +1596,8 @@ export default function MessagesScreen({
               <View style={styles.deleteModalActions}>
                 {deleteModalMsg &&
                   (Number(deleteModalMsg.sender_id) === Number(currentUser?.id || currentUser?._id || 999) ||
-                    deleteModalMsg.sender === 'me') && (
+                    deleteModalMsg.sender === 'me' ||
+                    deleteModalMsg.isMe === true) && (
                     <TouchableOpacity
                       style={styles.deleteEveryoneBtn}
                       onPress={() => handleDeleteForEveryone(deleteModalMsg)}

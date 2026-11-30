@@ -19,6 +19,46 @@ import { updateUserProfileApi, uploadMediaApi } from '../services/api';
 
 const { width, height } = Dimensions.get('window');
 
+// Clean & robust parser for Skills & Expertise (handles JSON stringified, Postgres array syntax, and nested escapes)
+function parseSkills(raw) {
+  if (!raw) return [];
+  let current = raw;
+
+  for (let i = 0; i < 5; i++) {
+    if (typeof current === 'string') {
+      const trimmed = current.trim();
+      if (
+        (trimmed.startsWith('[') && trimmed.endsWith(']')) ||
+        (trimmed.startsWith('"{') && trimmed.endsWith('}"'))
+      ) {
+        try {
+          current = JSON.parse(trimmed);
+          continue;
+        } catch (e) {}
+      }
+    }
+    break;
+  }
+
+  let list = [];
+  if (Array.isArray(current)) {
+    list = current;
+  } else if (typeof current === 'string') {
+    let s = current.trim();
+    while ((s.startsWith('{') && s.endsWith('}')) || (s.startsWith('[') && s.endsWith(']'))) {
+      s = s.slice(1, -1).trim();
+    }
+    list = s.split(',');
+  }
+
+  return list
+    .map((item) => {
+      if (typeof item !== 'string') item = String(item);
+      return item.replace(/["\\{}\[\]]/g, '').trim();
+    })
+    .filter(Boolean);
+}
+
 const TABS = [
   { id: 'personal', label: 'Personal', icon: 'user' },
   { id: 'contact', label: 'Contact', icon: 'phone' },
@@ -81,10 +121,9 @@ export default function EditProfileModal({
 
       setBio(user.bio || '');
       setExperience(user.experience || '');
-      if (Array.isArray(user.skills)) {
-        setSkillsList(user.skills);
-      } else if (typeof user.skills === 'string') {
-        setSkillsList(user.skills.split(',').map((s) => s.trim()).filter(Boolean));
+      const parsed = parseSkills(user.skills);
+      if (parsed.length > 0) {
+        setSkillsList(parsed);
       } else {
         setSkillsList(['Leadership', 'Direct Selling', 'Networking']);
       }
@@ -209,7 +248,7 @@ export default function EditProfileModal({
         city: location.trim(),
         bio: bio.trim(),
         experience: experience.trim(),
-        skills: skillsList,
+        skills: Array.isArray(skillsList) ? skillsList.join(', ') : skillsList,
         avatarUrl: avatarUri,
         avatar_url: avatarUri,
         coverUrl: coverUri,
@@ -229,6 +268,7 @@ export default function EditProfileModal({
       const mergedUser = {
         ...user,
         ...payload,
+        skills: skillsList,
       };
 
       Alert.alert('Profile Updated 🎉', 'Your profile details have been saved successfully.');

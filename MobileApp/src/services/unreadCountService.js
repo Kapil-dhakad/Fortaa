@@ -73,12 +73,12 @@ export function startUnreadCountPolling(userId) {
   refreshUnreadCounts(userId);
 
   if (!pollingTimer) {
-    // 3-second live sync matching Fortaa Web
+    // 15-second live sync to avoid blocking the JS thread on mobile
     pollingTimer = setInterval(() => {
       if (activeUserId) {
         refreshUnreadCounts(activeUserId);
       }
-    }, 3000);
+    }, 15000);
   }
 }
 

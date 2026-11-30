@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   StyleSheet,
   Text,
@@ -126,8 +126,9 @@ export default function NotificationsScreen({
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedNotifAction, setSelectedNotifAction] = useState(null);
+  const [selectedNotifAction, setSelectedNotifAction] = useState(null); // { ...item, btnX, btnY, btnW, btnH }
   const [selectedLeader, setSelectedLeader] = useState(null);
+  const moreButtonRefs = useRef({});
 
   // Fetch real notifications from backend
   const loadNotifications = async () => {
@@ -294,17 +295,24 @@ export default function NotificationsScreen({
           </TouchableOpacity>
 
           <TouchableOpacity
+            ref={(r) => { moreButtonRefs.current[item.id] = r; }}
             style={[
               styles.moreIconBtn,
               selectedNotifAction?.id === item.id && styles.moreIconBtnActive,
             ]}
-            onPress={(e) => {
+            onPress={() => {
               if (selectedNotifAction?.id === item.id) {
                 setSelectedNotifAction(null);
                 return;
               }
-              const pageY = e?.nativeEvent?.pageY || 160;
-              setSelectedNotifAction({ ...item, pageY });
+              const btnRef = moreButtonRefs.current[item.id];
+              if (btnRef && btnRef.measure) {
+                btnRef.measure((x, y, w, h, pageX, pageY) => {
+                  setSelectedNotifAction({ ...item, btnX: pageX, btnY: pageY, btnW: w, btnH: h });
+                });
+              } else {
+                setSelectedNotifAction({ ...item, btnX: 0, btnY: 160, btnW: 32, btnH: 24 });
+              }
             }}
             activeOpacity={0.7}
           >
@@ -384,7 +392,7 @@ export default function NotificationsScreen({
         />
       )}
 
-      {/* 3-Dots Floating Dropdown Popover (Exact Match to Screenshot 2) */}
+      {/* 3-Dots Floating Dropdown Popover — appears RIGHT BELOW the three-dot button */}
       <Modal
         visible={!!selectedNotifAction}
         transparent
@@ -400,10 +408,11 @@ export default function NotificationsScreen({
             style={[
               styles.floatingDropdownCard,
               {
-                top:
-                  (selectedNotifAction?.pageY || 160) > Dimensions.get('window').height - 130
-                    ? Math.max(60, (selectedNotifAction?.pageY || 160) - 95)
-                    : Math.min(Dimensions.get('window').height - 110, (selectedNotifAction?.pageY || 160) + 8),
+                top: Math.min(
+                  Dimensions.get('window').height - 120,
+                  (selectedNotifAction?.btnY || 160) + (selectedNotifAction?.btnH || 24) + 4
+                ),
+                right: 14,
               },
             ]}
           >
@@ -672,8 +681,8 @@ const styles = StyleSheet.create({
   },
   floatingDropdownCard: {
     position: 'absolute',
-    right: 14,
-    width: 155,
+    right: 10,
+    width: 170,
     backgroundColor: '#FFFFFF',
     borderRadius: 10,
     paddingVertical: 6,

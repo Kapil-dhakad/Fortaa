@@ -8,6 +8,7 @@ import {
   Image,
   Platform,
   StatusBar,
+  Modal,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -241,14 +242,24 @@ export default function UserHeader({
       </LinearGradient>
 
       {/* Profile Dropdown Menu (Screenshot 5 Match) */}
-      {profileDropdownOpen && (
-        <View style={styles.dropdownOverlay}>
+      <Modal
+        visible={profileDropdownOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setProfileDropdownOpen(false)}
+      >
+        <TouchableOpacity
+          style={styles.dropdownModalBackdrop}
+          activeOpacity={1}
+          onPress={() => setProfileDropdownOpen(false)}
+        >
           <TouchableOpacity
-            style={StyleSheet.absoluteFillObject}
-            onPress={() => setProfileDropdownOpen(false)}
+            style={styles.dropdownCard}
             activeOpacity={1}
-          />
-          <View style={styles.dropdownCard}>
+            onPress={(e) => {
+              if (e && e.stopPropagation) e.stopPropagation();
+            }}
+          >
             <View style={styles.dropdownUserRow}>
               {displayAvatar ? (
                 <Image
@@ -310,9 +321,9 @@ export default function UserHeader({
               </View>
               <Text style={styles.logoutText}>Log Out</Text>
             </TouchableOpacity>
-          </View>
-        </View>
-      )}
+          </TouchableOpacity>
+        </TouchableOpacity>
+      </Modal>
     </View>
   );
 }
@@ -438,13 +449,14 @@ const styles = StyleSheet.create({
   },
 
   /* Dropdown Menu */
-  dropdownOverlay: {
+  dropdownModalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.06)',
+  },
+  dropdownCard: {
     position: 'absolute',
     top: Platform.OS === 'ios' ? 84 : 74,
     right: 12,
-    zIndex: 9999,
-  },
-  dropdownCard: {
     backgroundColor: '#FFFFFF',
     width: 210,
     borderRadius: 14,

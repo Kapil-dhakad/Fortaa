@@ -67,6 +67,46 @@ import navGroupsIcon from '../../assets/sidebar/nav_groups.png';
 import navResourcesIcon from '../../assets/sidebar/nav_resources.png';
 import navSettingsIcon from '../../assets/sidebar/nav_settings.png';
 
+// Clean & robust parser for Skills & Expertise (handles JSON stringified, Postgres array syntax, and nested escapes)
+function parseSkills(raw) {
+  if (!raw) return [];
+  let current = raw;
+
+  for (let i = 0; i < 5; i++) {
+    if (typeof current === 'string') {
+      const trimmed = current.trim();
+      if (
+        (trimmed.startsWith('[') && trimmed.endsWith(']')) ||
+        (trimmed.startsWith('"{') && trimmed.endsWith('}"'))
+      ) {
+        try {
+          current = JSON.parse(trimmed);
+          continue;
+        } catch (e) {}
+      }
+    }
+    break;
+  }
+
+  let list = [];
+  if (Array.isArray(current)) {
+    list = current;
+  } else if (typeof current === 'string') {
+    let s = current.trim();
+    while ((s.startsWith('{') && s.endsWith('}')) || (s.startsWith('[') && s.endsWith(']'))) {
+      s = s.slice(1, -1).trim();
+    }
+    list = s.split(',');
+  }
+
+  return list
+    .map((item) => {
+      if (typeof item !== 'string') item = String(item);
+      return item.replace(/["\\{}\[\]]/g, '').trim();
+    })
+    .filter(Boolean);
+}
+
 export default function ProfilePage() {
   const navigate = useNavigate();
   const [activeNav, setActiveNav] = useState('My Profile');
@@ -1561,11 +1601,7 @@ export default function ProfilePage() {
                   <span className="prof-tags-label">Skills</span>
                   <div className="prof-pills-row">
                     {(() => {
-                      const skillsArray = Array.isArray(userProfile.skills)
-                        ? userProfile.skills.map((s) => (typeof s === 'string' ? s.trim() : s)).filter(Boolean)
-                        : (typeof userProfile.skills === 'string' && userProfile.skills.trim()
-                            ? userProfile.skills.split(',').map((s) => s.trim()).filter(Boolean)
-                            : []);
+                      const skillsArray = parseSkills(userProfile.skills);
 
                       if (skillsArray.length > 0) {
                         return skillsArray.map((skill, idx) => (

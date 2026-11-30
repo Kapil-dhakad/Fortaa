@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   StyleSheet,
   Text,
@@ -7,16 +7,33 @@ import {
   TouchableOpacity,
   Image,
   Alert,
-  FlatList,
   RefreshControl,
   ActivityIndicator,
   Dimensions,
+  Modal,
+  TextInput,
+  Share,
+  Platform,
 } from 'react-native';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import UserHeader from '../components/UserHeader';
 import EditProfileModal from '../components/EditProfileModal';
-import { fetchUserProfileApi, fetchUserStatsApi, fetchUserPostsApi } from '../services/api';
+import LeaderProfileModal from '../components/LeaderProfileModal';
+import FeedVideoPlayer from '../components/FeedVideoPlayer';
+import {
+  fetchUserProfileApi,
+  fetchUserStatsApi,
+  fetchUserPostsApi,
+  fetchFollowersApi,
+  fetchFollowingApi,
+  fetchUserGroupsApi,
+  fetchNetworkTeamApi,
+  unfollowUserApi,
+  likePostApi,
+  deletePostApi,
+  updatePostApi,
+} from '../services/api';
 
 const { width } = Dimensions.get('window');
 
@@ -31,6 +48,186 @@ function timeAgo(dateStr) {
   return `${Math.floor(diff / 86400)}d ago`;
 }
 
+// Clean & robust parser for Skills & Expertise (handles JSON stringified, Postgres array syntax, and nested escapes)
+function parseSkills(raw) {
+  if (!raw) return [];
+  let current = raw;
+
+  for (let i = 0; i < 5; i++) {
+    if (typeof current === 'string') {
+      const trimmed = current.trim();
+      if (
+        (trimmed.startsWith('[') && trimmed.endsWith(']')) ||
+        (trimmed.startsWith('"{') && trimmed.endsWith('}"'))
+      ) {
+        try {
+          current = JSON.parse(trimmed);
+          continue;
+        } catch (e) {}
+      }
+    }
+    break;
+  }
+
+  let list = [];
+  if (Array.isArray(current)) {
+    list = current;
+  } else if (typeof current === 'string') {
+    let s = current.trim();
+    while ((s.startsWith('{') && s.endsWith('}')) || (s.startsWith('[') && s.endsWith(']'))) {
+      s = s.slice(1, -1).trim();
+    }
+    list = s.split(',');
+  }
+
+  return list
+    .map((item) => {
+      if (typeof item !== 'string') item = String(item);
+      return item.replace(/["\\{}\[\]]/g, '').trim();
+    })
+    .filter(Boolean);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// High-Fidelity Post Card Component (Dashboard & Web Quality)
+// ─────────────────────────────────────────────────────────────────────────────
+function ProfilePostCard({
+  post,
+  user,
+  onToggleLike,
+  onOpenPostMenu,
+  isActiveVideo = false,
+  onActivateVideo,
+}) {
+  const hasLiked = !!post.has_liked;
+  const likesCount = Number(post.likes_count) || 0;
+  const commentsCount = Number(post.comments_count) || 0;
+
+  const authorName = post.author_name || user?.name || 'Fortaa Leader';
+  const authorAvatar = post.author_avatar || user?.avatarUrl || user?.avatar_url;
+  const authorRole = post.author_role || user?.designation || user?.accountType || 'Senior Leader';
+  const authorCompany =
+    post.author_company || user?.companyBrand || user?.company_brand || 'Forever Living';
+
+  return (
+    <View style={styles.postCard}>
+      {/* 1. Header with Avatar, Name, Designation & 3-dots */}
+      <View style={styles.postCardHeader}>
+        <View style={styles.postAuthorRow}>
+          <LinearGradient colors={['#DC3AEE', '#5321E8']} style={styles.postAvatarRing}>
+            <View style={styles.postAvatarInner}>
+              {authorAvatar ? (
+                <Image source={{ uri: authorAvatar }} style={styles.postAvatarImg} />
+              ) : (
+                <Text style={styles.postAvatarInitial}>{(authorName[0] || 'U').toUpperCase()}</Text>
+              )}
+            </View>
+          </LinearGradient>
+
+          <View style={styles.postAuthorInfo}>
+            <Text style={styles.postAuthorName}>{authorName}</Text>
+            <View style={styles.postAuthorBadgePill}>
+              <Text style={styles.postAuthorRole} numberOfLines={1}>
+                {authorRole} • {authorCompany}
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        <View style={styles.postHeaderRight}>
+          <Text style={styles.postTimeText}>{timeAgo(post.created_at)}</Text>
+          {/* 3-dot menu button (matches Image 1: Purple 3-dots) */}
+          <TouchableOpacity
+            style={styles.postMenuBtn}
+            onPress={(e) => {
+              const pageY = e?.nativeEvent?.pageY || 200;
+              const pageX = e?.nativeEvent?.pageX || 320;
+              if (onOpenPostMenu) {
+                onOpenPostMenu(post, pageY, pageX);
+              }
+            }}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            activeOpacity={0.7}
+          >
+            <Feather name="more-vertical" size={19} color="#7C3AED" />
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* 2. Post Content Text */}
+      {post.content || post.text ? (
+        <Text style={styles.postContentText}>{post.content || post.text}</Text>
+      ) : null}
+
+      {/* 3. Media Box: Video or Photo */}
+      {post.video_url || post.media_type === 'video' ? (
+        <TouchableOpacity
+          activeOpacity={0.98}
+          onPress={() => onActivateVideo && onActivateVideo(post.id)}
+          style={styles.postMediaBox}
+        >
+          <FeedVideoPlayer
+            videoUrl={post.video_url}
+            thumbnailUrl={post.thumbnail_url || post.image_url}
+            isActive={isActiveVideo}
+            onDoubleTap={() => onToggleLike(post.id)}
+          />
+        </TouchableOpacity>
+      ) : post.image_url || post.media_url ? (
+        <TouchableOpacity
+          activeOpacity={0.98}
+          onPress={() => onToggleLike(post.id)}
+          style={styles.postMediaBox}
+        >
+          <Image
+            source={{ uri: post.image_url || post.media_url }}
+            style={styles.postMediaImg}
+            resizeMode="cover"
+          />
+        </TouchableOpacity>
+      ) : null}
+
+      {/* 4. Actions Row: Like, Comment, Share */}
+      <View style={styles.postActionsRow}>
+        <TouchableOpacity
+          style={styles.postActionBtn}
+          onPress={() => onToggleLike(post.id)}
+          activeOpacity={0.7}
+        >
+          <Ionicons
+            name={hasLiked ? 'heart' : 'heart-outline'}
+            size={20}
+            color={hasLiked ? '#EF4444' : '#64748B'}
+          />
+          <Text style={[styles.postActionText, hasLiked && styles.postActionTextLiked]}>
+            {likesCount}
+          </Text>
+        </TouchableOpacity>
+
+        <View style={styles.postActionBtn}>
+          <Feather name="message-circle" size={18} color="#64748B" />
+          <Text style={styles.postActionText}>{commentsCount}</Text>
+        </View>
+
+        <TouchableOpacity
+          style={styles.postActionBtn}
+          onPress={() => {
+            const shareText = `${authorName} on Fortaa:\n${post.content || post.text || 'Check out this post on Fortaa!'}\nhttps://fortaa.com`;
+            Share.share({ message: shareText });
+          }}
+          activeOpacity={0.7}
+        >
+          <Feather name="share-2" size={18} color="#64748B" />
+          <Text style={styles.postActionText}>Share</Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Main Profile Screen
+// ─────────────────────────────────────────────────────────────────────────────
 export default function ProfileScreen({
   user,
   onUpdateUser,
@@ -45,25 +242,85 @@ export default function ProfileScreen({
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [stats, setStats] = useState({ followers: 0, following: 0, posts: 0, network: 0 });
   const [myPosts, setMyPosts] = useState([]);
+  const [followersList, setFollowersList] = useState([]);
+  const [followingList, setFollowingList] = useState([]);
+  const [networkTeamList, setNetworkTeamList] = useState([]);
+  const [joinedGroups, setJoinedGroups] = useState([]);
+  const [createdGroups, setCreatedGroups] = useState([]);
   const [postsLoading, setPostsLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [activeVideoId, setActiveVideoId] = useState(null);
+  const [activePostMenu, setActivePostMenu] = useState(null); // { post, pageY, pageX }
 
-  // Load profile + stats
+  useEffect(() => {
+    return () => {
+      setActiveVideoId(null);
+    };
+  }, []);
+
+  // Social List Modal state (Instagram style popup)
+  const [socialModalVisible, setSocialModalVisible] = useState(false);
+  const [socialModalTab, setSocialModalTab] = useState('Followers'); // 'Followers' | 'Following' | 'Network'
+  const [socialSearch, setSocialSearch] = useState('');
+  const [selectedLeader, setSelectedLeader] = useState(null);
+
+  // Edit Post Modal state
+  const [editingPost, setEditingPost] = useState(null);
+  const [editContent, setEditContent] = useState('');
+  const [editTags, setEditTags] = useState('');
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  const scrollViewRef = useRef(null);
+  const [postsSectionY, setPostsSectionY] = useState(0);
+
+  // Load profile + stats + lists
   const loadProfile = useCallback(async () => {
-    if (!user?.id) return;
+    const currentUid = user?.id || user?._id || profileUser?.id;
+    if (!currentUid) return;
     try {
-      const [profile, fetchedStats, posts] = await Promise.all([
-        fetchUserProfileApi(user.id),
-        fetchUserStatsApi(user.id),
-        fetchUserPostsApi(user.id),
-      ]);
+      setPostsLoading(true);
+      const [profile, fetchedStats, posts, followers, following, groupsData, teamData] =
+        await Promise.all([
+          fetchUserProfileApi(currentUid),
+          fetchUserStatsApi(currentUid),
+          fetchUserPostsApi(currentUid),
+          fetchFollowersApi(currentUid),
+          fetchFollowingApi(currentUid),
+          fetchUserGroupsApi(currentUid),
+          fetchNetworkTeamApi(currentUid),
+        ]);
+
       if (profile) setProfileUser((prev) => ({ ...prev, ...profile }));
       if (fetchedStats) setStats(fetchedStats);
-      setMyPosts(Array.isArray(posts) ? posts : []);
+
+      // Filter strictly to current user's posts only
+      const myFilteredPosts = Array.isArray(posts)
+        ? posts.filter((p) => {
+            const postUid = Number(p.user_id || p.userId);
+            const myUid = Number(currentUid);
+            if (postUid && myUid) return postUid === myUid;
+            const currentName = user?.name || profileUser?.name || profile?.name;
+            if (p.author_name && currentName) {
+              return p.author_name.toLowerCase().trim() === currentName.toLowerCase().trim();
+            }
+            return false;
+          })
+        : [];
+      setMyPosts(myFilteredPosts);
+      const firstVid = myFilteredPosts.find((p) => p.video_url || p.media_type === 'video');
+      if (firstVid) setActiveVideoId(firstVid.id);
+
+      setFollowersList(Array.isArray(followers) ? followers : []);
+      setFollowingList(Array.isArray(following) ? following : []);
+      setJoinedGroups(groupsData?.joinedGroups || groupsData?.groups || []);
+      setCreatedGroups(groupsData?.createdGroups || []);
+      setNetworkTeamList(Array.isArray(teamData) ? teamData : []);
     } catch (e) {
       console.warn('ProfileScreen loadProfile error:', e);
+    } finally {
+      setPostsLoading(false);
     }
-  }, [user?.id]);
+  }, [user?.id, user?.name]);
 
   useEffect(() => {
     if (user) setProfileUser(user);
@@ -82,12 +339,227 @@ export default function ProfileScreen({
     loadProfile();
   };
 
+  // Stat Card Handlers
+  const handlePressFollowers = () => {
+    setSocialModalTab('Followers');
+    setSocialSearch('');
+    setSocialModalVisible(true);
+    setActivePostTab('Followers');
+  };
+
+  const handlePressFollowing = () => {
+    setSocialModalTab('Following');
+    setSocialSearch('');
+    setSocialModalVisible(true);
+    setActivePostTab('Following');
+  };
+
+  const handlePressNetwork = () => {
+    setSocialModalTab('Network');
+    setSocialSearch('');
+    setSocialModalVisible(true);
+    setActivePostTab('Network');
+  };
+
+  const handlePressPosts = () => {
+    setActivePostTab('All posts');
+    if (scrollViewRef.current) {
+      scrollViewRef.current.scrollTo({ y: Math.max(0, postsSectionY - 10), animated: true });
+    }
+  };
+
+  // Start Editing a Post
+  const handleStartEdit = (post) => {
+    setEditingPost(post);
+    setEditContent(post.content || post.text || '');
+    setEditTags(post.tags || '');
+  };
+
+  // Save Edited Post
+  const handleSaveEdit = async () => {
+    if (!editContent.trim()) {
+      Alert.alert('Empty Post', 'Post content cannot be empty.');
+      return;
+    }
+    setSavingEdit(true);
+    try {
+      const res = await updatePostApi(editingPost.id, {
+        content: editContent.trim(),
+        tags: editTags.trim(),
+        userId: user.id,
+      });
+      if (res && res.success !== false) {
+        setMyPosts((prev) =>
+          prev.map((p) =>
+            p.id === editingPost.id
+              ? {
+                  ...p,
+                  content: editContent.trim(),
+                  text: editContent.trim(),
+                  tags: editTags.trim(),
+                }
+              : p
+          )
+        );
+        Alert.alert('Success', 'Post updated successfully!');
+        setEditingPost(null);
+      } else {
+        Alert.alert('Error', res?.message || 'Failed to update post.');
+      }
+    } catch (e) {
+      console.warn('handleSaveEdit error:', e);
+      Alert.alert('Error', 'Failed to update post.');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  // Toggle Like on My Post
+  const handleToggleLike = async (postId) => {
+    setMyPosts((prevPosts) =>
+      prevPosts.map((p) => {
+        if (p.id === postId) {
+          const currentlyLiked = !!p.has_liked;
+          const currentCount = Number(p.likes_count) || 0;
+          return {
+            ...p,
+            has_liked: !currentlyLiked,
+            likes_count: currentlyLiked ? Math.max(0, currentCount - 1) : currentCount + 1,
+          };
+        }
+        return p;
+      })
+    );
+    try {
+      await likePostApi(postId, user.id);
+    } catch (e) {
+      console.warn('likePostApi error:', e);
+    }
+  };
+
+  // Delete Post
+  const executeDeletePost = async (postId) => {
+    const activeUserId = user?.id || user?._id || profileUser?.id || profileUser?._id;
+    // 1. Instantly remove from local posts state
+    setMyPosts((prev) => prev.filter((p) => String(p.id) !== String(postId)));
+    setStats((prev) => ({
+      ...prev,
+      posts: Math.max(0, (Number(prev.posts) || 1) - 1),
+    }));
+    // 2. Call backend delete API
+    try {
+      const res = await deletePostApi(postId, activeUserId);
+      if (res && res.success === false) {
+        console.warn('Failed to delete post on server:', res?.message);
+        loadProfileData();
+      }
+    } catch (e) {
+      console.warn('deletePostApi error:', e);
+    }
+  };
+
+  const handleDeletePost = (postId) => {
+    setActivePostMenu(null);
+    if (Platform.OS === 'web') {
+      const confirmed =
+        typeof window !== 'undefined' && window.confirm
+          ? window.confirm('Are you sure you want to delete this post? This cannot be undone.')
+          : true;
+      if (confirmed) {
+        executeDeletePost(postId);
+      }
+    } else {
+      Alert.alert(
+        'Delete Post',
+        'Are you sure you want to delete this post? This cannot be undone.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Delete',
+            style: 'destructive',
+            onPress: () => executeDeletePost(postId),
+          },
+        ]
+      );
+    }
+  };
+
+  // Unfollow user
+  const executeUnfollowUser = async (targetUser) => {
+    const activeUserId = user?.id || user?._id || profileUser?.id || profileUser?._id;
+    setFollowingList((prev) => prev.filter((u) => String(u.id) !== String(targetUser.id)));
+    setStats((prev) => ({
+      ...prev,
+      following: Math.max(0, (Number(prev.following) || 1) - 1),
+    }));
+    try {
+      await unfollowUserApi(targetUser.id, activeUserId);
+    } catch (e) {
+      console.warn('unfollowUserApi error:', e);
+    }
+  };
+
+  const handleUnfollowUser = (targetUser) => {
+    if (Platform.OS === 'web') {
+      const confirmed =
+        typeof window !== 'undefined' && window.confirm
+          ? window.confirm(`Are you sure you want to unfollow ${targetUser.name || 'this user'}?`)
+          : true;
+      if (confirmed) {
+        executeUnfollowUser(targetUser);
+      }
+    } else {
+      Alert.alert(
+        'Unfollow',
+        `Are you sure you want to unfollow ${targetUser.name || 'this user'}?`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Unfollow',
+            style: 'destructive',
+            onPress: () => executeUnfollowUser(targetUser),
+          },
+        ]
+      );
+    }
+  };
+
+  const handleOpenUserProfile = (targetUser) => {
+    setSocialModalVisible(false);
+    setSelectedLeader(targetUser);
+  };
+
+  const handleOpenMessage = (targetUser) => {
+    setSocialModalVisible(false);
+    if (onNavigateToMessages) {
+      onNavigateToMessages({
+        id: targetUser.id || targetUser.user_id,
+        name: targetUser.name,
+        avatar: targetUser.avatar_url || targetUser.avatarUrl,
+        designation: targetUser.designation,
+      });
+    }
+  };
+
+  const handleOpenGroupChat = (grp) => {
+    setSocialModalVisible(false);
+    if (onNavigateToMessages) {
+      onNavigateToMessages({
+        id: grp.id,
+        name: grp.name,
+        icon_url: grp.icon_url,
+        is_group: true,
+        isGroup: true,
+      });
+    }
+  };
+
   const userName = profileUser?.name || 'Fortaa Leader';
   const userCompany =
     profileUser?.companyBrand ||
     profileUser?.company_brand ||
     profileUser?.businessName ||
-    'Business Enterprise';
+    'Forever Living';
   const userRole = profileUser?.designation || profileUser?.accountType || 'Senior Leader';
   const userHandle = profileUser?.username
     ? `@${profileUser.username}`
@@ -98,19 +570,18 @@ export default function ProfileScreen({
   const userCity = profileUser?.location || profileUser?.city || 'India';
   const userBio = profileUser?.bio || '';
   const userAvatar = profileUser?.avatarUrl || profileUser?.avatar_url;
-  const skills = Array.isArray(profileUser?.skills)
-    ? profileUser.skills
-    : typeof profileUser?.skills === 'string'
-    ? profileUser.skills.split(',').map((s) => s.trim()).filter(Boolean)
-    : [];
+  const userMemberId =
+    profileUser?.memberId || profileUser?.member_id || user?.memberId || user?.id || 'Fortaa';
 
-  const followerCount = stats.followers || profileUser?.followers_count || profileUser?.followersCount || 0;
-  const followingCount = stats.following || profileUser?.following_count || profileUser?.followingCount || 0;
+  const skills = parseSkills(profileUser?.skills || user?.skills);
+
+  const followerCount =
+    followersList.length || stats.followers || profileUser?.followers_count || 0;
+  const followingCount =
+    followingList.length || stats.following || profileUser?.following_count || 0;
   const postsCount = myPosts.length || stats.posts || profileUser?.posts_count || 0;
-  const networkCount = stats.network || profileUser?.network_count || 0;
-
-  // Filter posts by tab
-  const filteredPosts = myPosts; // For now show all; can filter by tab later
+  const networkCount =
+    networkTeamList.length || stats.network || profileUser?.network_count || 0;
 
   return (
     <View style={styles.container}>
@@ -127,9 +598,12 @@ export default function ProfileScreen({
       />
 
       <ScrollView
+        ref={scrollViewRef}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#5321E8']} />}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#5321E8']} />
+        }
       >
         {/* 2. Cover Banner Card */}
         <View style={styles.coverCard}>
@@ -210,47 +684,63 @@ export default function ProfileScreen({
             <View style={styles.promptTextWrap}>
               <Text style={styles.promptText}>
                 <Text style={styles.promptBold}>Complete your profile</Text> — Add photo, bio &
-                skills to get{' '}
-                <Text style={styles.promptBold}>3x more visibility</Text> in the network
+                skills to get <Text style={styles.promptBold}>3x more visibility</Text> in the
+                network
               </Text>
             </View>
             <Text style={styles.promptLink}>Edit →</Text>
           </TouchableOpacity>
         ) : null}
 
-        {/* 4. Stats Row — REAL DATA */}
+        {/* 4. Stats Row — CLICKABLE CARDS (Followers, Following, Network, Posts) */}
         <View style={styles.statsRow}>
-          <View style={styles.statBox}>
+          {/* Followers Card */}
+          <TouchableOpacity
+            style={styles.statBox}
+            onPress={handlePressFollowers}
+            activeOpacity={0.7}
+          >
             <View style={[styles.statIconCircle, { backgroundColor: '#EDE9FE' }]}>
               <Feather name="users" size={14} color="#7C3AED" />
             </View>
             <Text style={styles.statNumber}>{followerCount.toLocaleString()}</Text>
             <Text style={styles.statLabel}>Followers</Text>
-          </View>
+          </TouchableOpacity>
 
-          <View style={styles.statBox}>
+          {/* Following Card */}
+          <TouchableOpacity
+            style={styles.statBox}
+            onPress={handlePressFollowing}
+            activeOpacity={0.7}
+          >
             <View style={[styles.statIconCircle, { backgroundColor: '#DBEAFE' }]}>
               <Feather name="user-check" size={14} color="#2563EB" />
             </View>
             <Text style={styles.statNumber}>{followingCount.toLocaleString()}</Text>
             <Text style={styles.statLabel}>Following</Text>
-          </View>
+          </TouchableOpacity>
 
-          <View style={styles.statBox}>
+          {/* Network Card */}
+          <TouchableOpacity
+            style={styles.statBox}
+            onPress={handlePressNetwork}
+            activeOpacity={0.7}
+          >
             <View style={[styles.statIconCircle, { backgroundColor: '#D1FAE5' }]}>
               <Feather name="link" size={14} color="#059669" />
             </View>
             <Text style={styles.statNumber}>{networkCount.toLocaleString()}</Text>
             <Text style={styles.statLabel}>Network</Text>
-          </View>
+          </TouchableOpacity>
 
-          <View style={styles.statBox}>
+          {/* Posts Card */}
+          <TouchableOpacity style={styles.statBox} onPress={handlePressPosts} activeOpacity={0.7}>
             <View style={[styles.statIconCircle, { backgroundColor: '#FEE2E2' }]}>
               <Feather name="file-text" size={14} color="#DC2626" />
             </View>
             <Text style={styles.statNumber}>{postsCount.toLocaleString()}</Text>
             <Text style={styles.statLabel}>Posts</Text>
-          </View>
+          </TouchableOpacity>
         </View>
 
         {/* 5. About Me Section */}
@@ -286,11 +776,12 @@ export default function ProfileScreen({
             </View>
           ) : null}
 
-          {/* Mobile number if available */}
-          {(profileUser?.mobileNumber || profileUser?.mobile_number) ? (
+          {profileUser?.mobileNumber || profileUser?.mobile_number ? (
             <View style={styles.infoMetaRow}>
               <Text style={styles.metaIcon}>📱</Text>
-              <Text style={styles.metaValue}>{profileUser.mobileNumber || profileUser.mobile_number}</Text>
+              <Text style={styles.metaValue}>
+                {profileUser.mobileNumber || profileUser.mobile_number}
+              </Text>
             </View>
           ) : null}
 
@@ -323,7 +814,9 @@ export default function ProfileScreen({
           )}
 
           {/* Social Links */}
-          {(profileUser?.socialLinks?.linkedin || profileUser?.socialLinks?.instagram || profileUser?.websiteSocial) ? (
+          {profileUser?.socialLinks?.linkedin ||
+          profileUser?.socialLinks?.instagram ||
+          profileUser?.websiteSocial ? (
             <>
               <View style={styles.sectionDivider} />
               <Text style={styles.subHeading}>Social Links</Text>
@@ -331,7 +824,9 @@ export default function ProfileScreen({
                 {profileUser?.socialLinks?.linkedin ? (
                   <View style={styles.socialLinkPill}>
                     <Ionicons name="logo-linkedin" size={14} color="#0A66C2" />
-                    <Text style={styles.socialLinkText} numberOfLines={1}>LinkedIn</Text>
+                    <Text style={styles.socialLinkText} numberOfLines={1}>
+                      LinkedIn
+                    </Text>
                   </View>
                 ) : null}
                 {profileUser?.socialLinks?.instagram ? (
@@ -343,7 +838,9 @@ export default function ProfileScreen({
                 {profileUser?.websiteSocial ? (
                   <View style={styles.socialLinkPill}>
                     <Feather name="globe" size={14} color="#5321E8" />
-                    <Text style={styles.socialLinkText} numberOfLines={1}>Website</Text>
+                    <Text style={styles.socialLinkText} numberOfLines={1}>
+                      Website
+                    </Text>
                   </View>
                 ) : null}
               </View>
@@ -351,8 +848,11 @@ export default function ProfileScreen({
           ) : null}
         </View>
 
-        {/* 6. Posts Section with Tabs */}
-        <View style={styles.postsSectionCard}>
+        {/* 6. Dynamic Content Section with Tabs */}
+        <View
+          style={styles.postsSectionCard}
+          onLayout={(e) => setPostsSectionY(e.nativeEvent.layout.y)}
+        >
           {/* Posts Tab Bar */}
           <ScrollView
             horizontal
@@ -365,8 +865,22 @@ export default function ProfileScreen({
                 style={styles.postsTab}
                 onPress={() => setActivePostTab(tab)}
               >
-                <Text style={[styles.postsTabText, activePostTab === tab && styles.postsTabTextActive]}>
+                <Text
+                  style={[
+                    styles.postsTabText,
+                    activePostTab === tab && styles.postsTabTextActive,
+                  ]}
+                >
                   {tab}
+                  {tab === 'Followers'
+                    ? ` (${followersList.length})`
+                    : tab === 'Following'
+                    ? ` (${followingList.length})`
+                    : tab === 'Network'
+                    ? ` (${networkTeamList.length})`
+                    : tab === 'All posts'
+                    ? ` (${myPosts.length})`
+                    : ''}
                 </Text>
                 {activePostTab === tab && <View style={styles.postsTabUnderline} />}
               </TouchableOpacity>
@@ -375,55 +889,300 @@ export default function ProfileScreen({
 
           <View style={styles.postsTabDivider} />
 
-          {/* Posts List or Empty */}
-          {postsLoading ? (
-            <ActivityIndicator size="small" color="#5321E8" style={{ marginVertical: 32 }} />
-          ) : filteredPosts.length > 0 ? (
-            filteredPosts.map((post) => (
-              <View key={post.id} style={styles.postItem}>
-                {(post.media_url || post.image_url) ? (
-                  <Image source={{ uri: post.media_url || post.image_url }} style={styles.postThumb} resizeMode="cover" />
-                ) : null}
-                <View style={styles.postItemBody}>
-                  <Text style={styles.postItemText} numberOfLines={3}>
-                    {post.content || post.text || ''}
+          {/* ── TAB 1: ALL POSTS ── */}
+          {activePostTab === 'All posts' && (
+            <View style={styles.tabContentArea}>
+              {postsLoading ? (
+                <ActivityIndicator size="small" color="#5321E8" style={{ marginVertical: 32 }} />
+              ) : myPosts.length > 0 ? (
+                myPosts.map((post) => (
+                  <ProfilePostCard
+                    key={post.id}
+                    post={post}
+                    user={profileUser}
+                    onToggleLike={handleToggleLike}
+                    onOpenPostMenu={(targetPost, pageY, pageX) => {
+                      setActivePostMenu({ post: targetPost, pageY, pageX });
+                    }}
+                    isActiveVideo={activeVideoId === post.id}
+                    onActivateVideo={(id) => setActiveVideoId(id)}
+                  />
+                ))
+              ) : (
+                <View style={styles.postsEmptyState}>
+                  <LinearGradient colors={['#F5F3FF', '#EDE9FE']} style={styles.postsEmptyIconBg}>
+                    <Feather name="edit-3" size={32} color="#8B5CF6" />
+                  </LinearGradient>
+                  <Text style={styles.postsEmptyTitle}>No posts published yet</Text>
+                  <Text style={styles.postsEmptySubtitle}>
+                    Share your ideas, success stories and updates with your network
                   </Text>
-                  <View style={styles.postItemMeta}>
-                    <Text style={styles.postItemTime}>{timeAgo(post.created_at)}</Text>
-                    <View style={styles.postItemStats}>
-                      <Ionicons name="heart" size={12} color="#EF4444" />
-                      <Text style={styles.postItemStatText}>{post.likes_count || 0}</Text>
-                      <Feather name="message-circle" size={12} color="#6B7280" style={{ marginLeft: 8 }} />
-                      <Text style={styles.postItemStatText}>{post.comments_count || 0}</Text>
+                </View>
+              )}
+            </View>
+          )}
+
+          {/* ── TAB 2: NETWORK (Downline Team) ── */}
+          {activePostTab === 'Network' && (
+            <View style={styles.tabContentArea}>
+              <View style={styles.tabListHeaderRow}>
+                <Text style={styles.tabListTitle}>My Network Team ({networkTeamList.length})</Text>
+                <Text style={styles.tabListSubtitle}>Active Downline</Text>
+              </View>
+
+              {networkTeamList.length > 0 ? (
+                networkTeamList.map((member) => (
+                  <View key={member.id} style={styles.socialUserRowCard}>
+                    <TouchableOpacity
+                      style={styles.socialUserInfo}
+                      onPress={() => handleOpenUserProfile(member)}
+                      activeOpacity={0.8}
+                    >
+                      <View style={styles.socialAvatarWrap}>
+                        {member.avatar_url ? (
+                          <Image source={{ uri: member.avatar_url }} style={styles.socialAvatar} />
+                        ) : (
+                          <View style={styles.socialAvatarFallback}>
+                            <Text style={styles.socialAvatarInitial}>
+                              {(member.name || 'U')[0].toUpperCase()}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                      <View style={styles.socialTextWrap}>
+                        <Text style={styles.socialUserName}>{member.name}</Text>
+                        <Text style={styles.socialUserSub}>
+                          {member.designation || 'Leader'} • ID: {member.member_id || member.id}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+
+                    <View style={styles.socialActionRow}>
+                      <TouchableOpacity
+                        style={styles.socialBtnView}
+                        onPress={() => handleOpenUserProfile(member)}
+                      >
+                        <Text style={styles.socialBtnViewText}>View</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.socialBtnMsg}
+                        onPress={() => handleOpenMessage(member)}
+                      >
+                        <Feather name="message-circle" size={13} color="#5321E8" />
+                      </TouchableOpacity>
                     </View>
                   </View>
+                ))
+              ) : (
+                <View style={styles.tabEmptyBox}>
+                  <Text style={{ fontSize: 36, marginBottom: 8 }}>👥</Text>
+                  <Text style={styles.tabEmptyTitle}>No Network Team Members Yet</Text>
+                  <Text style={styles.tabEmptySubtitle}>
+                    When other members register using your Referral Member ID (
+                    <Text style={{ fontWeight: '700', color: '#5321E8' }}>{userMemberId}</Text>),
+                    your active downline team will appear here.
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.copyReferralBtn}
+                    onPress={() => {
+                      Share.share({
+                        message: `Join my team on Fortaa! Register using my Referral ID: ${userMemberId}\nhttps://fortaa.com/register?ref=${userMemberId}`,
+                      });
+                    }}
+                  >
+                    <Feather name="share-2" size={14} color="#FFFFFF" />
+                    <Text style={styles.copyReferralText}>Share Referral ID ({userMemberId})</Text>
+                  </TouchableOpacity>
                 </View>
+              )}
+            </View>
+          )}
+
+          {/* ── TAB 3: FOLLOWERS ── */}
+          {activePostTab === 'Followers' && (
+            <View style={styles.tabContentArea}>
+              <View style={styles.tabListHeaderRow}>
+                <Text style={styles.tabListTitle}>Followers ({followersList.length})</Text>
               </View>
-            ))
-          ) : (
-            <View style={styles.postsEmptyState}>
-              <LinearGradient colors={['#F5F3FF', '#EDE9FE']} style={styles.postsEmptyIconBg}>
-                <Feather name="edit-3" size={32} color="#8B5CF6" />
-              </LinearGradient>
-              <Text style={styles.postsEmptyTitle}>No posts published yet</Text>
-              <Text style={styles.postsEmptySubtitle}>
-                Share your ideas, success stories and{'\n'}updates with your network
-              </Text>
-              <TouchableOpacity
-                style={styles.createPostDashBtn}
-                onPress={() => Alert.alert('Create Post', 'Go to Dashboard tab to create a post')}
-                activeOpacity={0.85}
-              >
-                <LinearGradient
-                  colors={['#DC3AEE', '#5321E8']}
-                  style={styles.createPostDashGradient}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 0 }}
-                >
-                  <Feather name="layout" size={14} color="#fff" />
-                  <Text style={styles.createPostDashText}>Create a Post on Dashboard →</Text>
-                </LinearGradient>
-              </TouchableOpacity>
+
+              {followersList.length > 0 ? (
+                followersList.map((follower) => (
+                  <View key={follower.id} style={styles.socialUserRowCard}>
+                    <TouchableOpacity
+                      style={styles.socialUserInfo}
+                      onPress={() => handleOpenUserProfile(follower)}
+                      activeOpacity={0.8}
+                    >
+                      <View style={styles.socialAvatarWrap}>
+                        {follower.avatar_url ? (
+                          <Image
+                            source={{ uri: follower.avatar_url }}
+                            style={styles.socialAvatar}
+                          />
+                        ) : (
+                          <View style={styles.socialAvatarFallback}>
+                            <Text style={styles.socialAvatarInitial}>
+                              {(follower.name || 'U')[0].toUpperCase()}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                      <View style={styles.socialTextWrap}>
+                        <Text style={styles.socialUserName}>{follower.name}</Text>
+                        <Text style={styles.socialUserSub}>
+                          {follower.designation || 'Leader'} •{' '}
+                          {follower.company_brand || 'Forever Living'}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+
+                    <View style={styles.socialActionRow}>
+                      <TouchableOpacity
+                        style={styles.socialBtnView}
+                        onPress={() => handleOpenUserProfile(follower)}
+                      >
+                        <Text style={styles.socialBtnViewText}>View</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.socialBtnMsg}
+                        onPress={() => handleOpenMessage(follower)}
+                      >
+                        <Feather name="message-circle" size={13} color="#5321E8" />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ))
+              ) : (
+                <View style={styles.tabEmptyBox}>
+                  <Text style={{ fontSize: 36, marginBottom: 8 }}>👥</Text>
+                  <Text style={styles.tabEmptyTitle}>No followers yet</Text>
+                  <Text style={styles.tabEmptySubtitle}>
+                    When other leaders follow your profile, they will appear here.
+                  </Text>
+                </View>
+              )}
+            </View>
+          )}
+
+          {/* ── TAB 4: GROUPS ── */}
+          {activePostTab === 'Groups' && (
+            <View style={styles.tabContentArea}>
+              <View style={styles.tabListHeaderRow}>
+                <Text style={styles.tabListTitle}>
+                  Joined & Created Groups ({joinedGroups.length + createdGroups.length})
+                </Text>
+              </View>
+
+              {[...createdGroups, ...joinedGroups].length > 0 ? (
+                [...createdGroups, ...joinedGroups].map((grp, idx) => (
+                  <View key={grp.id || idx} style={styles.socialUserRowCard}>
+                    <TouchableOpacity
+                      style={styles.socialUserInfo}
+                      onPress={() => handleOpenGroupChat(grp)}
+                      activeOpacity={0.8}
+                    >
+                      <View style={styles.groupIconWrap}>
+                        {grp.icon_url ? (
+                          <Image source={{ uri: grp.icon_url }} style={styles.socialAvatar} />
+                        ) : (
+                          <View style={[styles.socialAvatarFallback, { backgroundColor: '#EDE9FE' }]}>
+                            <Feather name="users" size={18} color="#7C3AED" />
+                          </View>
+                        )}
+                      </View>
+                      <View style={styles.socialTextWrap}>
+                        <Text style={styles.socialUserName}>{grp.name}</Text>
+                        <Text style={styles.socialUserSub}>
+                          {grp.members_count || grp.memberCount || 1} members •{' '}
+                          {grp.category || 'Business'}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={styles.groupOpenBtn}
+                      onPress={() => handleOpenGroupChat(grp)}
+                    >
+                      <Text style={styles.groupOpenBtnText}>Open</Text>
+                      <Feather name="arrow-right" size={12} color="#5321E8" />
+                    </TouchableOpacity>
+                  </View>
+                ))
+              ) : (
+                <View style={styles.tabEmptyBox}>
+                  <Text style={{ fontSize: 36, marginBottom: 8 }}>💬</Text>
+                  <Text style={styles.tabEmptyTitle}>No groups joined yet</Text>
+                  <Text style={styles.tabEmptySubtitle}>
+                    Join business & networking groups to collaborate with fellow leaders.
+                  </Text>
+                </View>
+              )}
+            </View>
+          )}
+
+          {/* ── TAB 5: FOLLOWING ── */}
+          {activePostTab === 'Following' && (
+            <View style={styles.tabContentArea}>
+              <View style={styles.tabListHeaderRow}>
+                <Text style={styles.tabListTitle}>Following ({followingList.length})</Text>
+              </View>
+
+              {followingList.length > 0 ? (
+                followingList.map((userItem) => (
+                  <View key={userItem.id} style={styles.socialUserRowCard}>
+                    <TouchableOpacity
+                      style={styles.socialUserInfo}
+                      onPress={() => handleOpenUserProfile(userItem)}
+                      activeOpacity={0.8}
+                    >
+                      <View style={styles.socialAvatarWrap}>
+                        {userItem.avatar_url ? (
+                          <Image
+                            source={{ uri: userItem.avatar_url }}
+                            style={styles.socialAvatar}
+                          />
+                        ) : (
+                          <View style={styles.socialAvatarFallback}>
+                            <Text style={styles.socialAvatarInitial}>
+                              {(userItem.name || 'U')[0].toUpperCase()}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
+                      <View style={styles.socialTextWrap}>
+                        <Text style={styles.socialUserName}>{userItem.name}</Text>
+                        <Text style={styles.socialUserSub}>
+                          {userItem.designation || 'Leader'} •{' '}
+                          {userItem.company_brand || 'Forever Living'}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+
+                    <View style={styles.socialActionRow}>
+                      <TouchableOpacity
+                        style={styles.socialBtnMsg}
+                        onPress={() => handleOpenMessage(userItem)}
+                      >
+                        <Feather name="message-circle" size={13} color="#5321E8" />
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.followingPillBtn}
+                        onPress={() => handleUnfollowUser(userItem)}
+                      >
+                        <Text style={styles.followingPillText}>Following</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                ))
+              ) : (
+                <View style={styles.tabEmptyBox}>
+                  <Text style={{ fontSize: 36, marginBottom: 8 }}>🔍</Text>
+                  <Text style={styles.tabEmptyTitle}>You are not following anyone yet</Text>
+                  <Text style={styles.tabEmptySubtitle}>
+                    Follow top leaders and trainers to see their posts and updates here.
+                  </Text>
+                </View>
+              )}
             </View>
           )}
         </View>
@@ -431,22 +1190,32 @@ export default function ProfileScreen({
         {/* 7. Quick Actions */}
         <View style={styles.quickActionsRow}>
           {onNavigateToSettings && (
-            <TouchableOpacity style={styles.quickActionBtn} onPress={onNavigateToSettings} activeOpacity={0.8}>
+            <TouchableOpacity
+              style={styles.quickActionBtn}
+              onPress={onNavigateToSettings}
+              activeOpacity={0.8}
+            >
               <Feather name="settings" size={16} color="#5321E8" />
               <Text style={styles.quickActionText}>Settings</Text>
             </TouchableOpacity>
           )}
-          <TouchableOpacity style={styles.quickActionBtn} onPress={() => setEditModalOpen(true)} activeOpacity={0.8}>
+          <TouchableOpacity
+            style={styles.quickActionBtn}
+            onPress={() => setEditModalOpen(true)}
+            activeOpacity={0.8}
+          >
             <Feather name="edit" size={16} color="#5321E8" />
             <Text style={styles.quickActionText}>Edit Profile</Text>
           </TouchableOpacity>
           {onLogout && (
             <TouchableOpacity
               style={[styles.quickActionBtn, styles.logoutBtn]}
-              onPress={() => Alert.alert('Logout', 'Are you sure you want to logout?', [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Logout', style: 'destructive', onPress: onLogout },
-              ])}
+              onPress={() =>
+                Alert.alert('Logout', 'Are you sure you want to logout?', [
+                  { text: 'Cancel', style: 'cancel' },
+                  { text: 'Logout', style: 'destructive', onPress: onLogout },
+                ])
+              }
               activeOpacity={0.8}
             >
               <Feather name="log-out" size={16} color="#EF4444" />
@@ -456,17 +1225,379 @@ export default function ProfileScreen({
         </View>
       </ScrollView>
 
-      {/* ─── EDIT PROFILE MODAL ─── */}
+      {/* ───────────────── POST OPTIONS POPOVER MODAL (IMAGE 1 PARITY) ───────────────── */}
+      <Modal
+        visible={!!activePostMenu}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setActivePostMenu(null)}
+      >
+        <TouchableOpacity
+          style={styles.postMenuModalBackdrop}
+          activeOpacity={1}
+          onPress={() => setActivePostMenu(null)}
+        >
+          <View
+            style={[
+              styles.postMenuDropdownCard,
+              {
+                top: Math.min(
+                  Dimensions.get('window').height - 120,
+                  (activePostMenu?.pageY || 200) + 16
+                ),
+                right: 14,
+              },
+            ]}
+          >
+            <TouchableOpacity
+              style={styles.postMenuItem}
+              onPress={() => {
+                const targetPost = activePostMenu?.post;
+                setActivePostMenu(null);
+                if (targetPost) handleStartEdit(targetPost);
+              }}
+              activeOpacity={0.7}
+            >
+              <Feather name="edit-2" size={15} color="#475569" style={{ marginRight: 10 }} />
+              <Text style={styles.postMenuItemText}>Edit Post</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.postMenuItem, styles.postMenuDelete]}
+              onPress={() => {
+                const targetPost = activePostMenu?.post;
+                setActivePostMenu(null);
+                if (targetPost) handleDeletePost(targetPost.id);
+              }}
+              activeOpacity={0.7}
+            >
+              <Feather name="trash-2" size={15} color="#DC2626" style={{ marginRight: 10 }} />
+              <Text style={[styles.postMenuItemText, { color: '#DC2626' }]}>Delete Post</Text>
+            </TouchableOpacity>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* ───────────────── BOTTOM SHEET: FOLLOWERS / FOLLOWING / NETWORK (IMAGE 2 PARITY) ───────────────── */}
+      <Modal
+        visible={socialModalVisible}
+        transparent={true}
+        animationType="slide"
+        onRequestClose={() => setSocialModalVisible(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFillObject}
+            activeOpacity={1}
+            onPress={() => setSocialModalVisible(false)}
+          />
+          <View style={styles.socialModalCard}>
+            {/* Modal Header with 3 Tabs */}
+            <View style={styles.socialModalHeader}>
+              <View style={styles.socialModalTabs}>
+                <TouchableOpacity
+                  style={[
+                    styles.socialModalTabBtn,
+                    socialModalTab === 'Followers' && styles.socialModalTabBtnActive,
+                  ]}
+                  onPress={() => {
+                    setSocialModalTab('Followers');
+                    setSocialSearch('');
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <Text
+                    style={[
+                      styles.socialModalTabText,
+                      socialModalTab === 'Followers' && styles.socialModalTabTextActive,
+                    ]}
+                  >
+                    Followers ({followersList.length})
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    styles.socialModalTabBtn,
+                    socialModalTab === 'Following' && styles.socialModalTabBtnActive,
+                  ]}
+                  onPress={() => {
+                    setSocialModalTab('Following');
+                    setSocialSearch('');
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <Text
+                    style={[
+                      styles.socialModalTabText,
+                      socialModalTab === 'Following' && styles.socialModalTabTextActive,
+                    ]}
+                  >
+                    Following ({followingList.length})
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={[
+                    styles.socialModalTabBtn,
+                    socialModalTab === 'Network' && styles.socialModalTabBtnActive,
+                  ]}
+                  onPress={() => {
+                    setSocialModalTab('Network');
+                    setSocialSearch('');
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <Text
+                    style={[
+                      styles.socialModalTabText,
+                      socialModalTab === 'Network' && styles.socialModalTabTextActive,
+                    ]}
+                  >
+                    Network ({networkTeamList.length})
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <TouchableOpacity
+                style={styles.socialModalCloseBtn}
+                onPress={() => setSocialModalVisible(false)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                activeOpacity={0.7}
+              >
+                <Feather name="x" size={16} color="#475569" />
+              </TouchableOpacity>
+            </View>
+
+            {/* Live Search Input */}
+            <View style={styles.socialSearchBox}>
+              <Feather name="search" size={14} color="#94A3B8" />
+              <TextInput
+                style={styles.socialSearchInput}
+                placeholder={`Search in ${socialModalTab.toLowerCase()}...`}
+                placeholderTextColor="#94A3B8"
+                value={socialSearch}
+                onChangeText={setSocialSearch}
+              />
+              {socialSearch ? (
+                <TouchableOpacity onPress={() => setSocialSearch('')}>
+                  <Feather name="x-circle" size={14} color="#94A3B8" />
+                </TouchableOpacity>
+              ) : null}
+            </View>
+
+            {/* List Body */}
+            <ScrollView style={styles.socialModalListScroll} showsVerticalScrollIndicator={false}>
+              {(() => {
+                const query = socialSearch.trim().toLowerCase();
+                const currentList =
+                  socialModalTab === 'Followers'
+                    ? followersList
+                    : socialModalTab === 'Following'
+                    ? followingList
+                    : networkTeamList;
+
+                const filtered = currentList.filter(
+                  (u) =>
+                    (u.name || '').toLowerCase().includes(query) ||
+                    (u.username || '').toLowerCase().includes(query) ||
+                    (u.designation || '').toLowerCase().includes(query)
+                );
+
+                if (filtered.length === 0) {
+                  return (
+                    <View style={styles.modalEmptyBox}>
+                      <Text style={{ fontSize: 32, marginBottom: 6 }}>👥</Text>
+                      <Text style={styles.modalEmptyTitle}>
+                        No {socialModalTab.toLowerCase()} {query ? 'found' : 'yet'}
+                      </Text>
+                      <Text style={styles.modalEmptySub}>
+                        {query
+                          ? 'Try another search keyword.'
+                          : `When members join your ${socialModalTab.toLowerCase()}, they will appear here.`}
+                      </Text>
+                    </View>
+                  );
+                }
+
+                return filtered.map((item) => (
+                  <View key={item.id} style={styles.modalUserRow}>
+                    <TouchableOpacity
+                      style={styles.socialUserInfo}
+                      onPress={() => handleOpenUserProfile(item)}
+                      activeOpacity={0.8}
+                    >
+                      <View style={styles.socialAvatarWrap}>
+                        {item.avatar_url ? (
+                          <Image source={{ uri: item.avatar_url }} style={styles.socialAvatar} />
+                        ) : (
+                          <View style={styles.socialAvatarFallback}>
+                            <Text style={styles.socialAvatarInitial}>
+                              {(item.name || 'U')[0].toUpperCase()}
+                            </Text>
+                          </View>
+                        )}
+                        <View style={styles.onlineBadgeDot} />
+                      </View>
+                      <View style={styles.socialTextWrap}>
+                        <Text style={styles.socialUserName}>{item.name}</Text>
+                        <Text style={styles.socialUserSub} numberOfLines={1}>
+                          {item.designation || 'Leader'} •{' '}
+                          {item.company_brand || userCompany || 'Forever Living'}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+
+                    <View style={styles.socialActionRow}>
+                      <TouchableOpacity
+                        style={styles.socialBtnView}
+                        onPress={() => handleOpenUserProfile(item)}
+                        activeOpacity={0.7}
+                      >
+                        <Text style={styles.socialBtnViewText}>View</Text>
+                      </TouchableOpacity>
+
+                      {socialModalTab === 'Following' ? (
+                        <TouchableOpacity
+                          style={styles.followingPillBtn}
+                          onPress={() => handleUnfollowUser(item)}
+                          activeOpacity={0.7}
+                        >
+                          <Text style={styles.followingPillText}>Following</Text>
+                        </TouchableOpacity>
+                      ) : (
+                        <TouchableOpacity
+                          style={styles.socialBtnMsg}
+                          onPress={() => handleOpenMessage(item)}
+                          activeOpacity={0.8}
+                        >
+                          <Text style={styles.socialBtnMsgText}>Message</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  </View>
+                ));
+              })()}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* ───────────────── EDIT POST MODAL ───────────────── */}
+      <Modal
+        visible={!!editingPost}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setEditingPost(null)}
+      >
+        <View style={styles.modalBackdropCenter}>
+          <View style={styles.editPostModalCard}>
+            {/* Header */}
+            <View style={styles.editPostModalHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Feather name="edit-3" size={18} color="#5321E8" />
+                <Text style={styles.editPostModalTitle}>Edit Post</Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setEditingPost(null)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Feather name="x" size={20} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+
+            {/* Author info preview */}
+            <View style={styles.editAuthorRow}>
+              <View style={styles.editAuthorAvatar}>
+                {userAvatar ? (
+                  <Image source={{ uri: userAvatar }} style={{ width: '100%', height: '100%' }} />
+                ) : (
+                  <Text style={{ color: '#fff', fontWeight: '700', fontSize: 13 }}>
+                    {(userName[0] || 'U').toUpperCase()}
+                  </Text>
+                )}
+              </View>
+              <View>
+                <Text style={{ fontSize: 13.5, fontWeight: '700', color: '#1E1B4B' }}>{userName}</Text>
+                <Text style={{ fontSize: 11, color: '#64748B' }}>Editing your post</Text>
+              </View>
+            </View>
+
+            {/* Content Input */}
+            <Text style={styles.editInputLabel}>Post Caption</Text>
+            <TextInput
+              style={styles.editPostInput}
+              placeholder="What's on your mind? Share an update..."
+              placeholderTextColor="#94A3B8"
+              multiline
+              numberOfLines={4}
+              value={editContent}
+              onChangeText={setEditContent}
+              textAlignVertical="top"
+            />
+
+            {/* Tags Input */}
+            <Text style={styles.editInputLabel}>Tags (optional)</Text>
+            <TextInput
+              style={styles.editTagsInput}
+              placeholder="e.g. #leadership #business #growth"
+              placeholderTextColor="#94A3B8"
+              value={editTags}
+              onChangeText={setEditTags}
+            />
+
+            {/* Action Buttons */}
+            <View style={styles.editPostActions}>
+              <TouchableOpacity
+                style={styles.editCancelBtn}
+                onPress={() => setEditingPost(null)}
+                disabled={savingEdit}
+              >
+                <Text style={styles.editCancelText}>Cancel</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.editSaveBtn}
+                onPress={handleSaveEdit}
+                disabled={savingEdit}
+              >
+                {savingEdit ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Text style={styles.editSaveText}>Save Changes</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Leader Profile Modal for Viewing Any Leader */}
+      <LeaderProfileModal
+        visible={!!selectedLeader}
+        leader={selectedLeader}
+        currentUser={user}
+        onClose={() => setSelectedLeader(null)}
+        onOpenChat={(leader) => {
+          setSelectedLeader(null);
+          handleOpenMessage(leader);
+        }}
+      />
+
+      {/* Edit Profile Modal */}
       <EditProfileModal
         visible={editModalOpen}
-        onClose={() => setEditModalOpen(false)}
         user={profileUser}
-        onProfileUpdated={handleProfileUpdated}
+        onClose={() => setEditModalOpen(false)}
+        onSaved={handleProfileUpdated}
       />
     </View>
   );
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Styles
+// ─────────────────────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F3F4F6' },
   scrollContent: {
@@ -531,7 +1662,14 @@ const styles = StyleSheet.create({
   },
 
   avatarWrap: { position: 'relative', width: 68, height: 68, marginBottom: 10, marginTop: 8 },
-  avatarRing: { width: 68, height: 68, borderRadius: 34, padding: 2.5, alignItems: 'center', justifyContent: 'center' },
+  avatarRing: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    padding: 2.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   avatarInner: {
     width: 60,
     height: 60,
@@ -606,6 +1744,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 1,
   },
   statIconCircle: {
     width: 28,
@@ -616,7 +1759,7 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   statNumber: { fontSize: 16, fontWeight: '800', color: '#111827' },
-  statLabel: { fontSize: 10.5, color: '#64748B', fontWeight: '500' },
+  statLabel: { fontSize: 10.5, color: '#64748B', fontWeight: '600' },
 
   /* About Me Section */
   aboutCard: {
@@ -673,7 +1816,7 @@ const styles = StyleSheet.create({
   },
   socialLinkText: { fontSize: 12, color: '#334155', fontWeight: '500' },
 
-  /* Posts Section */
+  /* Dynamic Tabs Container */
   postsSectionCard: {
     backgroundColor: '#FFFFFF',
     borderRadius: 14,
@@ -700,28 +1843,243 @@ const styles = StyleSheet.create({
     borderRadius: 2,
   },
   postsTabDivider: { height: 1, backgroundColor: '#F3F4F6' },
-
-  /* Post List Item */
-  postItem: {
+  tabContentArea: { padding: 12 },
+  tabListHeaderRow: {
     flexDirection: 'row',
-    padding: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
-    gap: 10,
-    alignItems: 'flex-start',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 12,
+    paddingHorizontal: 4,
   },
-  postThumb: {
-    width: 72,
-    height: 72,
+  tabListTitle: { fontSize: 15, fontWeight: '700', color: '#1E1B4B' },
+  tabListSubtitle: { fontSize: 12, fontWeight: '600', color: '#5321E8' },
+
+  /* Post Card Component Styles */
+  postCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+    marginBottom: 14,
+    padding: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.04,
+    shadowRadius: 3,
+    elevation: 1,
+  },
+  postCardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  postAuthorRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
+  postAvatarRing: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    padding: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  postAvatarInner: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#7C3AED',
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  postAvatarImg: { width: '100%', height: '100%' },
+  postAvatarInitial: { fontSize: 15, fontWeight: '700', color: '#FFFFFF' },
+  postAuthorInfo: { flex: 1 },
+  postAuthorName: { fontSize: 14, fontWeight: '700', color: '#1E1B4B' },
+  postAuthorBadgePill: { marginTop: 1 },
+  postAuthorRole: { fontSize: 11, color: '#64748B', fontWeight: '500' },
+  postHeaderRight: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  postTimeText: { fontSize: 11, color: '#94A3B8' },
+  postMenuBtn: {
+    padding: 6,
     borderRadius: 8,
-    backgroundColor: '#E5E7EB',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  postItemBody: { flex: 1 },
-  postItemText: { fontSize: 13, color: '#111827', lineHeight: 18, marginBottom: 6 },
-  postItemMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  postItemTime: { fontSize: 11, color: '#9CA3AF' },
-  postItemStats: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  postItemStatText: { fontSize: 11, color: '#6B7280', marginLeft: 2 },
+
+  // Post 3-dot dropdown (Image 1 Parity: crisp white card under purple 3-dots)
+  postMenuModalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.06)',
+  },
+  postMenuDropdownCard: {
+    position: 'absolute',
+    width: 155,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    paddingVertical: 5,
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    shadowColor: '#000000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.16,
+    shadowRadius: 18,
+    elevation: 12,
+  },
+  postMenuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    gap: 10,
+  },
+  postMenuDelete: {},
+  postMenuItemText: {
+    fontSize: 13.5,
+    fontWeight: '600',
+    color: '#1E293B',
+  },
+
+  postContentText: {
+    fontSize: 13.5,
+    color: '#1E1B4B',
+    lineHeight: 19,
+    marginBottom: 10,
+  },
+
+  postMediaBox: {
+    width: '100%',
+    borderRadius: 10,
+    overflow: 'hidden',
+    backgroundColor: '#0F092A',
+    marginBottom: 10,
+    minHeight: 220,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  postMediaImg: {
+    width: '100%',
+    height: 280,
+    borderRadius: 10,
+  },
+
+  postActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: '#F8FAFC',
+  },
+  postActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 4,
+    paddingHorizontal: 12,
+  },
+  postActionText: { fontSize: 12.5, color: '#64748B', fontWeight: '500' },
+  postActionTextLiked: { color: '#EF4444', fontWeight: '700' },
+
+  /* Social List Row Card (Inline in Tabs) */
+  socialUserRowCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  socialUserInfo: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
+  socialAvatarWrap: { width: 42, height: 42, borderRadius: 21, overflow: 'hidden' },
+  groupIconWrap: { width: 42, height: 42, borderRadius: 10, overflow: 'hidden' },
+  socialAvatar: { width: '100%', height: '100%' },
+  socialAvatarFallback: {
+    width: '100%',
+    height: '100%',
+    backgroundColor: '#DDD6FE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  socialAvatarInitial: { fontSize: 16, fontWeight: '700', color: '#5321E8' },
+  socialTextWrap: { flex: 1 },
+  socialUserName: { fontSize: 13.5, fontWeight: '700', color: '#1E1B4B' },
+  socialUserSub: { fontSize: 11.5, color: '#64748B', marginTop: 1 },
+  socialActionRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  socialBtnView: {
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 7,
+  },
+  socialBtnViewText: { fontSize: 12, fontWeight: '600', color: '#0F172A' },
+  socialBtnMsg: {
+    backgroundColor: '#5321E8',
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 7,
+  },
+  socialBtnMsgText: { fontSize: 12, fontWeight: '700', color: '#FFFFFF' },
+  followingPillBtn: {
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 7,
+  },
+  followingPillText: { fontSize: 12, fontWeight: '600', color: '#334155' },
+  onlineBadgeDot: {
+    position: 'absolute',
+    bottom: -1,
+    right: -1,
+    width: 13,
+    height: 13,
+    borderRadius: 6.5,
+    backgroundColor: '#10B981',
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+  },
+  groupOpenBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#F3F0FF',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 6,
+  },
+  groupOpenBtnText: { fontSize: 12, fontWeight: '700', color: '#5321E8' },
+
+  /* Tab Empty Box */
+  tabEmptyBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 32,
+    paddingHorizontal: 16,
+  },
+  tabEmptyTitle: { fontSize: 15, fontWeight: '700', color: '#1E1B4B', marginBottom: 4 },
+  tabEmptySubtitle: {
+    fontSize: 12.5,
+    color: '#64748B',
+    textAlign: 'center',
+    lineHeight: 18,
+    marginBottom: 16,
+    maxWidth: 360,
+  },
+  copyReferralBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#5321E8',
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 8,
+  },
+  copyReferralText: { fontSize: 13, fontWeight: '700', color: '#FFFFFF' },
 
   /* Posts Empty State */
   postsEmptyState: {
@@ -740,15 +2098,6 @@ const styles = StyleSheet.create({
   },
   postsEmptyTitle: { fontSize: 16, fontWeight: '700', color: '#1E1B4B' },
   postsEmptySubtitle: { fontSize: 13, color: '#6B7280', textAlign: 'center', lineHeight: 20 },
-  createPostDashBtn: { borderRadius: 25, overflow: 'hidden', marginTop: 6 },
-  createPostDashGradient: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-  },
-  createPostDashText: { fontSize: 13, fontWeight: '700', color: '#fff' },
 
   /* Quick Actions */
   quickActionsRow: {
@@ -771,4 +2120,173 @@ const styles = StyleSheet.create({
   },
   quickActionText: { fontSize: 13, fontWeight: '600', color: '#5321E8' },
   logoutBtn: { borderColor: '#FEE2E2', backgroundColor: '#FFF5F5' },
+
+  /* ───────────────── INSTAGRAM-STYLE SOCIAL LIST POPUP BOTTOM SHEET ───────────────── */
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.65)',
+    justifyContent: 'flex-end',
+  },
+  socialModalCard: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+    height: '62%',
+    maxHeight: '75%',
+    width: '100%',
+    maxWidth: 600,
+    alignSelf: 'center',
+    paddingTop: 14,
+    paddingHorizontal: 16,
+    paddingBottom: Platform.OS === 'ios' ? 34 : 20,
+  },
+  socialModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 2,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  socialModalTabs: { flexDirection: 'row', gap: 16, flex: 1 },
+  socialModalTabBtn: {
+    paddingVertical: 10,
+    borderBottomWidth: 2.5,
+    borderBottomColor: 'transparent',
+  },
+  socialModalTabBtnActive: { borderBottomColor: '#5321E8' },
+  socialModalTabText: { fontSize: 13.5, fontWeight: '600', color: '#64748B' },
+  socialModalTabTextActive: { color: '#5321E8', fontWeight: '700' },
+  socialModalCloseBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: '#F1F5F9',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  socialSearchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginVertical: 12,
+    gap: 8,
+  },
+  socialSearchInput: { flex: 1, fontSize: 13, color: '#0F172A', padding: 0 },
+  socialModalListScroll: { flex: 1 },
+  modalUserRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F8FAFC',
+  },
+  modalEmptyBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 40 },
+  modalEmptyTitle: { fontSize: 15, fontWeight: '700', color: '#1E1B4B', marginBottom: 4 },
+  modalEmptySub: { fontSize: 12.5, color: '#64748B', textAlign: 'center', maxWidth: 300 },
+
+  /* Edit Post Modal */
+  modalBackdropCenter: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 16,
+  },
+  editPostModalCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    width: '100%',
+    maxWidth: 480,
+    padding: 18,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 10,
+    elevation: 8,
+  },
+  editPostModalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  editPostModalTitle: { fontSize: 16, fontWeight: '700', color: '#1E1B4B' },
+  editAuthorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginVertical: 12,
+  },
+  editAuthorAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#5321E8',
+    overflow: 'hidden',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editInputLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#475569',
+    marginBottom: 6,
+    marginTop: 4,
+  },
+  editPostInput: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 10,
+    padding: 12,
+    fontSize: 13.5,
+    color: '#1E1B4B',
+    minHeight: 90,
+    marginBottom: 10,
+  },
+  editTagsInput: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13,
+    color: '#1E1B4B',
+    marginBottom: 16,
+  },
+  editPostActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 10,
+  },
+  editCancelBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 8,
+    backgroundColor: '#F1F5F9',
+  },
+  editCancelText: { fontSize: 13, fontWeight: '600', color: '#64748B' },
+  editSaveBtn: {
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 8,
+    backgroundColor: '#5321E8',
+    minWidth: 110,
+    alignItems: 'center',
+  },
+  editSaveText: { fontSize: 13, fontWeight: '700', color: '#FFFFFF' },
 });

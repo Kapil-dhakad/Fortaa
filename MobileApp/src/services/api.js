@@ -293,6 +293,36 @@ export async function likePostApi(postId, userId) {
   }
 }
 
+// 11b. Delete Post API
+export async function deletePostApi(postId, userId) {
+  try {
+    const res = await fetch(`${BASE_URL}/api/dashboard/posts/${postId}`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId }),
+    });
+    return await res.json();
+  } catch (err) {
+    console.warn('API error deletePostApi:', err);
+    return { success: false };
+  }
+}
+
+// 11c. Update Post API (Edit Content / Tags)
+export async function updatePostApi(postId, { content, tags, userId }) {
+  try {
+    const res = await fetch(`${BASE_URL}/api/dashboard/posts/${postId}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ content, tags, userId }),
+    });
+    return await res.json();
+  } catch (err) {
+    console.warn('API error updatePostApi:', err);
+    return { success: false, message: 'Failed to update post' };
+  }
+}
+
 // 12. Vote on Poll API
 export async function votePollApi(postId, optionId, userId) {
   try {
@@ -590,6 +620,52 @@ export async function fetchFollowingApi(userId) {
   }
 }
 
+// 26d. Unfollow User API
+export async function unfollowUserApi(targetUserId, currentUserId) {
+  try {
+    const res = await fetch(`${BASE_URL}/api/follow/unfollow/${targetUserId}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ currentUserId }),
+    });
+    return await res.json();
+  } catch (err) {
+    console.warn('unfollowUserApi error:', err);
+    return { success: false };
+  }
+}
+
+// 26e. Fetch User Groups API
+export async function fetchUserGroupsApi(userId) {
+  try {
+    const res = await fetch(`${BASE_URL}/api/groups/user/${userId}`);
+    const data = await res.json();
+    return {
+      groups: data.groups || [],
+      joinedGroups: data.joinedGroups || [],
+      createdGroups: data.createdGroups || [],
+    };
+  } catch (err) {
+    console.warn('fetchUserGroupsApi error:', err);
+    return { groups: [], joinedGroups: [], createdGroups: [] };
+  }
+}
+
+// 26f. Fetch Network Team API
+export async function fetchNetworkTeamApi(userId) {
+  try {
+    const res = await fetch(`${BASE_URL}/api/users/team/${userId}`);
+    const data = await res.json();
+    if (data?.success && Array.isArray(data.team)) {
+      return data.team;
+    }
+    return [];
+  } catch (err) {
+    console.warn('fetchNetworkTeamApi error:', err);
+    return [];
+  }
+}
+
 // 27. Delete Story API
 export async function deleteStoryApi(storyId, userId) {
   try {
@@ -706,23 +782,18 @@ export async function deleteNotificationApi(notifId, userId) {
 // 32. Fetch User Follow Stats (followers, following, posts count)
 export async function fetchUserStatsApi(userId) {
   try {
-    const res = await fetch(`${BASE_URL}/api/users/stats/${userId}`);
+    const res = await fetch(`${BASE_URL}/api/users/profile/${userId}`);
     const data = await res.json();
-    if (data.success && data.stats) return data.stats;
-    // fallback: try profile endpoint
-    const res2 = await fetch(`${BASE_URL}/api/users/profile/${userId}`);
-    const data2 = await res2.json();
-    if (data2.success && data2.profile) {
+    if (data.success && data.profile) {
       return {
-        followers: data2.profile.followers_count || data2.profile.followersCount || 0,
-        following: data2.profile.following_count || data2.profile.followingCount || 0,
-        posts: data2.profile.posts_count || data2.profile.postsCount || 0,
-        network: data2.profile.network_count || data2.profile.networkCount || 0,
+        followers: Number(data.profile.followers_count || data.profile.followersCount || 0),
+        following: Number(data.profile.following_count || data.profile.followingCount || 0),
+        posts: Number(data.profile.posts_count || data.profile.postsCount || 0),
+        network: Number(data.profile.network_count || data.profile.networkCount || 0),
       };
     }
     return { followers: 0, following: 0, posts: 0, network: 0 };
   } catch (err) {
-    console.warn('fetchUserStatsApi error:', err);
     return { followers: 0, following: 0, posts: 0, network: 0 };
   }
 }
@@ -730,7 +801,7 @@ export async function fetchUserStatsApi(userId) {
 // 33. Fetch User Posts
 export async function fetchUserPostsApi(userId) {
   try {
-    const res = await fetch(`${BASE_URL}/api/dashboard/posts?userId=${userId}&filter=my&currentUserId=${userId}`);
+    const res = await fetch(`${BASE_URL}/api/dashboard/posts?userId=${userId}&filter=mine&currentUserId=${userId}`);
     const data = await res.json();
     if (data.success && Array.isArray(data.posts)) return data.posts;
     return [];

@@ -246,7 +246,7 @@ async function getPosts(req, res) {
       `;
       let params = [activeUserId];
 
-      if (filter === 'mine' && userId) {
+      if ((filter === 'mine' || filter === 'my') && userId) {
         // If viewing someone else's posts, check if their profile is private
         if (activeUserId && activeUserId !== userId) {
           const userPrivRes = await db.query(
