@@ -201,7 +201,7 @@ export default function CreateStoryModal({
         />
 
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior={Platform.OS === 'web' ? undefined : 'padding'}
           style={styles.modalWrap}
         >
           <View style={styles.card}>

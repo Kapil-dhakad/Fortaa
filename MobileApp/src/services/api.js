@@ -568,7 +568,7 @@ export async function updateUserProfileApi(userId, profileData) {
 
 // 24. Change Password API
 export async function changePasswordApi({ currentPassword, newPassword, userId }) {
-  const res = await fetch(`${BASE_URL}/api/users/reset-password`, {
+  const res = await fetch(`${BASE_URL}/api/users/change-password`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ currentPassword, newPassword, userId }),
@@ -936,6 +936,167 @@ export async function searchApi(query, userId) {
     console.warn('searchApi error:', err);
     return { leaders: [], posts: [] };
   }
+}
+
+// 37. Delete User Account (Play Store Compliance)
+export async function deleteAccountApi({ userId, email, password, reason }) {
+  const res = await fetch(`${BASE_URL}/api/users/delete-account`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      userId,
+      email,
+      password: password || undefined,
+      reason: reason || 'User requested account deletion from mobile app',
+      source: 'mobile_app',
+    }),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.message || 'Failed to delete account');
+  }
+  return data;
+}
+
+// 38. Report Post (UGC Moderation)
+export async function reportPostApi(postId, { reporterId, reason = 'Reported from mobile app' }) {
+  try {
+    const res = await fetch(`${BASE_URL}/api/dashboard/posts/${postId}/report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reporterId, reason }),
+    });
+    return await res.json();
+  } catch (err) {
+    console.warn('reportPostApi error:', err);
+    return { success: false };
+  }
+}
+
+// 39. Block / Unblock Chat User
+export async function toggleBlockUserApi(blockerId, blockedId) {
+  try {
+    const res = await fetch(`${BASE_URL}/api/messages/block`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ blockerId, blockedId }),
+    });
+    return await res.json();
+  } catch (err) {
+    console.warn('toggleBlockUserApi error:', err);
+    return { success: false };
+  }
+}
+
+// 40. Fetch Block Status Between Two Users
+export async function fetchBlockStatusApi(userId, otherUserId) {
+  try {
+    const res = await fetch(`${BASE_URL}/api/messages/block-status/${userId}/${otherUserId}`);
+    return await res.json();
+  } catch (err) {
+    console.warn('fetchBlockStatusApi error:', err);
+    return { success: false, isBlocked: false, isBlockedByThem: false };
+  }
+}
+
+// 41. Report Chat / User
+export async function reportChatApi({ reporterId, reportedId, groupId, reason = 'Inappropriate behavior' }) {
+  try {
+    const res = await fetch(`${BASE_URL}/api/messages/report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reporterId, reportedId, groupId, reason }),
+    });
+    return await res.json();
+  } catch (err) {
+    console.warn('reportChatApi error:', err);
+    return { success: false };
+  }
+}
+
+// 42. Fetch User Support Chat Messages
+export async function fetchUserSupportMessagesApi(userId, email) {
+  try {
+    const params = [];
+    if (userId) params.push(`userId=${encodeURIComponent(userId)}`);
+    if (email) params.push(`email=${encodeURIComponent(email)}`);
+    if (params.length === 0) return [];
+
+    const res = await fetch(`${BASE_URL}/api/support/user-messages?${params.join('&')}`);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data?.messages) ? data.messages : [];
+  } catch (err) {
+    console.warn('fetchUserSupportMessagesApi error:', err);
+    return [];
+  }
+}
+
+// 43. Submit User Support Query
+export async function submitSupportQueryApi({
+  userId,
+  name,
+  email,
+  phone,
+  subject = 'Live Support Chat',
+  message,
+}) {
+  const res = await fetch(`${BASE_URL}/api/support/query`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId, name, email, phone, subject, message }),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.message || 'Failed to send support message');
+  }
+  return data;
+}
+
+// 44. Forgot Password (Step 1: Send OTP)
+export async function forgotPasswordApi(identifier) {
+  const res = await fetch(`${BASE_URL}/api/users/forgot-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identifier: (identifier || '').trim() }),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.message || 'Account not found for this email or mobile.');
+  }
+  return data;
+}
+
+// 45. Verify Reset OTP (Step 2)
+export async function verifyResetOtpApi({ identifier, otp }) {
+  const res = await fetch(`${BASE_URL}/api/users/verify-reset-otp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ identifier: (identifier || '').trim(), otp: (otp || '').trim() }),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.message || 'Invalid or expired OTP.');
+  }
+  return data;
+}
+
+// 46. Reset Password with Token (Step 3)
+export async function resetPasswordApi({ identifier, resetToken, newPassword }) {
+  const res = await fetch(`${BASE_URL}/api/users/reset-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      identifier: (identifier || '').trim(),
+      resetToken,
+      newPassword,
+    }),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.message || 'Failed to reset password.');
+  }
+  return data;
 }
 
 

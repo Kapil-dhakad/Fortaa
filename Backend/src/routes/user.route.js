@@ -15,6 +15,9 @@ const {
   forgotPassword,
   verifyResetOtp,
   resetPassword,
+  changePassword,
+  deleteAccount,
+  requestAccountDeletion,
 } = require('../controller/user.controller');
 const { handleGoogleAuth, renderGoogleMobileAuthPage } = require('../controller/googleAuth.controller');
 const {
@@ -40,8 +43,12 @@ router.post('/verify-whatsapp-otp', verifyWhatsAppOtp);
 router.post('/forgot-password', forgotPassword);
 router.post('/verify-reset-otp', verifyResetOtp);
 router.post('/reset-password', resetPassword);
+router.post('/change-password', changePassword);
 router.get('/me', authMiddleware, getMe);
 router.post('/logout', logoutUser);
+router.delete('/account', deleteAccount);
+router.post('/delete-account', deleteAccount);
+router.post('/delete-account-request', requestAccountDeletion);
 
 // Admin user data routes
 router.get('/all', getAllUsers);

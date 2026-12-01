@@ -245,6 +245,7 @@ export default function LeaderProfilePage() {
   const [userPosts, setUserPosts] = useState([]);
   const [loadingPosts, setLoadingPosts] = useState(true);
   const [topLeaders, setTopLeaders] = useState([]);
+  const [isFullAvatarOpen, setIsFullAvatarOpen] = useState(false);
 
   const handleLikePost = async (post) => {
     if (!currentUserId) {
@@ -663,7 +664,12 @@ export default function LeaderProfilePage() {
                 <div className="lp-hero-inner">
                   {/* Avatar with Badge & Camera */}
                   <div className="lp-hero-avatar-wrap">
-                    <div className="lp-hero-avatar-box">
+                    <div
+                      className="lp-hero-avatar-box"
+                      style={{ cursor: 'pointer' }}
+                      title="Click to view full profile picture"
+                      onClick={() => setIsFullAvatarOpen(true)}
+                    >
                       <img
                         src={leader.avatar}
                         alt={leader.name}
@@ -1603,7 +1609,12 @@ export default function LeaderProfilePage() {
         <div className="lp-li-main-card">
           {/* Top Row: Avatar on Left + Instagram-Style Stats on Right */}
           <div className="lp-li-avatar-stats-row">
-            <div className="lp-li-avatar-box">
+            <div
+              className="lp-li-avatar-box"
+              style={{ cursor: 'pointer' }}
+              title="Click to view full profile picture"
+              onClick={() => setIsFullAvatarOpen(true)}
+            >
               <img
                 src={leader.avatar || userAvatarRahul}
                 alt={leader.name}
@@ -2186,6 +2197,30 @@ export default function LeaderProfilePage() {
       {/* Mobile Bottom Navigation */}
       <UserMobileBottomNav active="Network" />
     </div>
+
+    {isFullAvatarOpen && (
+      <div className="lp-full-photo-backdrop" onClick={() => setIsFullAvatarOpen(false)}>
+        <div className="lp-full-photo-topbar" onClick={(e) => e.stopPropagation()}>
+          <span className="lp-full-photo-title">{leader.name}</span>
+          <button
+            type="button"
+            className="lp-full-photo-close"
+            onClick={() => setIsFullAvatarOpen(false)}
+            aria-label="Close photo preview"
+          >
+            ✕
+          </button>
+        </div>
+        <div className="lp-full-photo-stage" onClick={() => setIsFullAvatarOpen(false)}>
+          <img
+            src={leader.avatar || userAvatarRahul}
+            alt={leader.name}
+            className="lp-full-photo-img"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      </div>
+    )}
     </>
   );
 }

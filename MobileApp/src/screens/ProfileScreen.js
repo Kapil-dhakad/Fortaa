@@ -22,6 +22,7 @@ import { getSafeBottomPadding } from '../utils/safeArea';
 import UserHeader from '../components/UserHeader';
 import EditProfileModal from '../components/EditProfileModal';
 import LeaderProfileModal from '../components/LeaderProfileModal';
+import FullImageViewerModal from '../components/FullImageViewerModal';
 import FeedVideoPlayer from '../components/FeedVideoPlayer';
 import {
   fetchUserProfileApi,
@@ -266,6 +267,11 @@ export default function ProfileScreen({
   const [socialModalTab, setSocialModalTab] = useState('Followers'); // 'Followers' | 'Following' | 'Network'
   const [socialSearch, setSocialSearch] = useState('');
   const [selectedLeader, setSelectedLeader] = useState(null);
+  const [fullPhotoViewer, setFullPhotoViewer] = useState({
+    visible: false,
+    uri: null,
+    title: '',
+  });
 
   // Edit Post Modal state
   const [editingPost, setEditingPost] = useState(null);
@@ -557,6 +563,46 @@ export default function ProfileScreen({
     }
   };
 
+  const handleShareProfile = async () => {
+    const profileId = profileUser?.id || user?.id;
+    const profileUrl = profileId
+      ? `https://fortaa.com/leader/${profileId}`
+      : 'https://fortaa.com';
+    const shareTitle = `${userName} on Fortaa`;
+    const shareText = `Connect with ${userName} (${userRole} at ${userCompany}) on FORTAA!`;
+    const fullShareMessage = `${shareText}\n${profileUrl}`;
+
+    try {
+      if (Platform.OS === 'web') {
+        if (typeof navigator !== 'undefined' && navigator.share) {
+          await navigator.share({
+            title: shareTitle,
+            text: shareText,
+            url: profileUrl,
+          });
+          return;
+        }
+        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(profileUrl);
+        }
+        if (typeof window !== 'undefined' && window.alert) {
+          window.alert(`Profile link copied!\n${profileUrl}`);
+        }
+        return;
+      }
+
+      await Share.share({
+        title: shareTitle,
+        message: fullShareMessage,
+        url: profileUrl,
+      });
+    } catch (err) {
+      if (err?.name !== 'AbortError') {
+        Alert.alert('Share Profile', profileUrl);
+      }
+    }
+  };
+
   const userName = profileUser?.name || 'Fortaa Leader';
   const userCompany =
     profileUser?.companyBrand ||
@@ -624,29 +670,53 @@ export default function ProfileScreen({
             />
           )}
 
-          {/* Edit Profile Button */}
-          <TouchableOpacity
-            style={styles.editProfileBtn}
-            onPress={() => setEditModalOpen(true)}
-            activeOpacity={0.85}
-          >
-            <Feather name="edit-3" size={13} color="#1E1B4B" />
-            <Text style={styles.editProfileText}>Edit Profile</Text>
-          </TouchableOpacity>
-
-          {/* Settings button */}
-          {onNavigateToSettings && (
+          {/* Top-Right Action Row: Share, Edit Profile, Settings */}
+          <View style={styles.coverTopActions}>
             <TouchableOpacity
-              style={styles.settingsBtn}
-              onPress={onNavigateToSettings}
+              style={styles.shareProfileBtn}
+              onPress={handleShareProfile}
               activeOpacity={0.85}
             >
-              <Feather name="settings" size={14} color="#fff" />
+              <Feather name="share-2" size={12} color="#FFFFFF" />
+              <Text style={styles.shareProfileText}>Share</Text>
             </TouchableOpacity>
-          )}
 
-          {/* Avatar with Verified Tick */}
-          <View style={styles.avatarWrap}>
+            <TouchableOpacity
+              style={styles.editProfileBtn}
+              onPress={() => setEditModalOpen(true)}
+              activeOpacity={0.85}
+            >
+              <Feather name="edit-3" size={13} color="#1E1B4B" />
+              <Text style={styles.editProfileText}>Edit Profile</Text>
+            </TouchableOpacity>
+
+            {onNavigateToSettings && (
+              <TouchableOpacity
+                style={styles.settingsBtn}
+                onPress={onNavigateToSettings}
+                activeOpacity={0.85}
+              >
+                <Feather name="settings" size={14} color="#fff" />
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {/* Avatar with Verified Tick (Tap to view full profile picture) */}
+          <TouchableOpacity
+            style={styles.avatarWrap}
+            activeOpacity={0.9}
+            onPress={() => {
+              if (userAvatar) {
+                setFullPhotoViewer({
+                  visible: true,
+                  uri: userAvatar,
+                  title: userName,
+                });
+              } else {
+                setEditModalOpen(true);
+              }
+            }}
+          >
             <LinearGradient colors={['#DC3AEE', '#5321E8']} style={styles.avatarRing}>
               <View style={styles.avatarInner}>
                 {userAvatar ? (
@@ -659,7 +729,7 @@ export default function ProfileScreen({
             <View style={styles.verifiedTick}>
               <Feather name="check" size={9} color="#5321E8" />
             </View>
-          </View>
+          </TouchableOpacity>
 
           {/* User Details */}
           <Text style={styles.profileName}>{userName}</Text>
@@ -1576,6 +1646,13 @@ export default function ProfileScreen({
       </Modal>
 
       {/* Leader Profile Modal for Viewing Any Leader */}
+      <FullImageViewerModal
+        visible={fullPhotoViewer.visible}
+        imageUri={fullPhotoViewer.uri}
+        title={fullPhotoViewer.title}
+        onClose={() => setFullPhotoViewer({ visible: false, uri: null, title: '' })}
+      />
+
       <LeaderProfileModal
         visible={!!selectedLeader}
         leader={selectedLeader}
@@ -1637,10 +1714,28 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  editProfileBtn: {
+  coverTopActions: {
     position: 'absolute',
     top: 14,
-    right: 56,
+    right: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    zIndex: 10,
+  },
+  shareProfileBtn: {
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.35)',
+    borderRadius: 6,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  shareProfileText: { fontSize: 11, fontWeight: '700', color: '#FFFFFF' },
+  editProfileBtn: {
     backgroundColor: '#FFFFFF',
     borderRadius: 6,
     paddingHorizontal: 10,
@@ -1648,20 +1743,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    zIndex: 10,
   },
   editProfileText: { fontSize: 11, fontWeight: '700', color: '#1E1B4B' },
   settingsBtn: {
-    position: 'absolute',
-    top: 14,
-    right: 14,
     backgroundColor: 'rgba(255,255,255,0.15)',
     borderRadius: 20,
     width: 32,
     height: 32,
     alignItems: 'center',
     justifyContent: 'center',
-    zIndex: 10,
   },
 
   avatarWrap: { position: 'relative', width: 68, height: 68, marginBottom: 10, marginTop: 8 },

@@ -18,6 +18,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { getSafeBottomPadding } from '../utils/safeArea';
 import { Feather, Ionicons, FontAwesome5 } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import FullImageViewerModal from './FullImageViewerModal';
 import {
   fetchUserProfileApi,
   fetchUserSocialCountsApi,
@@ -132,6 +133,7 @@ export default function LeaderProfileModal({
   const [followersList, setFollowersList] = useState([]);
   const [followingList, setFollowingList] = useState([]);
   const [loadingNetworkList, setLoadingNetworkList] = useState(false);
+  const [fullAvatarOpen, setFullAvatarOpen] = useState(false);
 
   useEffect(() => {
     if (visible && leaderId) {
@@ -449,13 +451,19 @@ export default function LeaderProfileModal({
               <View style={styles.mainCard}>
                 {/* Top Row: Avatar on Left + Instagram-Style Stats on Right */}
                 <View style={styles.avatarStatsRow}>
-                  {/* Left: Overlapping Circle Avatar */}
-                  <View style={styles.avatarBox}>
+                  {/* Left: Overlapping Circle Avatar (Tap to view full picture) */}
+                  <TouchableOpacity
+                    style={styles.avatarBox}
+                    activeOpacity={0.9}
+                    onPress={() => {
+                      if (displayAvatar) setFullAvatarOpen(true);
+                    }}
+                  >
                     <Image source={{ uri: displayAvatar }} style={styles.avatarImg} />
                     <LinearGradient colors={['#F59E0B', '#D97706']} style={styles.avatarCrownBadge}>
                       <FontAwesome5 name="crown" size={9} color="#FFFFFF" />
                     </LinearGradient>
-                  </View>
+                  </TouchableOpacity>
 
                   {/* Right: Instagram Profile Stats (Posts, Followers, Following) */}
                   <View style={styles.instaStatsWrap}>
@@ -995,6 +1003,13 @@ export default function LeaderProfileModal({
               </View>
             </View>
           </Modal>
+
+          <FullImageViewerModal
+            visible={fullAvatarOpen}
+            imageUri={displayAvatar}
+            title={displayName}
+            onClose={() => setFullAvatarOpen(false)}
+          />
         </View>
       </SafeAreaView>
     </Modal>

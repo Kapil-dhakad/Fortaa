@@ -1215,6 +1215,49 @@ async function sharePost(req, res) {
   }
 }
 
+// 18. Report a Post (UGC Safety & Moderation)
+async function reportPost(req, res) {
+  try {
+    const { id } = req.params;
+    const reporterId = req.body?.reporterId ? parseInt(req.body.reporterId, 10) : null;
+    const reason = (req.body?.reason || 'Inappropriate or misleading content').trim();
+
+    if (db.isDBConnected()) {
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS post_reports (
+          id SERIAL PRIMARY KEY,
+          post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+          reporter_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+          reported_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+          reason TEXT DEFAULT 'Inappropriate or misleading content',
+          status VARCHAR(50) DEFAULT 'pending',
+          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        );
+      `);
+
+      const postCheck = await db.query('SELECT id, user_id FROM posts WHERE id = $1', [id]);
+      if (postCheck.rows.length === 0) {
+        return res.status(404).json({ success: false, message: 'Post not found' });
+      }
+      const reportedUserId = postCheck.rows[0].user_id || null;
+
+      await db.query(
+        `INSERT INTO post_reports (post_id, reporter_id, reported_user_id, reason, status)
+         VALUES ($1, $2, $3, $4, 'pending')`,
+        [id, reporterId, reportedUserId, reason]
+      );
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: 'Post reported. Our trust and safety team will review it within 24 hours.',
+    });
+  } catch (err) {
+    console.error('reportPost error:', err);
+    return res.status(500).json({ success: false, message: 'Failed to submit post report' });
+  }
+}
+
 module.exports = {
   getDashboardOverview,
   getPosts,
@@ -1229,6 +1272,7 @@ module.exports = {
   likePostComment,
   deletePostComment,
   sharePost,
+  reportPost,
   getTrainers,
   getLeaders,
   getServices,

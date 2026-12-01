@@ -74,7 +74,7 @@ function NativeStoryVideo({ uri }) {
   );
 }
 
-export default function StoriesBar({ user, onStoryModalOpenChange }) {
+export default function StoriesBar({ user, onStoryModalOpenChange, onAuthorPress }) {
   const insets = useSafeAreaInsets();
   const [storyGroups, setStoryGroups] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -113,6 +113,22 @@ export default function StoriesBar({ user, onStoryModalOpenChange }) {
   const progressAnim = useRef(new Animated.Value(0)).current;
   const isPausedRef = useRef(false);
   const currentProgressRef = useRef(0);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  useEffect(() => {
+    const showSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      (e) => setKeyboardHeight(e?.endCoordinates?.height || 0)
+    );
+    const hideSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
+      () => setKeyboardHeight(0)
+    );
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   // Load real stories from backend
   const loadStories = async () => {
@@ -641,7 +657,7 @@ export default function StoriesBar({ user, onStoryModalOpenChange }) {
       >
         {currentGroup && currentStory && (
           <KeyboardAvoidingView
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            behavior={Platform.OS === 'web' ? undefined : 'padding'}
             style={styles.viewerContainer}
           >
             {/* Story Background / Media */}
@@ -729,9 +745,25 @@ export default function StoriesBar({ user, onStoryModalOpenChange }) {
               })}
             </View>
 
-            {/* Author Header */}
+            {/* Author Header (Tap avatar/name to open user profile) */}
             <View style={styles.viewerHeader}>
-              <View style={styles.authorRow}>
+              <TouchableOpacity
+                style={styles.authorRow}
+                activeOpacity={0.8}
+                onPress={() => {
+                  const targetAuthor = {
+                    id: currentGroup.userId,
+                    name: currentGroup.userName,
+                    avatar_url: currentGroup.userAvatar,
+                  };
+                  handleCloseViewer();
+                  if (onAuthorPress && targetAuthor.id) {
+                    setTimeout(() => {
+                      onAuthorPress(targetAuthor);
+                    }, 120);
+                  }
+                }}
+              >
                 <View style={styles.authorAvatar}>
                   {currentGroup.userAvatar ? (
                     <Image source={{ uri: currentGroup.userAvatar }} style={styles.authorAvatarImg} />
@@ -747,7 +779,7 @@ export default function StoriesBar({ user, onStoryModalOpenChange }) {
                     {currentStory.created_at ? new Date(currentStory.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : 'Just now'}
                   </Text>
                 </View>
-              </View>
+              </TouchableOpacity>
 
               <View style={styles.viewerHeaderRight}>
                 {!(user?.id && Number(currentGroup.userId) === Number(user.id)) && (
@@ -816,7 +848,17 @@ export default function StoriesBar({ user, onStoryModalOpenChange }) {
                 </TouchableOpacity>
               </View>
             ) : (
-              <View style={[styles.bottomBar, { bottom: getSafeBottomPadding(insets, 14) }]}>
+              <View
+                style={[
+                  styles.bottomBar,
+                  {
+                    bottom:
+                      keyboardHeight > 0
+                        ? keyboardHeight + 12
+                        : getSafeBottomPadding(insets, 14),
+                  },
+                ]}
+              >
                 <View style={styles.replyInputWrap}>
                   <TextInput
                     style={styles.replyInput}

@@ -12,15 +12,19 @@ import {
   Platform,
   StatusBar,
   ActivityIndicator,
+  KeyboardAvoidingView,
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import UserHeader from '../components/UserHeader';
+import LegalDocumentModal from '../components/LegalDocumentModal';
+import { LEGAL_TABS } from '../data/legalPolicies';
 import {
   changePasswordApi,
   fetchUserProfileApi,
   updateUserProfileApi,
+  deleteAccountApi,
 } from '../services/api';
 
 const showFeedback = (title, message) => {
@@ -37,6 +41,7 @@ export default function SettingsScreen({
   onNavigateToMessages,
   onNavigateToNotifications,
   onNavigateToProfile,
+  onNavigateToSupport,
   onLogout,
   onBack,
 }) {
@@ -67,6 +72,48 @@ export default function SettingsScreen({
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
+
+  // Legal Viewer & Delete Account State
+  const [legalModalVisible, setLegalModalVisible] = useState(false);
+  const [legalDocKey, setLegalDocKey] = useState('privacy');
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteReason, setDeleteReason] = useState('');
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [isDeletingAccount, setIsDeletingAccount] = useState(false);
+
+  const openLegalDoc = (key) => {
+    setLegalDocKey(key);
+    setLegalModalVisible(true);
+  };
+
+  const handleConfirmDeleteAccount = async () => {
+    if (deleteConfirmText.trim().toUpperCase() !== 'DELETE') {
+      showFeedback('Confirmation Required', 'Please type DELETE to confirm permanent account removal.');
+      return;
+    }
+    setIsDeletingAccount(true);
+    try {
+      await deleteAccountApi({
+        userId: user?.id,
+        email: user?.email,
+        password: deletePassword || undefined,
+        reason: deleteReason.trim() || 'User initiated deletion from mobile settings',
+      });
+      if (user?.id) {
+        await AsyncStorage.removeItem(`@fortaa_user_settings_${user.id}`);
+      }
+      setDeleteModalOpen(false);
+      showFeedback('Account Deleted', 'Your Fortaa account and associated data have been permanently removed.');
+      if (onLogout) {
+        await onLogout();
+      }
+    } catch (err) {
+      showFeedback('Deletion Failed', err.message || 'Could not delete account. Contact support@fortaa.com.');
+    } finally {
+      setIsDeletingAccount(false);
+    }
+  };
 
   const applySettingsObject = (s) => {
     if (!s || typeof s !== 'object') return;
@@ -601,6 +648,23 @@ export default function SettingsScreen({
               <Feather name="trash-2" size={18} color="#94A3B8" />
             </TouchableOpacity>
 
+            {onNavigateToSupport && (
+              <TouchableOpacity
+                style={styles.accountActionRow}
+                onPress={onNavigateToSupport}
+                activeOpacity={0.7}
+              >
+                <View style={styles.settingIconBox}>
+                  <Feather name="headphones" size={20} color="#5321E8" />
+                </View>
+                <View style={styles.settingTextWrap}>
+                  <Text style={styles.settingTitle}>Live Support Desk</Text>
+                  <Text style={styles.settingDesc}>Chat with Fortaa 24/7 Support Team</Text>
+                </View>
+                <Feather name="chevron-right" size={18} color="#94A3B8" />
+              </TouchableOpacity>
+            )}
+
             <TouchableOpacity
               style={[styles.accountActionRow, { borderBottomWidth: 0 }]}
               onPress={onLogout}
@@ -615,13 +679,131 @@ export default function SettingsScreen({
               </View>
               <Feather name="chevron-right" size={18} color="#EF4444" />
             </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.accountActionRow, { borderBottomWidth: 0, borderTopWidth: 1, borderTopColor: '#FEE2E2', marginTop: 4 }]}
+              onPress={() => setDeleteModalOpen(true)}
+              activeOpacity={0.7}
+            >
+              <View style={[styles.settingIconBox, { backgroundColor: '#FEF2F2' }]}>
+                <Feather name="user-x" size={20} color="#DC2626" />
+              </View>
+              <View style={styles.settingTextWrap}>
+                <Text style={[styles.settingTitle, { color: '#DC2626' }]}>Delete Account Permanently</Text>
+                <Text style={styles.settingDesc}>Erase profile, posts, messages &amp; personal data</Text>
+              </View>
+              <Feather name="chevron-right" size={18} color="#DC2626" />
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* ─── LEGAL & POLICIES SECTION (Always accessible inside Account Tab) ─── */}
+        {activeTab === 'account' && (
+          <View style={styles.cardSection}>
+            <View style={styles.cardHeader}>
+              <Text style={styles.sectionTitle}>Legal &amp; Policies</Text>
+              <Text style={styles.sectionSubtitle}>Ranax Private Limited · Official Fortaa documents</Text>
+            </View>
+
+            {LEGAL_TABS.map((tab, idx) => (
+              <TouchableOpacity
+                key={tab.key}
+                style={[
+                  styles.accountActionRow,
+                  idx === LEGAL_TABS.length - 1 && { borderBottomWidth: 0 },
+                ]}
+                onPress={() => openLegalDoc(tab.key)}
+                activeOpacity={0.7}
+              >
+                <View style={styles.settingIconBox}>
+                  <Feather name="file-text" size={18} color="#5321E8" />
+                </View>
+                <View style={styles.settingTextWrap}>
+                  <Text style={styles.settingTitle}>{tab.label}</Text>
+                  <Text style={styles.settingDesc}>View official {tab.label.toLowerCase()}</Text>
+                </View>
+                <Feather name="chevron-right" size={18} color="#94A3B8" />
+              </TouchableOpacity>
+            ))}
           </View>
         )}
 
         <View style={styles.footerVersion}>
-          <Text style={styles.footerVersionText}>FORTAA Mobile v1.0.0 · Build 2026</Text>
+          <Text style={styles.footerVersionText}>FORTAA Mobile v1.0.0 · Ranax Private Limited</Text>
         </View>
       </ScrollView>
+
+      {/* ─── LEGAL DOCUMENT VIEWER MODAL ─── */}
+      <LegalDocumentModal
+        visible={legalModalVisible}
+        initialDocKey={legalDocKey}
+        onClose={() => setLegalModalVisible(false)}
+      />
+
+      {/* ─── DELETE ACCOUNT MODAL ─── */}
+      <Modal
+        visible={deleteModalOpen}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setDeleteModalOpen(false)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'web' ? undefined : 'padding'}
+          style={styles.modalBackdrop}
+        >
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: '#DC2626' }]}>Delete Account Permanently</Text>
+              <TouchableOpacity onPress={() => setDeleteModalOpen(false)}>
+                <Feather name="x" size={20} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.modalBody}>
+              <Text style={{ fontSize: 12.5, lineHeight: 18, color: '#7F1D1D', backgroundColor: '#FEF2F2', padding: 10, borderRadius: 8 }}>
+                This will permanently delete your account ({user?.email}) along with your posts, stories, comments, connections, and messages. This cannot be undone.
+              </Text>
+
+              <Text style={styles.inputLabel}>Password (if registered with password)</Text>
+              <TextInput
+                style={styles.modalInput}
+                secureTextEntry
+                placeholder="Leave blank if signed in with Google"
+                value={deletePassword}
+                onChangeText={setDeletePassword}
+              />
+
+              <Text style={styles.inputLabel}>Reason (Optional)</Text>
+              <TextInput
+                style={styles.modalInput}
+                placeholder="Share feedback..."
+                value={deleteReason}
+                onChangeText={setDeleteReason}
+              />
+
+              <Text style={styles.inputLabel}>Type DELETE to confirm *</Text>
+              <TextInput
+                style={styles.modalInput}
+                placeholder="DELETE"
+                autoCapitalize="characters"
+                value={deleteConfirmText}
+                onChangeText={setDeleteConfirmText}
+              />
+
+              <TouchableOpacity
+                style={[styles.btnModalSave, { backgroundColor: '#DC2626' }]}
+                onPress={handleConfirmDeleteAccount}
+                disabled={isDeletingAccount}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.btnModalSaveText}>
+                  {isDeletingAccount ? 'Deleting Account...' : 'Permanently Delete Account'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
 
       {/* ─── CHANGE PASSWORD MODAL ─── */}
       <Modal

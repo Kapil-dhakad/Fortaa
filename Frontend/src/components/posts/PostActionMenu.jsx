@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import toast from 'react-hot-toast';
+import { reportPostApi } from '../../services/dashboard.service';
 import {
   HiOutlineInformationCircle,
   HiOutlinePhotograph,
@@ -60,8 +61,14 @@ export default function PostActionMenu({
     onClose();
   };
 
-  const handleReport = () => {
+  const handleReport = async () => {
     onClose();
+    try {
+      await reportPostApi(post.id, {
+        reporterId: currentUserId || null,
+        reason: 'Reported from post menu',
+      });
+    } catch {}
     toast.success('Post reported. Thank you for keeping our community safe.', { icon: '🛡️' });
   };
 

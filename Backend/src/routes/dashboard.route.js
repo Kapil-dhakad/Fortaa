@@ -14,6 +14,7 @@ const {
   likePostComment,
   deletePostComment,
   sharePost,
+  reportPost,
   getTrainers,
   getLeaders,
   getServices,
@@ -40,6 +41,7 @@ router.post('/posts/:id/comments', addPostComment);
 router.post('/comments/:id/like', likePostComment);
 router.delete('/comments/:id', deletePostComment);
 router.post('/posts/:id/share', sharePost);
+router.post('/posts/:id/report', reportPost);
 
 // Supporting Cards
 router.get('/trainers', getTrainers);

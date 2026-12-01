@@ -1153,7 +1153,29 @@ export default function SignUpPage() {
                       style={{ width: 18, height: 18, accentColor: '#5A2CE4' }}
                       required
                     />
-                    <span>I agree to the Terms &amp; Conditions and Privacy Policy of Fortaa.</span>
+                    <span>
+                      I agree to the{' '}
+                      <a
+                        href="/terms"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        style={{ color: '#5A2CE4', fontWeight: 600, textDecoration: 'underline' }}
+                      >
+                        Terms &amp; Conditions
+                      </a>{' '}
+                      and{' '}
+                      <a
+                        href="/privacy-policy"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        style={{ color: '#5A2CE4', fontWeight: 600, textDecoration: 'underline' }}
+                      >
+                        Privacy Policy
+                      </a>{' '}
+                      of Fortaa.
+                    </span>
                   </label>
                 </div>
               </div>

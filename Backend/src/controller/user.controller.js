@@ -938,6 +938,226 @@ async function resetPassword(req, res) {
   }
 }
 
+/**
+ * POST /api/users/change-password
+ * Body: { userId, currentPassword, newPassword }
+ */
+async function changePassword(req, res) {
+  try {
+    const tokenUserId = extractOptionalTokenUserId(req);
+    const targetUserId = parseInt(tokenUserId || req.body?.userId, 10);
+    const currentPassword = (req.body?.currentPassword || '').toString();
+    const newPassword = (req.body?.newPassword || '').toString().trim();
+
+    if (!targetUserId) {
+      return res.status(401).json({
+        success: false,
+        message: 'User authentication required to change password.',
+      });
+    }
+
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({
+        success: false,
+        message: 'Current password and new password are required.',
+      });
+    }
+
+    if (newPassword.length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: 'New password must be at least 6 characters long.',
+      });
+    }
+
+    const user = await userModel.findById(targetUserId);
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User account not found.',
+      });
+    }
+
+    const isMatch = await user.comparePassword(currentPassword);
+    if (!isMatch) {
+      return res.status(401).json({
+        success: false,
+        message: 'Current password is incorrect.',
+      });
+    }
+
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    await userModel.updatePassword(user.id, hashedPassword);
+
+    return res.status(200).json({
+      success: true,
+      message: 'Password updated successfully!',
+    });
+  } catch (err) {
+    console.error('[changePassword Error]:', err);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to update password. Please try again.',
+      error: err.message,
+    });
+  }
+}
+
+/**
+ * Resolve optional userId from JWT cookie / Bearer token if present
+ */
+function extractOptionalTokenUserId(req) {
+  try {
+    const token =
+      req.cookies?.token ||
+      (req.headers.authorization?.startsWith('Bearer ')
+        ? req.headers.authorization.split(' ')[1]
+        : null);
+    if (!token) return null;
+    const decoded = jwt.verify(
+      token,
+      process.env.JWT_SECRET || 'fortaa_super_secret_jwt_key_2026'
+    );
+    return decoded?.id || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * DELETE /api/users/account  &  POST /api/users/delete-account
+ * Permanently deletes an authenticated / confirmed user account and associated data
+ */
+async function deleteAccount(req, res) {
+  try {
+    const tokenUserId = extractOptionalTokenUserId(req);
+    const bodyUserId = req.body?.userId || req.query?.userId;
+    const targetUserId = parseInt(tokenUserId || bodyUserId, 10);
+    const emailInput = (req.body?.email || '').trim().toLowerCase();
+    const password = (req.body?.password || '').toString();
+    const reason = (req.body?.reason || 'User requested account deletion').trim();
+    const source = (req.body?.source || 'in_app').trim();
+
+    let user = null;
+    if (targetUserId) {
+      user = await userModel.findById(targetUserId);
+    } else if (emailInput) {
+      user = await userModel.findOne({ email: emailInput });
+    }
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'Account not found.',
+      });
+    }
+
+    if (password && user.password) {
+      const isMatch = await user.comparePassword(password);
+      if (!isMatch) {
+        return res.status(401).json({
+          success: false,
+          message: 'Incorrect password. Please verify your password to delete your account.',
+        });
+      }
+    }
+
+    if (db.isDBConnected()) {
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS account_deletion_requests (
+          id SERIAL PRIMARY KEY,
+          user_id INTEGER,
+          email VARCHAR(255) NOT NULL,
+          mobile_number VARCHAR(50),
+          reason TEXT,
+          source VARCHAR(50) DEFAULT 'web',
+          status VARCHAR(50) DEFAULT 'completed',
+          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        );
+      `);
+      await db.query(
+        `INSERT INTO account_deletion_requests (user_id, email, mobile_number, reason, source, status)
+         VALUES ($1, $2, $3, $4, $5, 'completed')`,
+        [user.id, user.email, user.mobile_number || null, reason, source]
+      );
+    }
+
+    const deleted = await userModel.deleteById(user.id);
+    if (!deleted) {
+      return res.status(500).json({
+        success: false,
+        message: 'Unable to delete account right now. Please contact support@fortaa.com.',
+      });
+    }
+
+    res.clearCookie('token');
+    return res.status(200).json({
+      success: true,
+      message: 'Your Fortaa account and associated personal data have been permanently deleted.',
+    });
+  } catch (err) {
+    console.error('[deleteAccount Error]:', err);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to delete account. Please try again or contact support@fortaa.com.',
+      error: err.message,
+    });
+  }
+}
+
+/**
+ * POST /api/users/delete-account-request
+ * Public web form endpoint (Play Store Data Safety external deletion URL)
+ */
+async function requestAccountDeletion(req, res) {
+  try {
+    const email = (req.body?.email || '').trim().toLowerCase();
+    const mobileNumber = (req.body?.mobileNumber || req.body?.mobile || '').trim();
+    const reason = (req.body?.reason || '').trim();
+
+    if (!email) {
+      return res.status(400).json({
+        success: false,
+        message: 'Registered email address is required to submit a deletion request.',
+      });
+    }
+
+    const existingUser = await userModel.findOne({ email });
+
+    if (db.isDBConnected()) {
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS account_deletion_requests (
+          id SERIAL PRIMARY KEY,
+          user_id INTEGER,
+          email VARCHAR(255) NOT NULL,
+          mobile_number VARCHAR(50),
+          reason TEXT,
+          source VARCHAR(50) DEFAULT 'web',
+          status VARCHAR(50) DEFAULT 'pending_verification',
+          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        );
+      `);
+      await db.query(
+        `INSERT INTO account_deletion_requests (user_id, email, mobile_number, reason, source, status)
+         VALUES ($1, $2, $3, $4, 'public_web_form', 'pending_verification')`,
+        [existingUser?.id || null, email, mobileNumber || null, reason || 'External web deletion request']
+      );
+    }
+
+    return res.status(200).json({
+      success: true,
+      message:
+        'Your account deletion request has been logged. Our privacy team (support@fortaa.com) will verify your identity and process deletion in accordance with our Privacy Policy.',
+    });
+  } catch (err) {
+    console.error('[requestAccountDeletion Error]:', err);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to submit deletion request. Please contact support@fortaa.com.',
+    });
+  }
+}
+
 module.exports = {
   registerUser,
   loginUser,
@@ -953,4 +1173,7 @@ module.exports = {
   forgotPassword,
   verifyResetOtp,
   resetPassword,
+  changePassword,
+  deleteAccount,
+  requestAccountDeletion,
 };

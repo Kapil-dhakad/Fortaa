@@ -113,7 +113,15 @@ export default function AuthGateModal({
 
         {/* Bottom micro notice */}
         <p className="agm-footer-note">
-          By signing up, you agree to Fortaa's Terms of Service and Privacy Policy.
+          By signing up, you agree to Fortaa's{' '}
+          <a href="/terms" target="_blank" rel="noopener noreferrer" style={{ color: '#5A2CE4', fontWeight: 600 }}>
+            Terms &amp; Conditions
+          </a>{' '}
+          and{' '}
+          <a href="/privacy-policy" target="_blank" rel="noopener noreferrer" style={{ color: '#5A2CE4', fontWeight: 600 }}>
+            Privacy Policy
+          </a>
+          .
         </p>
       </div>
     </div>

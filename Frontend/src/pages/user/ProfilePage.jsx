@@ -13,7 +13,12 @@ import { RiShareForwardLine } from 'react-icons/ri';
 import { FiEdit3, FiTrash2, FiUsers, FiFolderPlus, FiCompass, FiUpload } from 'react-icons/fi';
 
 // User, Follow & Dashboard Services
-import { fetchCurrentUser, fetchUserProfile, updateUserProfile as apiUpdateUserProfile } from '../../services/user.service';
+import {
+  fetchCurrentUser,
+  fetchUserProfile,
+  updateUserProfile as apiUpdateUserProfile,
+  changeUserPassword,
+} from '../../services/user.service';
 import { uploadSingleImage } from '../../services/upload.service';
 import { fetchPosts, fetchDashboardOverview, likePostApi, updatePostApi, deletePostApi, votePollApi } from '../../services/dashboard.service';
 import {
@@ -115,9 +120,11 @@ export default function ProfilePage() {
   const [activeEditMenu, setActiveEditMenu] = useState('Personal Information');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Modals for Photo & Cover
+  // Modals for Photo, Cover & Share Profile
   const [isPhotoModalOpen, setIsPhotoModalOpen] = useState(false);
   const [isCoverModalOpen, setIsCoverModalOpen] = useState(false);
+  const [isShareProfileOpen, setIsShareProfileOpen] = useState(false);
+  const [isFullAvatarOpen, setIsFullAvatarOpen] = useState(false);
 
   // Stored user profile state
   const storedUser = JSON.parse(localStorage.getItem('fortaa_user') || '{}');
@@ -724,19 +731,32 @@ export default function ProfilePage() {
     }
   };
 
-  const handlePasswordUpdate = (e) => {
+  const handlePasswordUpdate = async (e) => {
     e.preventDefault();
-    if (!passwordState.newPassword) {
-      toast.error('Please enter a new password');
+    if (!passwordState.currentPassword) {
+      toast.error('Please enter your current password');
+      return;
+    }
+    if (!passwordState.newPassword || passwordState.newPassword.length < 6) {
+      toast.error('New password must be at least 6 characters');
       return;
     }
     if (passwordState.newPassword !== passwordState.confirmPassword) {
       toast.error('New passwords do not match!');
       return;
     }
-    toast.success('Password updated successfully!');
-    setPasswordState({ currentPassword: '', newPassword: '', confirmPassword: '' });
-    setActiveEditMenu('Personal Information');
+    try {
+      await changeUserPassword({
+        userId: currentUserId,
+        currentPassword: passwordState.currentPassword,
+        newPassword: passwordState.newPassword,
+      });
+      toast.success('Password updated successfully!');
+      setPasswordState({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      setActiveEditMenu('Personal Information');
+    } catch (err) {
+      toast.error(err.message || 'Failed to update password');
+    }
   };
 
   const editMenuItems = [
@@ -760,6 +780,28 @@ export default function ProfilePage() {
   };
 
   const tabs = ['All posts', 'Network', 'Followers', 'Groups', 'Following'];
+
+  const shareProfileUrl =
+    typeof window !== 'undefined'
+      ? currentUserId
+        ? `${window.location.origin}/leader/${currentUserId}`
+        : window.location.origin
+      : 'https://fortaa.com';
+
+  const handleCopyProfileLink = async () => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareProfileUrl);
+      }
+      toast.success('Profile link copied! 📋');
+    } catch {
+      toast.success('Profile link ready to share! 📋');
+    }
+  };
+
+  const handleOpenShareProfile = async () => {
+    setIsShareProfileOpen(true);
+  };
 
   return (
     <div className="prof-page">
@@ -1433,19 +1475,41 @@ export default function ProfilePage() {
                   className="prof-cover-wrap"
                   style={{ backgroundImage: `url(${userProfile.coverImg})` }}
                 >
-                  <button
-                    className="prof-btn-edit-profile"
-                    onClick={handleOpenEdit}
-                  >
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
-                      <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
-                    </svg>
-                    <span>Edit Profile</span>
-                  </button>
+                  <div className="prof-cover-actions-row">
+                    <button
+                      type="button"
+                      className="prof-btn-share-profile"
+                      onClick={handleOpenShareProfile}
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+                        <circle cx="18" cy="5" r="3"></circle>
+                        <circle cx="6" cy="12" r="3"></circle>
+                        <circle cx="18" cy="19" r="3"></circle>
+                        <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"></line>
+                        <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"></line>
+                      </svg>
+                      <span>Share Profile</span>
+                    </button>
+
+                    <button
+                      className="prof-btn-edit-profile"
+                      onClick={handleOpenEdit}
+                    >
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path>
+                        <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path>
+                      </svg>
+                      <span>Edit Profile</span>
+                    </button>
+                  </div>
 
                   <div className="prof-user-header-content">
-                    <div className="prof-avatar-wrap">
+                    <div
+                      className="prof-avatar-wrap"
+                      style={{ cursor: 'pointer' }}
+                      title="Click to view full profile picture"
+                      onClick={() => setIsFullAvatarOpen(true)}
+                    >
                       <img src={userProfile.avatarImg} alt={userProfile.name} className="prof-avatar-img" />
                       <span className="prof-avatar-verified" title="Verified Member">
                         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#1E1B4B" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
@@ -2549,7 +2613,7 @@ export default function ProfilePage() {
       {/* Fixed Bottom Navigation Bar ("Home Navbar") on Mobile */}
       <UserMobileBottomNav active="More" />
 
-      {/* Share Modal */}
+      {/* Share Post Modal */}
       <ShareModal
         isOpen={Boolean(shareModalPost)}
         post={shareModalPost}
@@ -2565,6 +2629,87 @@ export default function ProfilePage() {
           }
         }}
       />
+
+      {/* Share Own Profile Modal */}
+      {isShareProfileOpen && (
+        <div className="prof-insta-modal-backdrop" onClick={() => setIsShareProfileOpen(false)}>
+          <div className="prof-share-profile-card" onClick={(e) => e.stopPropagation()}>
+            <div className="prof-share-profile-header">
+              <div>
+                <h3>Share Your Profile</h3>
+                <p>Invite connections to view your Fortaa profile</p>
+              </div>
+              <button
+                type="button"
+                className="prof-insta-modal-close"
+                onClick={() => setIsShareProfileOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="prof-share-link-box">
+              <input
+                type="text"
+                readOnly
+                value={shareProfileUrl}
+                onFocus={(e) => e.target.select()}
+              />
+              <button type="button" onClick={handleCopyProfileLink}>
+                Copy Link
+              </button>
+            </div>
+
+            <div className="prof-share-channels">
+              <a
+                href={`https://wa.me/?text=${encodeURIComponent(
+                  `Connect with ${userProfile.name} (${userProfile.userRole} at ${userProfile.company}) on FORTAA!\n${shareProfileUrl}`
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="prof-share-channel-btn whatsapp"
+              >
+                WhatsApp
+              </a>
+              <a
+                href={`https://t.me/share/url?url=${encodeURIComponent(shareProfileUrl)}&text=${encodeURIComponent(
+                  `Connect with ${userProfile.name} on FORTAA!`
+                )}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="prof-share-channel-btn telegram"
+              >
+                Telegram
+              </a>
+              <a
+                href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(shareProfileUrl)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="prof-share-channel-btn linkedin"
+              >
+                LinkedIn
+              </a>
+              {typeof navigator !== 'undefined' && navigator.share && (
+                <button
+                  type="button"
+                  className="prof-share-channel-btn native"
+                  onClick={async () => {
+                    try {
+                      await navigator.share({
+                        title: `${userProfile.name} on Fortaa`,
+                        text: `Connect with ${userProfile.name} on FORTAA!`,
+                        url: shareProfileUrl,
+                      });
+                    } catch {}
+                  }}
+                >
+                  More Apps
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Post Likers Modal */}
       <PostLikersModal
@@ -2850,6 +2995,43 @@ export default function ProfilePage() {
                 })()
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Full Profile Picture Lightbox */}
+      {isFullAvatarOpen && (
+        <div className="prof-full-photo-backdrop" onClick={() => setIsFullAvatarOpen(false)}>
+          <div className="prof-full-photo-topbar" onClick={(e) => e.stopPropagation()}>
+            <span className="prof-full-photo-title">{userProfile.name}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <button
+                type="button"
+                className="prof-full-photo-edit-btn"
+                onClick={() => {
+                  setIsFullAvatarOpen(false);
+                  setIsPhotoModalOpen(true);
+                }}
+              >
+                Change Photo
+              </button>
+              <button
+                type="button"
+                className="prof-full-photo-close"
+                onClick={() => setIsFullAvatarOpen(false)}
+                aria-label="Close photo preview"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+          <div className="prof-full-photo-stage" onClick={() => setIsFullAvatarOpen(false)}>
+            <img
+              src={userProfile.avatarImg}
+              alt={userProfile.name}
+              className="prof-full-photo-img"
+              onClick={(e) => e.stopPropagation()}
+            />
           </div>
         </div>
       )}

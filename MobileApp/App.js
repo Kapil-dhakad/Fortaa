@@ -1,6 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { StatusBar } from 'expo-status-bar';
-import { View, StyleSheet, Alert, Platform, ActivityIndicator, Image } from 'react-native';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  Alert,
+  Platform,
+  ActivityIndicator,
+  Image,
+  AppState,
+} from 'react-native';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import LoginScreen from './src/screens/LoginScreen';
 import SignUpScreen from './src/screens/SignUpScreen';
@@ -12,9 +22,13 @@ import ProfileScreen from './src/screens/ProfileScreen';
 import NotificationsScreen from './src/screens/NotificationsScreen';
 import GroupsScreen from './src/screens/GroupsScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
+import SupportScreen from './src/screens/SupportScreen';
+import PromotionsScreen from './src/screens/PromotionsScreen';
+import ErrorBoundary from './src/components/ErrorBoundary';
 import UserMobileBottomNav from './src/components/UserMobileBottomNav';
 import MenuBottomSheet from './src/components/MenuBottomSheet';
 import CreatePostModal from './src/components/CreatePostModal';
+import { BASE_URL } from './src/services/api';
 import {
   subscribeUnreadCounts,
   startUnreadCountPolling,
@@ -63,6 +77,55 @@ export default function App() {
   const [createPostModalOpen, setCreatePostModalOpen] = useState(false);
   const [feedRefreshKey, setFeedRefreshKey] = useState(0);
   const [unreadCounts, setUnreadCounts] = useState({ notificationCount: 0, messageCount: 0 });
+  const [isOffline, setIsOffline] = useState(false);
+
+  const checkConnectivity = useCallback(async () => {
+    if (Platform.OS === 'web' && typeof navigator !== 'undefined') {
+      if (navigator.onLine === false) {
+        setIsOffline(true);
+        return;
+      }
+      setIsOffline(false);
+      return;
+    }
+
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 5000) : null;
+    try {
+      await fetch(`${BASE_URL}/api/account-types`, {
+        method: 'GET',
+        signal: controller ? controller.signal : undefined,
+      });
+      setIsOffline(false);
+    } catch {
+      setIsOffline(true);
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+    }
+  }, []);
+
+  useEffect(() => {
+    checkConnectivity();
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const onOnline = () => setIsOffline(false);
+      const onOffline = () => setIsOffline(true);
+      window.addEventListener('online', onOnline);
+      window.addEventListener('offline', onOffline);
+      return () => {
+        window.removeEventListener('online', onOnline);
+        window.removeEventListener('offline', onOffline);
+      };
+    }
+
+    const appSub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') checkConnectivity();
+    });
+    const timer = setInterval(checkConnectivity, 30000);
+    return () => {
+      appSub.remove();
+      clearInterval(timer);
+    };
+  }, [checkConnectivity]);
 
   useEffect(() => {
     if (user?.id) {
@@ -121,8 +184,8 @@ export default function App() {
     else if (key === 'notifications') setActiveTab('notifications');
     else if (key === 'groups') setActiveTab('groups');
     else if (key === 'settings') setActiveTab('settings');
-    else if (key === 'promotions') Alert.alert('Promotions', 'Exclusive promotions & offers');
-    else if (key === 'support') Alert.alert('Support', '24/7 Live Support: support@fortaa.com');
+    else if (key === 'promotions') setActiveTab('promotions');
+    else if (key === 'support') setActiveTab('support');
   };
 
   // Open direct chat with leader
@@ -157,12 +220,25 @@ export default function App() {
   const useDarkStatusBar =
     currentScreen === 'login' ||
     currentScreen === 'signup' ||
-    (currentScreen === 'main' && activeTab === 'messages');
+    (currentScreen === 'main' && (activeTab === 'messages' || activeTab === 'support'));
 
   return (
-    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-      <View style={styles.container}>
-        <StatusBar style={useDarkStatusBar ? 'dark' : 'light'} />
+    <ErrorBoundary onReset={() => setActiveTab('home')}>
+      <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+        <View style={styles.container}>
+          <StatusBar style={useDarkStatusBar ? 'dark' : 'light'} />
+
+          {isOffline && (
+            <TouchableOpacity
+              style={styles.offlineBanner}
+              onPress={checkConnectivity}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.offlineBannerText}>
+                No internet connection · Tap to retry
+              </Text>
+            </TouchableOpacity>
+          )}
 
       {/* 1. Auth Flow: Login Screen */}
       {currentScreen === 'login' && (
@@ -360,16 +436,54 @@ export default function App() {
                 }}
                 onNavigateToNotifications={() => setActiveTab('notifications')}
                 onNavigateToProfile={() => setActiveTab('profile')}
+                onNavigateToSupport={() => setActiveTab('support')}
+                onLogout={handleLogout}
+                onBack={() => setActiveTab('home')}
+              />
+            )}
+
+            {/* Screen 9: Live Support Desk (Matching Web SupportChatPage) */}
+            {activeTab === 'support' && (
+              <SupportScreen
+                user={user}
+                onBack={() => setActiveTab('home')}
+              />
+            )}
+
+            {/* Screen 10: Business Promotions */}
+            {activeTab === 'promotions' && (
+              <PromotionsScreen
+                user={user}
+                onNavigateToMessages={(partner) => {
+                  if (partner && (partner.id || partner.user_id)) {
+                    setActiveChatPartner({
+                      ...partner,
+                      id: partner.id || partner.user_id,
+                    });
+                  } else {
+                    setActiveChatPartner(null);
+                  }
+                  setActiveTab('messages');
+                }}
+                onNavigateToNotifications={() => setActiveTab('notifications')}
+                onNavigateToProfile={() => setActiveTab('profile')}
+                onNavigateToSettings={() => setActiveTab('settings')}
                 onLogout={handleLogout}
                 onBack={() => setActiveTab('home')}
               />
             )}
           </View>
 
-          {/* Docked Mobile Bottom Navigation Bar with FAB (+) - hidden inside active conversation like WhatsApp */}
-          {!(activeTab === 'messages' && isInsideChat) && (
+          {/* Docked Mobile Bottom Navigation Bar with FAB (+) - hidden inside active chat or live support */}
+          {!(activeTab === 'messages' && isInsideChat) && activeTab !== 'support' && (
             <UserMobileBottomNav
-              activeTab={activeTab === 'notifications' || activeTab === 'groups' ? 'menu' : activeTab}
+              activeTab={
+                activeTab === 'notifications' ||
+                activeTab === 'groups' ||
+                activeTab === 'promotions'
+                  ? 'menu'
+                  : activeTab
+              }
               onSelectTab={(tab) => {
                 setIsInsideChat(false);
                 handleSelectTab(tab);
@@ -406,8 +520,9 @@ export default function App() {
           />
         </View>
       )}
-      </View>
-    </SafeAreaProvider>
+        </View>
+      </SafeAreaProvider>
+    </ErrorBoundary>
   );
 }
 
@@ -415,6 +530,29 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#F3F4F6',
+  },
+  offlineBanner: {
+    position: 'absolute',
+    bottom: 92,
+    left: 20,
+    right: 20,
+    backgroundColor: '#B91C1C',
+    paddingVertical: 9,
+    paddingHorizontal: 16,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 999,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.2,
+    shadowRadius: 8,
+    elevation: 10,
+  },
+  offlineBannerText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
   },
   loadingSplash: {
     justifyContent: 'center',

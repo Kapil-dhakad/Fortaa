@@ -46,12 +46,13 @@ const footerColumns = [
   {
     title: 'Company',
     links: [
-      { name: 'About Us', href: '/login', isRoute: true },
-      { name: 'Contact', href: '/login', isRoute: true },
-      { name: 'Careers', href: '/login', isRoute: true },
-      { name: 'Privacy Policy', href: '/login', isRoute: true },
-      { name: 'Terms & Conditions', href: '/login', isRoute: true },
-      { name: 'Disclaimer', href: '/login', isRoute: true },
+      { name: 'About Us', href: '/about', isRoute: true },
+      { name: 'Contact', href: '/about#contact', isRoute: true },
+      { name: 'Privacy Policy', href: '/privacy-policy', isRoute: true },
+      { name: 'Terms & Conditions', href: '/terms', isRoute: true },
+      { name: 'Cookie Policy', href: '/cookie-policy', isRoute: true },
+      { name: 'Disclaimer', href: '/disclaimer', isRoute: true },
+      { name: 'Delete Account', href: '/delete-account', isRoute: true },
     ],
   },
 ];

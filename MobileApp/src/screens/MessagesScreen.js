@@ -30,6 +30,9 @@ import {
   deleteChatMessageApi,
   uploadChatMediaApi,
   toggleMessageReactionApi,
+  toggleBlockUserApi,
+  fetchBlockStatusApi,
+  reportChatApi,
   getFullAvatarUrl,
 } from '../services/api';
 import { refreshUnreadCounts } from '../services/unreadCountService';
@@ -89,7 +92,17 @@ export default function MessagesScreen({
     if (onChatPartnerOpen) {
       onChatPartnerOpen(selectedPartner);
     }
-  }, [selectedPartner]);
+    const partnerId = selectedPartner?.id || selectedPartner?.user_id;
+    if (selectedPartner && !selectedPartner.is_group && currentUser?.id && partnerId) {
+      fetchBlockStatusApi(currentUser.id, partnerId)
+        .then((res) => {
+          if (res?.success) {
+            setBlockedUsers((prev) => ({ ...prev, [partnerId]: !!res.isBlocked }));
+          }
+        })
+        .catch(() => {});
+    }
+  }, [selectedPartner, currentUser?.id]);
 
   useEffect(() => {
     if (!selectedPartner) return;
@@ -828,6 +841,9 @@ export default function MessagesScreen({
       setChatOptionsOpen(false);
       if (isCurrentChatBlocked) {
         setBlockedUsers((prev) => ({ ...prev, [currentPartnerId]: false }));
+        if (currentUser?.id && currentPartnerId) {
+          toggleBlockUserApi(currentUser.id, currentPartnerId).catch(() => {});
+        }
         Alert.alert('Unblocked', `${selectedPartner?.name || 'Contact'} has been unblocked.`);
       } else {
         Alert.alert(
@@ -838,8 +854,11 @@ export default function MessagesScreen({
             {
               text: 'Block',
               style: 'destructive',
-              onPress: () => {
+              onPress: async () => {
                 setBlockedUsers((prev) => ({ ...prev, [currentPartnerId]: true }));
+                if (currentUser?.id && currentPartnerId) {
+                  await toggleBlockUserApi(currentUser.id, currentPartnerId).catch(() => {});
+                }
                 Alert.alert('Blocked', `${selectedPartner?.name || 'Contact'} has been blocked.`);
                 setSelectedPartner(null);
                 if (onBackToConversations) onBackToConversations();
@@ -849,6 +868,33 @@ export default function MessagesScreen({
           ]
         );
       }
+    };
+
+    const handleReportChat = () => {
+      setChatOptionsOpen(false);
+      Alert.alert(
+        `Report ${selectedPartner?.name || 'User'}?`,
+        'Our trust and safety team will review this conversation for policy violations.',
+        [
+          { text: 'Cancel', style: 'cancel' },
+          {
+            text: 'Report',
+            style: 'destructive',
+            onPress: async () => {
+              await reportChatApi({
+                reporterId: currentUser?.id,
+                reportedId: selectedPartner?.is_group ? null : currentPartnerId,
+                groupId: selectedPartner?.is_group ? currentPartnerId : null,
+                reason: 'Reported from mobile chat menu',
+              });
+              Alert.alert(
+                'Report Submitted 🛡️',
+                'Thank you. Our moderation team will review this report within 24 hours.'
+              );
+            },
+          },
+        ]
+      );
     };
 
     const handleViewProfile = () => {
@@ -863,8 +909,8 @@ export default function MessagesScreen({
     return (
       <KeyboardAvoidingView
         style={styles.chatContainer}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
+        behavior={Platform.OS === 'web' ? undefined : 'padding'}
+        keyboardVerticalOffset={0}
       >
         {/* Chat Top Header */}
         <View style={[styles.chatHeader, { paddingTop: safeTopPad }]}>
@@ -933,6 +979,8 @@ export default function MessagesScreen({
           data={messages}
           keyExtractor={(item) => String(item.id)}
           contentContainerStyle={styles.messagesList}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive"
           initialNumToRender={50}
           maxToRenderPerBatch={50}
           windowSize={21}
@@ -1312,6 +1360,10 @@ export default function MessagesScreen({
             placeholderTextColor="#94A3B8"
             value={inputText}
             onChangeText={setInputText}
+            onFocus={() => {
+              if (attachmentMenuOpen) setAttachmentMenuOpen(false);
+              setTimeout(() => scrollToBottom(true), 140);
+            }}
             multiline
           />
 
@@ -1383,6 +1435,17 @@ export default function MessagesScreen({
                 <Feather name="slash" size={16} color={isCurrentChatBlocked ? '#10B981' : '#EF4444'} />
                 <Text style={[styles.dropdownItemText, { color: isCurrentChatBlocked ? '#10B981' : '#EF4444' }]}>
                   {isCurrentChatBlocked ? 'Unblock User' : 'Block User'}
+                </Text>
+              </TouchableOpacity>
+              <View style={styles.dropdownDivider} />
+
+              <TouchableOpacity
+                style={styles.dropdownItem}
+                onPress={handleReportChat}
+              >
+                <Feather name="flag" size={16} color="#DC2626" />
+                <Text style={[styles.dropdownItemText, { color: '#DC2626' }]}>
+                  Report User
                 </Text>
               </TouchableOpacity>
             </View>

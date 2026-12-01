@@ -44,6 +44,7 @@ export default function FeedVideoPlayer({
   isActive = true,
   onDoubleTap,
   style,
+  allowLocalUri = false,
 }) {
   const [isPlaying, setIsPlaying] = useState(true);
   const [isMuted, setIsMuted] = useState(globalFeedMuted);
@@ -64,11 +65,13 @@ export default function FeedVideoPlayer({
     };
   }, []);
 
-  // Sanitize video URL: reject dead blobs or local cache file paths
+  // Sanitize video URL: reject dead blobs or local cache file paths in saved feeds,
+  // but preserve picked local media URIs during compose/preview.
   let cleanUrl =
     typeof videoUrl === 'string' && videoUrl.trim().length > 0 ? videoUrl.trim() : null;
 
   if (
+    !allowLocalUri &&
     cleanUrl &&
     (cleanUrl.startsWith('blob:') || cleanUrl.startsWith('file:') || cleanUrl.includes('localhost:'))
   ) {

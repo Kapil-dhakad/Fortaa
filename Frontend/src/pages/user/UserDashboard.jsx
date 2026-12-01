@@ -2352,15 +2352,17 @@ export default function UserDashboard() {
           <footer className="ud-footer">
             <div className="ud-footer-inner">
               <div className="ud-footer-links">
-                <a href="#about">About Us</a>
+                <a href="/about" onClick={(e) => { e.preventDefault(); navigate('/about'); }}>About Us</a>
                 <span>|</span>
-                <a href="#contact">Contact Us</a>
+                <a href="/about#contact" onClick={(e) => { e.preventDefault(); navigate('/about'); }}>Contact Us</a>
                 <span>|</span>
-                <a href="#privacy">Privacy Policy</a>
+                <a href="/privacy-policy" onClick={(e) => { e.preventDefault(); navigate('/privacy-policy'); }}>Privacy Policy</a>
                 <span>|</span>
-                <a href="#terms">Terms &amp; Conditions</a>
+                <a href="/terms" onClick={(e) => { e.preventDefault(); navigate('/terms'); }}>Terms &amp; Conditions</a>
                 <span>|</span>
-                <a href="#help">Help Center</a>
+                <a href="/disclaimer" onClick={(e) => { e.preventDefault(); navigate('/disclaimer'); }}>Disclaimer</a>
+                <span>|</span>
+                <a href="/support" onClick={(e) => { e.preventDefault(); navigate('/support'); }}>Help Center</a>
               </div>
               <div className="ud-footer-copy">
                 © 2026 Fortaa. All rights reserved.

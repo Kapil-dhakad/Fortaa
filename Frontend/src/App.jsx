@@ -23,6 +23,8 @@ const SettingsPage = lazy(() => import('./pages/user/SettingsPage'));
 const GroupsPage = lazy(() => import('./pages/user/GroupsPage'));
 const NotificationsPage = lazy(() => import('./pages/user/NotificationsPage'));
 const SupportChatPage = lazy(() => import('./pages/user/SupportChatPage'));
+const LegalPage = lazy(() => import('./pages/legal/LegalPage'));
+const DeleteAccountPage = lazy(() => import('./pages/legal/DeleteAccountPage'));
 
 function PageLoader() {
   return (
@@ -171,6 +173,14 @@ export default function App() {
       <Suspense fallback={<PageLoader />}>
         <Routes>
           <Route path="/" element={<LandingPage />} />
+          <Route path="/about" element={<LegalPage docKey="about" />} />
+          <Route path="/terms" element={<LegalPage docKey="terms" />} />
+          <Route path="/terms-and-conditions" element={<LegalPage docKey="terms" />} />
+          <Route path="/privacy-policy" element={<LegalPage docKey="privacy" />} />
+          <Route path="/privacy" element={<LegalPage docKey="privacy" />} />
+          <Route path="/cookie-policy" element={<LegalPage docKey="cookie" />} />
+          <Route path="/disclaimer" element={<LegalPage docKey="disclaimer" />} />
+          <Route path="/delete-account" element={<DeleteAccountPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/signup" element={<SignUpPage />} />

@@ -513,10 +513,38 @@
   overflow: hidden;
 }
 
-.prof-btn-edit-profile {
+.prof-cover-actions-row {
   position: absolute;
   top: 16px;
   right: 20px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 2;
+}
+
+.prof-btn-share-profile {
+  background: rgba(255, 255, 255, 0.16);
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 6px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  backdrop-filter: blur(6px);
+  transition: all 0.2s ease;
+}
+
+.prof-btn-share-profile:hover {
+  background: rgba(255, 255, 255, 0.28);
+  transform: translateY(-1px);
+}
+
+.prof-btn-edit-profile {
   background: #FFFFFF;
   color: #1E1B4B;
   border: none;
@@ -530,7 +558,6 @@
   gap: 6px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
   transition: all 0.2s ease;
-  z-index: 2;
 }
 
 .prof-btn-edit-profile:hover {
@@ -2203,10 +2230,14 @@
     justify-content: flex-end;
     position: relative;
   }
-  .prof-btn-edit-profile {
+  .prof-cover-actions-row {
     position: absolute;
     top: 12px;
     right: 12px;
+    gap: 6px;
+  }
+  .prof-btn-share-profile,
+  .prof-btn-edit-profile {
     padding: 4px 10px;
     font-size: 11px;
   }
@@ -2933,4 +2964,160 @@
     border-radius: 20px 20px 0 0;
     max-height: 80vh;
   }
+}
+
+/* ───────────────── Share Profile Modal ───────────────── */
+.prof-share-profile-card {
+  width: 100%;
+  max-width: 440px;
+  background: #FFFFFF;
+  border-radius: 18px;
+  padding: 20px;
+  box-shadow: 0 20px 44px rgba(15, 23, 42, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.prof-share-profile-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.prof-share-profile-header h3 {
+  margin: 0 0 3px;
+  font-size: 17px;
+  font-weight: 800;
+  color: #1E1B4B;
+}
+
+.prof-share-profile-header p {
+  margin: 0;
+  font-size: 12.5px;
+  color: #64748B;
+}
+
+.prof-share-link-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #F8FAFC;
+  border: 1.5px solid #E2E8F0;
+  border-radius: 10px;
+  padding: 6px 6px 6px 12px;
+}
+
+.prof-share-link-box input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  font-size: 13px;
+  color: #334155;
+  outline: none;
+  min-width: 0;
+}
+
+.prof-share-link-box button {
+  background: linear-gradient(90deg, #7C3AED, #5321E8);
+  color: #FFFFFF;
+  border: none;
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.prof-share-channels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.prof-share-channel-btn {
+  flex: 1;
+  min-width: 96px;
+  text-align: center;
+  text-decoration: none;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #FFFFFF;
+  border: none;
+  cursor: pointer;
+}
+
+.prof-share-channel-btn.whatsapp { background: #16A34A; }
+.prof-share-channel-btn.telegram { background: #0284C7; }
+.prof-share-channel-btn.linkedin { background: #1D4ED8; }
+.prof-share-channel-btn.native { background: #5321E8; }
+
+/* ───────────────── Full Profile Photo Lightbox ───────────────── */
+.prof-full-photo-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 8, 24, 0.94);
+  z-index: 2200;
+  display: flex;
+  flex-direction: column;
+}
+
+.prof-full-photo-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 22px;
+  color: #FFFFFF;
+}
+
+.prof-full-photo-title {
+  font-size: 16px;
+  font-weight: 700;
+  color: #FFFFFF;
+}
+
+.prof-full-photo-edit-btn {
+  background: rgba(255, 255, 255, 0.16);
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 999px;
+  padding: 6px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.prof-full-photo-close {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(255, 255, 255, 0.18);
+  color: #FFFFFF;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.prof-full-photo-stage {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px 24px 32px;
+  min-height: 0;
+}
+
+.prof-full-photo-img {
+  max-width: 92vw;
+  max-height: 82vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 14px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
 }

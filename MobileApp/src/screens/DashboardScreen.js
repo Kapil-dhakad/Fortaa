@@ -1088,7 +1088,17 @@ export default function DashboardScreen({
         }
       >
         {/* 2. Real Instagram-like Story Bar */}
-        <StoriesBar user={user} onStoryModalOpenChange={setIsStoryViewerOpen} />
+        <StoriesBar
+          user={user}
+          onStoryModalOpenChange={setIsStoryViewerOpen}
+          onAuthorPress={(author) => {
+            if (author?.id && Number(author.id) === Number(user?.id)) {
+              if (onNavigateToProfile) onNavigateToProfile();
+            } else if (author?.id) {
+              setSelectedLeader(author);
+            }
+          }}
+        />
 
         {/* 3. Create Post Trigger Widget (Matching Web Mobile Screenshot) */}
         <View style={styles.createPostCard}>
@@ -1322,18 +1332,24 @@ export default function DashboardScreen({
           setReplyingToComment(null);
         }}
       >
-        <TouchableOpacity
-          style={styles.commentsBackdrop}
-          activeOpacity={1}
-          onPress={() => {
-            setActiveCommentsPost(null);
-            setReplyingToComment(null);
-          }}
-        />
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={[styles.commentsSheet, { paddingBottom: getSafeBottomPadding(insets, 8, isKeyboardVisible) }]}
+          behavior={Platform.OS === 'web' ? undefined : 'padding'}
+          style={{ flex: 1, justifyContent: 'flex-end' }}
         >
+          <TouchableOpacity
+            style={styles.commentsBackdrop}
+            activeOpacity={1}
+            onPress={() => {
+              setActiveCommentsPost(null);
+              setReplyingToComment(null);
+            }}
+          />
+          <View
+            style={[
+              styles.commentsSheet,
+              { paddingBottom: getSafeBottomPadding(insets, 8, isKeyboardVisible) },
+            ]}
+          >
           <View style={styles.commentsDragHandle} />
 
           {/* Comments Header */}
@@ -1363,6 +1379,7 @@ export default function DashboardScreen({
           ) : (
             <FlatList
               data={commentsList}
+              keyboardShouldPersistTaps="handled"
               keyExtractor={(item, index) => (item.id ? String(item.id) : String(index))}
               style={styles.commentsScroll}
               renderItem={({ item }) => {
@@ -1472,6 +1489,7 @@ export default function DashboardScreen({
                 <Feather name="send" size={16} color="#fff" />
               )}
             </TouchableOpacity>
+          </View>
           </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -2006,11 +2024,8 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.5)',
   },
   commentsSheet: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: '65%',
+    height: '68%',
+    maxHeight: '88%',
     backgroundColor: '#fff',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,

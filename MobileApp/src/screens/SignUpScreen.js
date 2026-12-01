@@ -18,6 +18,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getSafeTopPadding, getSafeBottomPadding } from '../utils/safeArea';
 import { getAccountTypes, registerApi } from '../services/api';
+import LegalDocumentModal from '../components/LegalDocumentModal';
 
 export default function SignUpScreen({ onNavigateToLogin, onRegisterSuccess }) {
   const insets = useSafeAreaInsets();
@@ -38,6 +39,9 @@ export default function SignUpScreen({ onNavigateToLogin, onRegisterSuccess }) {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [agreeTerms, setAgreeTerms] = useState(true);
+  const [legalModalVisible, setLegalModalVisible] = useState(false);
+  const [legalDocKey, setLegalDocKey] = useState('terms');
 
   // Fetch dynamic account types from backend
   useEffect(() => {
@@ -137,6 +141,10 @@ export default function SignUpScreen({ onNavigateToLogin, onRegisterSuccess }) {
       setErrorMessage('Passwords do not match.');
       return;
     }
+    if (!agreeTerms) {
+      setErrorMessage('Please accept the Terms & Conditions and Privacy Policy to continue.');
+      return;
+    }
 
     setLoading(true);
     setErrorMessage('');
@@ -149,7 +157,7 @@ export default function SignUpScreen({ onNavigateToLogin, onRegisterSuccess }) {
       whatsappNumber: whatsappNumber.trim() || mobileNumber.trim(),
       password,
       gender,
-      agreeTerms: true,
+      agreeTerms,
     };
 
     try {
@@ -170,7 +178,7 @@ export default function SignUpScreen({ onNavigateToLogin, onRegisterSuccess }) {
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'web' ? undefined : 'padding'}
     >
       <LinearGradient
         colors={['#FFFFFF', '#FAF7FF', '#F3ECFE']}
@@ -599,6 +607,63 @@ export default function SignUpScreen({ onNavigateToLogin, onRegisterSuccess }) {
                 </View>
               </View>
 
+              {/* Terms & Privacy Policy Agreement */}
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10, marginTop: 4, marginBottom: 4 }}>
+                <TouchableOpacity
+                  onPress={() => {
+                    setAgreeTerms((prev) => !prev);
+                    setErrorMessage('');
+                  }}
+                  activeOpacity={0.8}
+                  style={{
+                    width: 20,
+                    height: 20,
+                    borderRadius: 5,
+                    borderWidth: 1.5,
+                    borderColor: agreeTerms ? '#5321E8' : '#94A3B8',
+                    backgroundColor: agreeTerms ? '#5321E8' : '#FFFFFF',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    marginTop: 2,
+                  }}
+                >
+                  {agreeTerms && <Feather name="check" size={13} color="#FFFFFF" />}
+                </TouchableOpacity>
+                <Text style={{ flex: 1, fontSize: 12.5, lineHeight: 18, color: '#334155' }}>
+                  I agree to Fortaa’s{' '}
+                  <Text
+                    style={{ color: '#5321E8', fontWeight: '700', textDecorationLine: 'underline' }}
+                    onPress={() => {
+                      setLegalDocKey('terms');
+                      setLegalModalVisible(true);
+                    }}
+                  >
+                    Terms &amp; Conditions
+                  </Text>
+                  ,{' '}
+                  <Text
+                    style={{ color: '#5321E8', fontWeight: '700', textDecorationLine: 'underline' }}
+                    onPress={() => {
+                      setLegalDocKey('privacy');
+                      setLegalModalVisible(true);
+                    }}
+                  >
+                    Privacy Policy
+                  </Text>
+                  {' '}and{' '}
+                  <Text
+                    style={{ color: '#5321E8', fontWeight: '700', textDecorationLine: 'underline' }}
+                    onPress={() => {
+                      setLegalDocKey('disclaimer');
+                      setLegalModalVisible(true);
+                    }}
+                  >
+                    Disclaimer
+                  </Text>
+                  .
+                </Text>
+              </View>
+
               {/* Submit Button */}
               <TouchableOpacity
                 style={[styles.nextBtnTouchable, { marginTop: 12 }]}
@@ -644,6 +709,12 @@ export default function SignUpScreen({ onNavigateToLogin, onRegisterSuccess }) {
           </View>
         )}
       </ScrollView>
+
+      <LegalDocumentModal
+        visible={legalModalVisible}
+        initialDocKey={legalDocKey}
+        onClose={() => setLegalModalVisible(false)}
+      />
     </KeyboardAvoidingView>
   );
 }

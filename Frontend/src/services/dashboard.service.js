@@ -273,3 +273,17 @@ export async function sharePostApi(postId, { userId, quote, repostToFeed = false
     return { success: false, message: 'Failed to share post' };
   }
 }
+
+export async function reportPostApi(postId, { reporterId, reason = 'Inappropriate or misleading content' }) {
+  try {
+    const res = await fetch(`${BASE_URL}/posts/${postId}/report`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reporterId, reason }),
+    });
+    return await res.json();
+  } catch (err) {
+    console.error('reportPostApi error:', err);
+    return { success: false, message: 'Failed to submit report' };
+  }
+}

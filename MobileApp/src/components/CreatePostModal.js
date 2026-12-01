@@ -13,6 +13,7 @@ import {
   ActivityIndicator,
   Alert,
   Platform,
+  KeyboardAvoidingView,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -267,7 +268,10 @@ export default function CreatePostModal({
       onRequestClose={handleClose}
       statusBarTranslucent
     >
-      <View style={styles.modalCenterOverlay}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'web' ? undefined : 'padding'}
+        style={styles.modalCenterOverlay}
+      >
         <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={handleClose} />
 
         <Animated.View
@@ -338,8 +342,10 @@ export default function CreatePostModal({
               <View style={styles.previewBox}>
                 {mediaType === 'video' ? (
                   <FeedVideoPlayer
+                    key={mediaUri}
                     videoUrl={mediaUri}
                     isActive={true}
+                    allowLocalUri={true}
                     style={{ height: 200, borderRadius: 12 }}
                   />
                 ) : (
@@ -495,7 +501,7 @@ export default function CreatePostModal({
             </TouchableOpacity>
           </View>
         </Animated.View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

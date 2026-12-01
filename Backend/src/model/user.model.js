@@ -314,6 +314,28 @@ const userModel = {
       return false;
     }
   },
+
+  /**
+   * Permanently delete user account and associated user-generated posts/comments
+   */
+  async deleteById(userId) {
+    const numericId = parseInt(userId, 10);
+    if (!numericId) return false;
+
+    if (db.isConnected()) {
+      await db.query('DELETE FROM post_comments WHERE user_id = $1', [numericId]);
+      await db.query('DELETE FROM posts WHERE user_id = $1', [numericId]);
+      const result = await db.query('DELETE FROM users WHERE id = $1 RETURNING id', [numericId]);
+      return result.rows.length > 0;
+    } else {
+      const idx = memoryUsers.findIndex((user) => Number(user.id) === numericId);
+      if (idx !== -1) {
+        memoryUsers.splice(idx, 1);
+        return true;
+      }
+      return false;
+    }
+  },
 };
 
 module.exports = userModel;

@@ -19,6 +19,8 @@ import * as AuthSession from 'expo-auth-session';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getSafeTopPadding, getSafeBottomPadding } from '../utils/safeArea';
 import { loginApi, googleLoginApi, BASE_URL } from '../services/api';
+import LegalDocumentModal from '../components/LegalDocumentModal';
+import ForgotPasswordModal from '../components/ForgotPasswordModal';
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -39,6 +41,9 @@ export default function LoginScreen({ onNavigateToSignUp, onLoginSuccess }) {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [legalModalVisible, setLegalModalVisible] = useState(false);
+  const [legalDocKey, setLegalDocKey] = useState('privacy');
+  const [forgotModalVisible, setForgotModalVisible] = useState(false);
 
   // Dynamically load Google Identity Services (GIS) on web
   useEffect(() => {
@@ -196,7 +201,7 @@ export default function LoginScreen({ onNavigateToSignUp, onLoginSuccess }) {
   return (
     <KeyboardAvoidingView
       style={styles.container}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'web' ? undefined : 'padding'}
     >
       <LinearGradient
         colors={['#FFFFFF', '#FAF7FF', '#F3ECFE']}
@@ -316,7 +321,7 @@ export default function LoginScreen({ onNavigateToSignUp, onLoginSuccess }) {
           {/* Forget Password */}
           <TouchableOpacity
             style={styles.forgotBtn}
-            onPress={() => Alert.alert('Forget Password', 'Please use Web Portal to reset password.')}
+            onPress={() => setForgotModalVisible(true)}
             activeOpacity={0.7}
           >
             <Text style={styles.forgotText}>Forget Password?</Text>
@@ -396,8 +401,49 @@ export default function LoginScreen({ onNavigateToSignUp, onLoginSuccess }) {
               <Text style={styles.footerLoginLink}>Create one</Text>
             </TouchableOpacity>
           </View>
+
+          <Text style={styles.legalLinksNote}>
+            By continuing, you agree to Fortaa’s{' '}
+            <Text
+              style={styles.legalLinkText}
+              onPress={() => {
+                setLegalDocKey('terms');
+                setLegalModalVisible(true);
+              }}
+            >
+              Terms &amp; Conditions
+            </Text>
+            {' & '}
+            <Text
+              style={styles.legalLinkText}
+              onPress={() => {
+                setLegalDocKey('privacy');
+                setLegalModalVisible(true);
+              }}
+            >
+              Privacy Policy
+            </Text>
+          </Text>
         </View>
       </ScrollView>
+
+      <LegalDocumentModal
+        visible={legalModalVisible}
+        initialDocKey={legalDocKey}
+        onClose={() => setLegalModalVisible(false)}
+      />
+
+      <ForgotPasswordModal
+        visible={forgotModalVisible}
+        initialIdentifier={emailOrPhone}
+        onClose={() => setForgotModalVisible(false)}
+        onSuccess={(updatedIdentifier) => {
+          if (updatedIdentifier) {
+            setEmailOrPhone(updatedIdentifier);
+          }
+          setPassword('');
+        }}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -702,5 +748,17 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     fontWeight: '700',
     color: '#6220FE',
+  },
+  legalLinksNote: {
+    marginTop: 14,
+    textAlign: 'center',
+    fontSize: 11.5,
+    lineHeight: 17,
+    color: 'rgba(35, 35, 86, 0.65)',
+  },
+  legalLinkText: {
+    color: '#6220FE',
+    fontWeight: '700',
+    textDecorationLine: 'underline',
   },
 });

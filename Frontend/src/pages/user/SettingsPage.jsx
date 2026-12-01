@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate, Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import UserHeader from '../../components/layout/UserHeader';
 import UserSidebar from '../../components/layout/UserSidebar';
 import UserMobileBottomNav from '../../components/layout/UserMobileBottomNav';
-import { fetchUserProfile, updateUserProfile } from '../../services/user.service';
+import { fetchUserProfile, updateUserProfile, deleteUserAccount } from '../../services/user.service';
+import { LEGAL_TABS } from '../../data/legalPolicies';
 import './SettingsPage.css';
 
 const DEFAULT_SETTINGS = {
@@ -24,13 +25,22 @@ const DEFAULT_SETTINGS = {
 
 export default function SettingsPage() {
   const location = useLocation();
+  const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Active sub-tab: 'notifications' | 'privacy'
+  // Active sub-tab: 'notifications' | 'privacy' | 'account'
   const [activeTab, setActiveTab] = useState(() => {
     if (location.hash === '#privacy') return 'privacy';
+    if (location.hash === '#account') return 'account';
     return 'notifications';
   });
+
+  // Delete Account modal state
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleteReason, setDeleteReason] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   // Stored user
   let storedUser = {};
@@ -78,6 +88,7 @@ export default function SettingsPage() {
   useEffect(() => {
     const handleHash = () => {
       if (window.location.hash === '#privacy') setActiveTab('privacy');
+      else if (window.location.hash === '#account') setActiveTab('account');
       else if (window.location.hash === '#notifications') setActiveTab('notifications');
     };
     window.addEventListener('hashchange', handleHash);
@@ -155,6 +166,34 @@ export default function SettingsPage() {
     }
   };
 
+  const handleConfirmDeleteAccount = async (e) => {
+    e.preventDefault();
+    if (deleteConfirmText.trim().toUpperCase() !== 'DELETE') {
+      toast.error('Please type DELETE to confirm permanent account removal.');
+      return;
+    }
+    const uid = storedUser?.id || storedUser?._id;
+    setDeletingAccount(true);
+    try {
+      await deleteUserAccount({
+        userId: uid,
+        email: storedUser?.email,
+        password: deletePassword || undefined,
+        reason: deleteReason.trim() || 'User initiated deletion from Web Settings',
+      });
+      localStorage.removeItem('fortaa_user');
+      localStorage.removeItem('fortaa_token');
+      localStorage.removeItem('fortaa_user_settings');
+      toast.success('Your Fortaa account has been permanently deleted.');
+      setDeleteModalOpen(false);
+      navigate('/login');
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete account');
+    } finally {
+      setDeletingAccount(false);
+    }
+  };
+
   return (
     <div className="set-page-root">
       {/* Global Header */}
@@ -199,6 +238,17 @@ export default function SettingsPage() {
                   <path d="M7 11V7a5 5 0 0 1 10 0v4" />
                 </svg>
                 <span>Privacy Settings</span>
+              </button>
+
+              <button
+                type="button"
+                className={`set-tab-btn ${activeTab === 'account' ? 'active' : ''}`}
+                onClick={() => handleTabChange('account')}
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                </svg>
+                <span>Account &amp; Legal</span>
               </button>
             </div>
 
@@ -489,9 +539,112 @@ export default function SettingsPage() {
                 </div>
               </div>
             )}
+
+            {/* TAB 3: ACCOUNT & LEGAL */}
+            {activeTab === 'account' && (
+              <div className="set-section-body">
+                <div className="set-section-title-row">
+                  <h1 className="set-main-title">Legal &amp; Account Management</h1>
+                </div>
+
+                <div className="set-privacy-block">
+                  <h2 className="set-sub-heading">Fortaa Official Policies (Ranax Private Limited)</h2>
+                  <div className="set-legal-links-grid">
+                    {LEGAL_TABS.filter((t) => t.key !== 'delete').map((tab) => (
+                      <Link key={tab.key} to={tab.path} className="set-legal-link-card">
+                        <span>{tab.label}</span>
+                        <span aria-hidden="true">→</span>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="set-danger-zone">
+                  <div className="set-danger-meta">
+                    <h3 className="set-danger-title">Delete Account Permanently</h3>
+                    <p className="set-danger-desc">
+                      Permanently remove your Fortaa profile, posts, stories, comments, connections, and messages. This action cannot be undone.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="set-danger-btn"
+                    onClick={() => setDeleteModalOpen(true)}
+                  >
+                    Delete Account
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </main>
       </div>
+
+      {deleteModalOpen && (
+        <div className="set-modal-backdrop" onClick={() => setDeleteModalOpen(false)}>
+          <div className="set-modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="set-modal-header">
+              <h2>Delete Account Permanently</h2>
+              <button
+                type="button"
+                className="set-modal-close"
+                onClick={() => setDeleteModalOpen(false)}
+              >
+                ✕
+              </button>
+            </div>
+            <p className="set-modal-warning">
+              This will permanently erase your account ({storedUser?.email}) and all associated data from Fortaa. Type <strong>DELETE</strong> below to confirm.
+            </p>
+            <form onSubmit={handleConfirmDeleteAccount} className="set-modal-form">
+              <div className="set-modal-field">
+                <label>Password (if applicable)</label>
+                <input
+                  type="password"
+                  placeholder="Enter password (leave blank for Google login)"
+                  value={deletePassword}
+                  onChange={(e) => setDeletePassword(e.target.value)}
+                />
+              </div>
+              <div className="set-modal-field">
+                <label>Reason (optional)</label>
+                <input
+                  type="text"
+                  placeholder="Why are you leaving?"
+                  value={deleteReason}
+                  onChange={(e) => setDeleteReason(e.target.value)}
+                />
+              </div>
+              <div className="set-modal-field">
+                <label>Type DELETE to confirm *</label>
+                <input
+                  type="text"
+                  placeholder="DELETE"
+                  value={deleteConfirmText}
+                  onChange={(e) => setDeleteConfirmText(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="set-modal-actions">
+                <button
+                  type="button"
+                  className="set-cancel-btn"
+                  onClick={() => setDeleteModalOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="set-danger-btn"
+                  disabled={deletingAccount}
+                >
+                  {deletingAccount ? 'Deleting...' : 'Confirm Delete'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Mobile Bottom Navigation */}
       <UserMobileBottomNav active="Settings" />

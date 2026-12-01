@@ -359,6 +359,34 @@ CREATE TABLE IF NOT EXISTS account_types (
 
 CREATE INDEX IF NOT EXISTS idx_account_types_active ON account_types(is_active);
 CREATE INDEX IF NOT EXISTS idx_account_types_order ON account_types(display_order ASC);
+
+-- Post Reports Table (UGC Moderation & Play Store Compliance)
+CREATE TABLE IF NOT EXISTS post_reports (
+  id SERIAL PRIMARY KEY,
+  post_id INTEGER NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  reporter_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  reported_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  reason TEXT DEFAULT 'Inappropriate or misleading content',
+  status VARCHAR(50) DEFAULT 'pending',
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_post_reports_post ON post_reports(post_id);
+CREATE INDEX IF NOT EXISTS idx_post_reports_status ON post_reports(status);
+
+-- Account Deletion Requests Audit Table (Google Play Data Safety Compliance)
+CREATE TABLE IF NOT EXISTS account_deletion_requests (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER,
+  email VARCHAR(255) NOT NULL,
+  mobile_number VARCHAR(50),
+  reason TEXT,
+  source VARCHAR(50) DEFAULT 'web',
+  status VARCHAR(50) DEFAULT 'completed',
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_account_deletion_email ON account_deletion_requests(email);
 `;
 
 /**

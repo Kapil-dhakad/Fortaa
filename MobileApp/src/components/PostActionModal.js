@@ -11,6 +11,7 @@ import {
   Platform,
 } from 'react-native';
 import { Feather, MaterialIcons, Ionicons } from '@expo/vector-icons';
+import { reportPostApi } from '../services/api';
 
 export default function PostActionModal({
   visible,
@@ -60,8 +61,14 @@ export default function PostActionModal({
   };
 
   // Report handler
-  const handleReport = () => {
+  const handleReport = async () => {
     onClose();
+    try {
+      await reportPostApi(post.id, {
+        reporterId: currentUser?.id || null,
+        reason: 'Reported from mobile feed',
+      });
+    } catch (_) {}
     Alert.alert(
       'Report Submitted 🛡️',
       'Thank you for reporting this post. Our trust and safety team will review it within 24 hours.'

@@ -55,3 +55,39 @@ export async function updateUserProfile(userId, profileData) {
     throw err;
   }
 }
+
+export async function deleteUserAccount({ userId, email, password, reason }) {
+  const token = localStorage.getItem('fortaa_token');
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+  const res = await fetch(`${BASE_URL}/delete-account`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ userId, email, password, reason, source: 'web_settings' }),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.message || 'Failed to delete account');
+  }
+  return data;
+}
+
+export async function changeUserPassword({ userId, currentPassword, newPassword }) {
+  const token = localStorage.getItem('fortaa_token');
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+  const res = await fetch(`${BASE_URL}/change-password`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ userId, currentPassword, newPassword }),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.message || 'Failed to update password');
+  }
+  return data;
+}
