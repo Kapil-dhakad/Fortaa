@@ -2,15 +2,19 @@
   "expo": {
     "name": "FORTAA",
     "slug": "MobileApp",
+    "scheme": "mobileapp",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.fortaa.mobileapp"
     },
     "android": {
       "package": "com.fortaa.mobileapp",
+      "versionCode": 1,
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#30027E",
         "backgroundImage": "./assets/android-icon-background.png",

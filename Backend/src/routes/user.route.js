@@ -16,7 +16,7 @@ const {
   verifyResetOtp,
   resetPassword,
 } = require('../controller/user.controller');
-const { handleGoogleAuth } = require('../controller/googleAuth.controller');
+const { handleGoogleAuth, renderGoogleMobileAuthPage } = require('../controller/googleAuth.controller');
 const {
   sendEmailOtp,
   verifyEmailOtp,
@@ -32,6 +32,7 @@ router.get('/check-mobile', checkMobile);
 router.post('/register', validateRegistration, registerUser);
 router.post('/login', loginUser);
 router.post('/google-login', validateGoogleAuth, handleGoogleAuth);
+router.get('/google-mobile-auth', renderGoogleMobileAuthPage);
 router.post('/send-email-otp', sendEmailOtp);
 router.post('/verify-email-otp', verifyEmailOtp);
 router.post('/send-whatsapp-otp', sendWhatsAppOtp);

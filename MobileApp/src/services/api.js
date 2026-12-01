@@ -79,6 +79,21 @@ export async function getLeadersApi(userId) {
   }
 }
 
+// 4b. Get Recommended Trainers
+export async function fetchTrainersApi() {
+  try {
+    const res = await fetch(`${BASE_URL}/api/dashboard/trainers`);
+    const data = await res.json();
+    if (data.success && Array.isArray(data.trainers)) {
+      return data.trainers;
+    }
+    return [];
+  } catch (err) {
+    console.warn('API error fetchTrainersApi:', err);
+    return [];
+  }
+}
+
 // 5. Get Conversations for User
 export async function getConversationsApi(userId) {
   try {
@@ -586,13 +601,59 @@ export async function toggleFollowApi(targetUserId, currentUserId) {
     const res = await fetch(`${BASE_URL}/api/follow/toggle/${targetUserId}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ followerId: currentUserId, userId: currentUserId }),
+      body: JSON.stringify({ currentUserId, followerId: currentUserId, userId: currentUserId }),
     });
     const data = await res.json();
     return data;
   } catch (err) {
     console.warn('toggleFollowApi error:', err);
     return { success: false };
+  }
+}
+
+// 26a-1. Send Follow / Connect Request API (Returns status: 'pending' | 'accepted')
+export async function sendFollowRequestApi(targetUserId, currentUserId) {
+  try {
+    const res = await fetch(`${BASE_URL}/api/follow/request/${targetUserId}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ currentUserId }),
+    });
+    return await res.json();
+  } catch (err) {
+    console.warn('sendFollowRequestApi error:', err);
+    return { success: false };
+  }
+}
+
+// 26a-2. Cancel Pending Follow Request API
+export async function cancelFollowRequestApi(targetUserId, currentUserId) {
+  try {
+    const res = await fetch(`${BASE_URL}/api/follow/cancel/${targetUserId}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ currentUserId }),
+    });
+    return await res.json();
+  } catch (err) {
+    console.warn('cancelFollowRequestApi error:', err);
+    return { success: false };
+  }
+}
+
+// 26a-3. Fetch Following & Pending IDs for User
+export async function fetchFollowingIdsApi(userId) {
+  try {
+    if (!userId) return { followingIds: [], pendingIds: [] };
+    const res = await fetch(`${BASE_URL}/api/follow/following-ids/${userId}`);
+    const data = await res.json();
+    return {
+      followingIds: Array.isArray(data?.followingIds) ? data.followingIds : [],
+      pendingIds: Array.isArray(data?.pendingIds) ? data.pendingIds : [],
+    };
+  } catch (err) {
+    console.warn('fetchFollowingIdsApi error:', err);
+    return { followingIds: [], pendingIds: [] };
   }
 }
 

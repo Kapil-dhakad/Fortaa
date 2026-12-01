@@ -269,6 +269,7 @@ async function getMe(req, res) {
         experience: user.experience,
         websiteSocial: user.website_social,
         profileVisibility: user.profile_visibility || 'public',
+        userSettings: user.user_settings || {},
         govtIdUrl: user.govt_id_url,
         avatarUrl: user.avatar_url || user.avatarUrl || null,
         coverUrl: user.cover_url || user.coverUrl || null,
@@ -436,7 +437,8 @@ async function getUserProfile(req, res) {
       const result = await db.query(
         `SELECT id, member_id, account_type, name, username, email, mobile_number, dob, gender,
                 location, skills, experience, bio, designation, company_brand, business_name, avatar_url, cover_url,
-                website_social, COALESCE(profile_visibility, 'public') as profile_visibility, created_at
+                website_social, COALESCE(profile_visibility, 'public') as profile_visibility,
+                COALESCE(user_settings, '{}'::jsonb) as user_settings, created_at
          FROM users WHERE id = $1`,
         [userId]
       );
@@ -508,9 +510,18 @@ async function updateUserProfile(req, res) {
       govtIdUrl,
       profileVisibility,
       profile_visibility,
+      userSettings,
+      user_settings,
     } = req.body;
 
     const visibilityVal = profileVisibility || profile_visibility || null;
+    const rawSettings = userSettings || user_settings || null;
+    let settingsJsonParam = null;
+    if (rawSettings && typeof rawSettings === 'object' && !Array.isArray(rawSettings)) {
+      settingsJsonParam = JSON.stringify(rawSettings);
+    } else if (typeof rawSettings === 'string' && rawSettings.trim().startsWith('{')) {
+      settingsJsonParam = rawSettings;
+    }
 
     let cleanMobile = null;
     if (mobileNumber) {
@@ -556,11 +567,16 @@ async function updateUserProfile(req, res) {
              referral_id = COALESCE($16, referral_id),
              govt_id_url = COALESCE($17, govt_id_url),
              profile_visibility = COALESCE($18, profile_visibility),
-             cover_url = COALESCE($19, cover_url)
-         WHERE id = $20
+             cover_url = COALESCE($19, cover_url),
+             user_settings = CASE
+               WHEN $20::jsonb IS NOT NULL THEN COALESCE(user_settings, '{}'::jsonb) || $20::jsonb
+               ELSE user_settings
+             END
+         WHERE id = $21
          RETURNING id, member_id, account_type, name, username, email, mobile_number, whatsapp_number, dob, gender,
                    location, skills, experience, bio, designation, company_brand, business_name, business_category,
-                   referral_id, govt_id_url, avatar_url, cover_url, COALESCE(profile_visibility, 'public') as profile_visibility`,
+                   referral_id, govt_id_url, avatar_url, cover_url, COALESCE(profile_visibility, 'public') as profile_visibility,
+                   COALESCE(user_settings, '{}'::jsonb) as user_settings`,
         [
           name || null,
           username || null,
@@ -581,6 +597,7 @@ async function updateUserProfile(req, res) {
           govtIdUrl || null,
           visibilityVal,
           coverUrl || cover_url || null,
+          settingsJsonParam,
           userId,
         ]
       );

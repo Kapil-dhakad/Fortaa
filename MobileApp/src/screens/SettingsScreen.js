@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   StyleSheet,
   Text,
@@ -11,14 +11,29 @@ import {
   Modal,
   Platform,
   StatusBar,
+  ActivityIndicator,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import UserHeader from '../components/UserHeader';
-import { changePasswordApi } from '../services/api';
+import {
+  changePasswordApi,
+  fetchUserProfileApi,
+  updateUserProfileApi,
+} from '../services/api';
+
+const showFeedback = (title, message) => {
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && window.alert) {
+    window.alert(`${title}\n${message}`);
+  } else {
+    Alert.alert(title, message);
+  }
+};
 
 export default function SettingsScreen({
   user,
+  onUpdateUser,
   onNavigateToMessages,
   onNavigateToNotifications,
   onNavigateToProfile,
@@ -36,9 +51,15 @@ export default function SettingsScreen({
   const [marketingUpdates, setMarketingUpdates] = useState(false);
 
   // Privacy Settings State
-  const [profileVisibility, setProfileVisibility] = useState('public'); // 'public' | 'connections' | 'private'
+  const [profileVisibility, setProfileVisibility] = useState(
+    user?.profile_visibility || user?.profileVisibility || 'public'
+  ); // 'public' | 'connections' | 'private'
   const [showMyActivity, setShowMyActivity] = useState(true);
   const [allowMessages, setAllowMessages] = useState(true);
+
+  const [savingNotifications, setSavingNotifications] = useState(false);
+  const [savingPrivacy, setSavingPrivacy] = useState(false);
+  const [loadingSettings, setLoadingSettings] = useState(false);
 
   // Change Password Modal
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
@@ -47,18 +68,133 @@ export default function SettingsScreen({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
 
-  const handleSaveNotifications = () => {
-    Alert.alert('Settings Saved 🔔', 'Your notification preferences have been updated.');
+  const applySettingsObject = (s) => {
+    if (!s || typeof s !== 'object') return;
+    if (typeof s.emailNotifications === 'boolean') setEmailNotifications(s.emailNotifications);
+    if (typeof s.pushNotifications === 'boolean') setPushNotifications(s.pushNotifications);
+    if (typeof s.newConnectionAlerts === 'boolean') setNewConnectionAlerts(s.newConnectionAlerts);
+    if (typeof s.teamActivity === 'boolean') setTeamActivity(s.teamActivity);
+    if (typeof s.eventReminders === 'boolean') setEventReminders(s.eventReminders);
+    if (typeof s.marketingUpdates === 'boolean') setMarketingUpdates(s.marketingUpdates);
+    if (typeof s.showMyActivity === 'boolean') setShowMyActivity(s.showMyActivity);
+    if (typeof s.allowMessages === 'boolean') setAllowMessages(s.allowMessages);
+    if (s.profileVisibility) setProfileVisibility(s.profileVisibility);
   };
 
-  const handleSavePrivacy = () => {
+  useEffect(() => {
+    let isMounted = true;
+    const uid = user?.id;
+    if (!uid) return;
+
+    const storageKey = `@fortaa_user_settings_${uid}`;
+
+    async function loadUserSettings() {
+      setLoadingSettings(true);
+      try {
+        const cachedRaw = await AsyncStorage.getItem(storageKey);
+        if (cachedRaw && isMounted) {
+          applySettingsObject(JSON.parse(cachedRaw));
+        }
+      } catch {}
+
+      try {
+        const prof = await fetchUserProfileApi(uid);
+        if (!isMounted || !prof) return;
+
+        const serverVisibility = prof.profile_visibility || prof.profileVisibility || 'public';
+        setProfileVisibility(serverVisibility);
+
+        const serverSettings =
+          prof.user_settings && typeof prof.user_settings === 'object' ? prof.user_settings : {};
+        applySettingsObject({ ...serverSettings, profileVisibility: serverVisibility });
+
+        await AsyncStorage.setItem(
+          storageKey,
+          JSON.stringify({ ...serverSettings, profileVisibility: serverVisibility })
+        );
+      } catch (err) {
+        console.warn('Load settings from server notice:', err?.message || err);
+      } finally {
+        if (isMounted) setLoadingSettings(false);
+      }
+    }
+
+    loadUserSettings();
+    return () => {
+      isMounted = false;
+    };
+  }, [user?.id]);
+
+  const buildCurrentSettingsPayload = () => ({
+    emailNotifications,
+    pushNotifications,
+    newConnectionAlerts,
+    teamActivity,
+    eventReminders,
+    marketingUpdates,
+    showMyActivity,
+    allowMessages,
+    profileVisibility,
+  });
+
+  const handleSaveNotifications = async () => {
+    const uid = user?.id;
+    const nextSettings = buildCurrentSettingsPayload();
+    setSavingNotifications(true);
+    try {
+      if (uid) {
+        await AsyncStorage.setItem(`@fortaa_user_settings_${uid}`, JSON.stringify(nextSettings));
+        const updatedProfile = await updateUserProfileApi(uid, {
+          userSettings: nextSettings,
+        });
+        if (onUpdateUser) {
+          onUpdateUser({
+            ...user,
+            user_settings: updatedProfile?.user_settings || nextSettings,
+          });
+        }
+      }
+      showFeedback('Settings Saved 🔔', 'Your notification preferences have been saved.');
+    } catch (err) {
+      showFeedback('Save Failed', err.message || 'Could not save notification preferences.');
+    } finally {
+      setSavingNotifications(false);
+    }
+  };
+
+  const handleSavePrivacy = async () => {
+    const uid = user?.id;
+    const nextSettings = buildCurrentSettingsPayload();
     const visibilityLabel =
       profileVisibility === 'public'
         ? 'Public'
         : profileVisibility === 'connections'
         ? 'Connections Only'
         : 'Private';
-    Alert.alert('Privacy Updated 🔒', `Profile visibility is now set to ${visibilityLabel}.`);
+
+    setSavingPrivacy(true);
+    try {
+      if (uid) {
+        await AsyncStorage.setItem(`@fortaa_user_settings_${uid}`, JSON.stringify(nextSettings));
+        const updatedProfile = await updateUserProfileApi(uid, {
+          profileVisibility,
+          userSettings: nextSettings,
+        });
+        if (onUpdateUser) {
+          onUpdateUser({
+            ...user,
+            profile_visibility: updatedProfile?.profile_visibility || profileVisibility,
+            profileVisibility: updatedProfile?.profile_visibility || profileVisibility,
+            user_settings: updatedProfile?.user_settings || nextSettings,
+          });
+        }
+      }
+      showFeedback('Privacy Updated 🔒', `Profile visibility is now set to ${visibilityLabel}.`);
+    } catch (err) {
+      showFeedback('Update Failed', err.message || 'Could not update privacy settings.');
+    } finally {
+      setSavingPrivacy(false);
+    }
   };
 
   const handleChangePassword = async () => {
@@ -282,11 +418,16 @@ export default function SettingsScreen({
             </View>
 
             <TouchableOpacity
-              style={styles.btnSaveSettings}
+              style={[styles.btnSaveSettings, savingNotifications && { opacity: 0.7 }]}
               onPress={handleSaveNotifications}
+              disabled={savingNotifications}
               activeOpacity={0.85}
             >
-              <Text style={styles.btnSaveText}>Save Notification Settings</Text>
+              {savingNotifications ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <Text style={styles.btnSaveText}>Save Notification Settings</Text>
+              )}
             </TouchableOpacity>
           </View>
         )}
@@ -408,11 +549,16 @@ export default function SettingsScreen({
             </View>
 
             <TouchableOpacity
-              style={styles.btnSaveSettings}
+              style={[styles.btnSaveSettings, savingPrivacy && { opacity: 0.7 }]}
               onPress={handleSavePrivacy}
+              disabled={savingPrivacy}
               activeOpacity={0.85}
             >
-              <Text style={styles.btnSaveText}>Save Privacy Settings</Text>
+              {savingPrivacy ? (
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              ) : (
+                <Text style={styles.btnSaveText}>Save Privacy Settings</Text>
+              )}
             </TouchableOpacity>
           </View>
         )}

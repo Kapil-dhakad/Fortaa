@@ -16,11 +16,19 @@ import { Feather, Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as WebBrowser from 'expo-web-browser';
 import * as AuthSession from 'expo-auth-session';
-import { loginApi, googleLoginApi } from '../services/api';
+import { loginApi, googleLoginApi, BASE_URL } from '../services/api';
 
 WebBrowser.maybeCompleteAuthSession();
 
 const GOOGLE_CLIENT_ID = '620993789654-2q0r7h7hpddu1vd8lvrghftsj4pl3sss.apps.googleusercontent.com';
+const GOOGLE_ANDROID_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID || '';
+
+const extractAuthParam = (url, key) => {
+  if (!url || !key) return null;
+  const regex = new RegExp(`[?&#]${key}=([^&#]+)`);
+  const match = url.match(regex);
+  return match && match[1] ? decodeURIComponent(match[1]) : null;
+};
 
 export default function LoginScreen({ onNavigateToSignUp, onLoginSuccess }) {
   const [emailOrPhone, setEmailOrPhone] = useState('');
@@ -68,15 +76,18 @@ export default function LoginScreen({ onNavigateToSignUp, onLoginSuccess }) {
     }
   };
 
-  const performGoogleAuth = async (googleEmail, customName = null, picture = null) => {
+  const performGoogleAuth = async (googleEmail, customName = null, picture = null, credential = null) => {
     try {
       setLoading(true);
-      const name = customName || googleEmail.split('@')[0];
-      const data = await googleLoginApi({
-        email: googleEmail.trim().toLowerCase(),
-        name: name.charAt(0).toUpperCase() + name.slice(1),
-        picture: picture || null,
-      });
+      const payload = credential
+        ? { credential }
+        : {
+            email: googleEmail.trim().toLowerCase(),
+            name: (customName || googleEmail.split('@')[0]).replace(/^./, (c) => c.toUpperCase()),
+            picture: picture || null,
+          };
+
+      const data = await googleLoginApi(payload);
       if (onLoginSuccess) {
         onLoginSuccess(data.user || data);
       }
@@ -87,7 +98,7 @@ export default function LoginScreen({ onNavigateToSignUp, onLoginSuccess }) {
     }
   };
 
-  // Real Google Sign-In with user's own device/browser accounts
+  // Real Google Sign-In (Web GIS + Mobile Standalone HTTPS OAuth Bridge with mobileapp:// scheme)
   const handleGoogleSignIn = async () => {
     // 1. If user already typed their email in the input box, use it directly
     const trimmed = emailOrPhone.trim();
@@ -133,23 +144,33 @@ export default function LoginScreen({ onNavigateToSignUp, onLoginSuccess }) {
       }
     }
 
-    // 3. Mobile Native: Open system browser with Google OAuth 2.0 select_account
+    // 3. Mobile Native (Standalone APK / Expo Go):
+    // Uses registered "mobileapp" scheme + HTTPS OAuth bridge on https://fortaa.com
+    // so Google Web Client ID never rejects custom scheme redirects.
     try {
       setLoading(true);
-      const redirectUri = AuthSession.makeRedirectUri({ scheme: 'mobileapp' });
-      const authUrl =
-        `https://accounts.google.com/o/oauth2/v2/auth?` +
-        `client_id=${encodeURIComponent(GOOGLE_CLIENT_ID)}` +
-        `&redirect_uri=${encodeURIComponent(redirectUri)}` +
-        `&response_type=token` +
-        `&scope=${encodeURIComponent('openid profile email')}` +
-        `&prompt=select_account`;
+      const redirectUri = AuthSession.makeRedirectUri({ scheme: 'mobileapp', path: 'auth' });
+      const authUrl = GOOGLE_ANDROID_CLIENT_ID
+        ? `https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(
+            GOOGLE_ANDROID_CLIENT_ID
+          )}&redirect_uri=${encodeURIComponent(
+            redirectUri
+          )}&response_type=token&scope=${encodeURIComponent('openid profile email')}&prompt=select_account`
+        : `${BASE_URL}/api/users/google-mobile-auth?redirect=${encodeURIComponent(redirectUri)}`;
 
       const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUri);
       if (result.type === 'success' && result.url) {
-        const match = result.url.match(/access_token=([^&]+)/);
-        if (match && match[1]) {
-          const accessToken = match[1];
+        if (extractAuthParam(result.url, 'cancelled') === '1') {
+          return;
+        }
+        const credential = extractAuthParam(result.url, 'credential');
+        if (credential) {
+          await performGoogleAuth(null, null, null, credential);
+          return;
+        }
+
+        const accessToken = extractAuthParam(result.url, 'access_token');
+        if (accessToken) {
           const userinfoRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
             headers: { Authorization: `Bearer ${accessToken}` },
           });
@@ -159,9 +180,11 @@ export default function LoginScreen({ onNavigateToSignUp, onLoginSuccess }) {
             return;
           }
         }
+        Alert.alert('Google Sign-In', 'Could not complete Google authentication. Please try again.');
       }
     } catch (err) {
       console.warn('Native Google Auth session error:', err);
+      Alert.alert('Google Sign-In Error', err.message || 'Unable to open Google sign-in.');
     } finally {
       setLoading(false);
     }

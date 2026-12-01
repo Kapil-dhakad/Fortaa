@@ -58,10 +58,15 @@ export default function SettingsPage() {
     if (uid) {
       fetchUserProfile(uid)
         .then((prof) => {
-          if (prof?.profile_visibility) {
+          if (prof) {
+            const serverSettings =
+              prof.user_settings && typeof prof.user_settings === 'object'
+                ? prof.user_settings
+                : {};
             setSettings((prev) => ({
               ...prev,
-              profileVisibility: prof.profile_visibility,
+              ...serverSettings,
+              profileVisibility: prof.profile_visibility || prev.profileVisibility,
             }));
           }
         })
@@ -107,6 +112,16 @@ export default function SettingsPage() {
         try {
           await updateUserProfile(uid, {
             profileVisibility: settings.profileVisibility,
+            userSettings: {
+              emailNotifications: settings.emailNotifications,
+              pushNotifications: settings.pushNotifications,
+              newConnectionAlerts: settings.newConnectionAlerts,
+              teamActivity: settings.teamActivity,
+              eventReminders: settings.eventReminders,
+              marketingUpdates: settings.marketingUpdates,
+              showMyActivity: settings.showMyActivity,
+              allowMessages: settings.allowMessages,
+            },
           });
           const updatedUser = {
             ...storedUser,

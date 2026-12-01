@@ -27,6 +27,7 @@ import CreatePostModal from '../components/CreatePostModal';
 import PostActionModal from '../components/PostActionModal';
 import FeedVideoPlayer from '../components/FeedVideoPlayer';
 import LeaderProfileModal from '../components/LeaderProfileModal';
+import InFeedSuggestedPeople from '../components/InFeedSuggestedPeople';
 import {
   fetchPostsApi,
   likePostApi,
@@ -36,7 +37,12 @@ import {
   sharePostApi,
   getPostLikersApi,
   toggleFollowApi,
+  sendFollowRequestApi,
+  cancelFollowRequestApi,
+  unfollowUserApi,
+  fetchFollowingIdsApi,
   getLeadersApi,
+  fetchTrainersApi,
   getFullAvatarUrl,
   deletePostApi,
 } from '../services/api';
@@ -487,6 +493,8 @@ export default function DashboardScreen({
   const [searchQuery, setSearchQuery] = useState('');
   const [posts, setPosts] = useState([]);
   const [leadersMap, setLeadersMap] = useState({});
+  const [trainersList, setTrainersList] = useState([]);
+  const [leadersList, setLeadersList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [createPostVisible, setCreatePostVisible] = useState(false);
@@ -574,6 +582,7 @@ export default function DashboardScreen({
 
   // Follow State
   const [followingIds, setFollowingIds] = useState(new Set());
+  const [pendingIds, setPendingIds] = useState(new Set());
 
   // Leader Profile Modal State (Opens on author avatar/name tap or search dropdown click)
   const [selectedLeader, setSelectedLeader] = useState(null);
@@ -612,6 +621,103 @@ export default function DashboardScreen({
     }
   };
 
+  const hasIdInSet = (setObj, targetId) => {
+    if (!targetId || !setObj) return false;
+    return setObj.has(targetId) || setObj.has(Number(targetId)) || setObj.has(String(targetId));
+  };
+
+  const handleTogglePersonFollow = async (person) => {
+    const targetUserId = person?.id || person?.user_id;
+    if (!targetUserId) return;
+    if (!user?.id) {
+      Alert.alert('Sign In Required', 'Please sign in to connect with leaders.');
+      return;
+    }
+    if (!person?.isTrainer && String(targetUserId) === String(user.id)) return;
+
+    const numId = Number(targetUserId);
+    const isPending = hasIdInSet(pendingIds, numId) || hasIdInSet(pendingIds, targetUserId);
+    const isFollowed = hasIdInSet(followingIds, numId) || hasIdInSet(followingIds, targetUserId);
+
+    if (isPending) {
+      setPendingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(targetUserId);
+        next.delete(numId);
+        next.delete(String(targetUserId));
+        return next;
+      });
+      try {
+        await cancelFollowRequestApi(numId, user.id);
+      } catch (err) {
+        console.warn('Cancel follow request error:', err);
+      }
+    } else if (isFollowed) {
+      setFollowingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(targetUserId);
+        next.delete(numId);
+        next.delete(String(targetUserId));
+        return next;
+      });
+      try {
+        await unfollowUserApi(numId, user.id);
+      } catch (err) {
+        console.warn('Unfollow error:', err);
+      }
+    } else {
+      setPendingIds((prev) => new Set(prev).add(numId));
+      try {
+        const res = await sendFollowRequestApi(numId, user.id);
+        if (res && res.status === 'accepted') {
+          setPendingIds((prev) => {
+            const next = new Set(prev);
+            next.delete(numId);
+            next.delete(targetUserId);
+            next.delete(String(targetUserId));
+            return next;
+          });
+          setFollowingIds((prev) => new Set(prev).add(numId));
+        }
+      } catch (err) {
+        console.warn('Send follow request error:', err);
+      }
+    }
+  };
+
+  const handleOpenSuggestedProfile = (person) => {
+    if (!person) return;
+    if (!person.isTrainer && user?.id && String(person.id) === String(user.id)) {
+      if (onNavigateToProfile) onNavigateToProfile();
+      return;
+    }
+    const isFollowed = hasIdInSet(followingIds, person.id);
+    const isPending = !isFollowed && hasIdInSet(pendingIds, person.id);
+    const raw = person.raw || {};
+    setSelectedLeader({
+      ...raw,
+      id: person.id,
+      name: person.name,
+      username: person.username || raw.username,
+      avatar_url: person.avatar_url || raw.avatar_url,
+      designation: person.role || raw.designation || 'Leader',
+      role: person.role || raw.role || 'Leader',
+      company_brand: person.company || raw.company_brand || 'Fortaa',
+      location: person.location || raw.location || 'India',
+      bio: person.bio || raw.bio || '',
+      isTrainer: !!person.isTrainer,
+      followers: person.stats,
+      followers_count: raw.followers_count,
+      following_count: raw.following_count,
+      posts_count: raw.posts_count,
+      cover_url: raw.cover_url,
+      skills: raw.skills,
+      created_at: raw.created_at,
+      profile_visibility: raw.profile_visibility || 'public',
+      follow_status: isFollowed ? 'accepted' : isPending ? 'pending' : (person.follow_status || 'none'),
+    });
+  };
+
   const handleToggleFollow = async (post) => {
     const targetUserId = post.user_id;
     if (!targetUserId || !user?.id) return;
@@ -645,14 +751,19 @@ export default function DashboardScreen({
     }
   };
 
-  // Load real posts and leaders from backend
+  // Load real posts, trainers, leaders, and follow states from backend
   const loadPosts = async () => {
     try {
-      const [data, leaders] = await Promise.all([
+      const [data, leaders, trainers, followData] = await Promise.all([
         fetchPostsApi({ userId: user?.id, filter: 'all' }).catch(() => []),
         getLeadersApi(user?.id).catch(() => []),
+        fetchTrainersApi().catch(() => []),
+        fetchFollowingIdsApi(user?.id).catch(() => ({ followingIds: [], pendingIds: [] })),
       ]);
       const lMap = {};
+      const nextFollowing = new Set((followData?.followingIds || []).map(Number));
+      const nextPending = new Set((followData?.pendingIds || []).map(Number));
+
       if (Array.isArray(leaders)) {
         leaders.forEach((l) => {
           const av = l.avatarUrl || l.avatar_url || l.avatar;
@@ -660,8 +771,21 @@ export default function DashboardScreen({
             if (l.id) lMap[l.id] = av;
             if (l.name) lMap[l.name] = av;
           }
+          if (l.follow_status === 'accepted' && l.id) {
+            nextFollowing.add(Number(l.id));
+          } else if (l.follow_status === 'pending' && l.id) {
+            nextPending.add(Number(l.id));
+          }
         });
+        setLeadersList(
+          leaders.filter((l) => !user?.id || String(l.id) !== String(user.id))
+        );
       }
+      if (Array.isArray(trainers)) {
+        setTrainersList(trainers);
+      }
+      setFollowingIds(nextFollowing);
+      setPendingIds(nextPending);
       setLeadersMap(lMap);
       setPosts(data || []);
       // Auto-set the first post as active video only if the top visible post is a video
@@ -1031,25 +1155,61 @@ export default function DashboardScreen({
             </TouchableOpacity>
           </View>
         ) : (
-          filteredPosts.map((post) => (
-            <DashboardPostCard
-              key={post.id}
-              post={post}
-              user={user}
-              leadersMap={leadersMap}
-              isFollowing={followingIds.has(post.user_id)}
-              onToggleLike={handleToggleLike}
-              onToggleFollow={handleToggleFollow}
-              onOpenLikers={handleOpenLikers}
-              onOpenComments={handleOpenComments}
-              onSharePost={handleSharePost}
-              onActionMenu={setActionMenuPost}
-              onVote={handleVote}
-              timeAgo={timeAgo}
-              onPressAuthor={(author) => setSelectedLeader(author)}
-              isVideoActive={!isStoryViewerOpen && activeVideoId === post.id}
-              onPostLayout={handlePostLayout}
-            />
+          filteredPosts.map((post, pIdx) => (
+            <React.Fragment key={post.id}>
+              <DashboardPostCard
+                post={post}
+                user={user}
+                leadersMap={leadersMap}
+                isFollowing={followingIds.has(post.user_id) || followingIds.has(Number(post.user_id))}
+                onToggleLike={handleToggleLike}
+                onToggleFollow={handleToggleFollow}
+                onOpenLikers={handleOpenLikers}
+                onOpenComments={handleOpenComments}
+                onSharePost={handleSharePost}
+                onActionMenu={setActionMenuPost}
+                onVote={handleVote}
+                timeAgo={timeAgo}
+                onPressAuthor={(author) => setSelectedLeader(author)}
+                isVideoActive={!isStoryViewerOpen && activeVideoId === post.id}
+                onPostLayout={handlePostLayout}
+              />
+
+              {/* 1st Slot: Trainers (after 5 posts, or at end if <= 5 posts) */}
+              {((pIdx + 1) % 10 === 5 ||
+                (filteredPosts.length <= 5 && pIdx === filteredPosts.length - 1)) && (
+                <InFeedSuggestedPeople
+                  type="trainers"
+                  trainers={trainersList}
+                  leaders={leadersList}
+                  followingIds={followingIds}
+                  pendingIds={pendingIds}
+                  currentUserId={user?.id}
+                  onToggleFollow={handleTogglePersonFollow}
+                  onPressProfile={handleOpenSuggestedProfile}
+                  onViewAll={() => onNavigateTab && onNavigateTab('network')}
+                />
+              )}
+
+              {/* 2nd Slot: Leaders (after 10 posts, or at end if < 10 posts) */}
+              {((pIdx + 1) % 10 === 0 ||
+                (filteredPosts.length > 5 &&
+                  filteredPosts.length < 10 &&
+                  pIdx === filteredPosts.length - 1) ||
+                (filteredPosts.length <= 5 && pIdx === filteredPosts.length - 1)) && (
+                <InFeedSuggestedPeople
+                  type="leaders"
+                  trainers={trainersList}
+                  leaders={leadersList}
+                  followingIds={followingIds}
+                  pendingIds={pendingIds}
+                  currentUserId={user?.id}
+                  onToggleFollow={handleTogglePersonFollow}
+                  onPressProfile={handleOpenSuggestedProfile}
+                  onViewAll={() => onNavigateTab && onNavigateTab('network')}
+                />
+              )}
+            </React.Fragment>
           ))
         )}
       </ScrollView>
@@ -1324,7 +1484,7 @@ export default function DashboardScreen({
         }}
       />
 
-      {/* 4. Full Leader Profile Modal (Opens when tapping author name/avatar or search leader) */}
+      {/* 4. Full Leader Profile Modal (Opens when tapping author name/avatar, search leader, or in-feed card) */}
       <LeaderProfileModal
         visible={!!selectedLeader}
         onClose={() => setSelectedLeader(null)}
@@ -1335,6 +1495,39 @@ export default function DashboardScreen({
         onOpenChat={(targetUser) => {
           setSelectedLeader(null);
           if (onNavigateToMessages) onNavigateToMessages(targetUser);
+        }}
+        onFollowStatusChange={(targetId, newStatus) => {
+          const numId = Number(targetId);
+          if (newStatus === 'accepted') {
+            setPendingIds((prev) => {
+              const next = new Set(prev);
+              next.delete(numId);
+              next.delete(targetId);
+              return next;
+            });
+            setFollowingIds((prev) => new Set(prev).add(numId));
+          } else if (newStatus === 'pending') {
+            setFollowingIds((prev) => {
+              const next = new Set(prev);
+              next.delete(numId);
+              next.delete(targetId);
+              return next;
+            });
+            setPendingIds((prev) => new Set(prev).add(numId));
+          } else {
+            setFollowingIds((prev) => {
+              const next = new Set(prev);
+              next.delete(numId);
+              next.delete(targetId);
+              return next;
+            });
+            setPendingIds((prev) => {
+              const next = new Set(prev);
+              next.delete(numId);
+              next.delete(targetId);
+              return next;
+            });
+          }
         }}
       />
     </View>

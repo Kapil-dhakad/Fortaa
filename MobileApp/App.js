@@ -334,6 +334,10 @@ export default function App() {
             {activeTab === 'settings' && (
               <SettingsScreen
                 user={user}
+                onUpdateUser={async (updated) => {
+                  setUser(updated);
+                  await saveUserSession(updated);
+                }}
                 onNavigateToMessages={(partner) => {
                   if (partner && (partner.id || partner.user_id)) {
                     setActiveChatPartner({

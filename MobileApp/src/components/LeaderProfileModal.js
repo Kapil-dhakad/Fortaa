@@ -22,6 +22,9 @@ import {
   fetchUserSocialCountsApi,
   fetchPostsApi,
   toggleFollowApi,
+  sendFollowRequestApi,
+  cancelFollowRequestApi,
+  unfollowUserApi,
   likePostApi,
   sharePostApi,
   fetchFollowersApi,
@@ -103,6 +106,7 @@ export default function LeaderProfileModal({
   leader,
   currentUser,
   onOpenChat,
+  onFollowStatusChange,
 }) {
   const leaderId = leaderIdProp || leader?.id;
   const leaderName = leaderNameProp || leader?.name;
@@ -182,7 +186,13 @@ export default function LeaderProfileModal({
         ),
       ]);
 
-      if (profileData) {
+      const isTrainerMismatch =
+        leader?.isTrainer &&
+        profileData?.name &&
+        leader?.name &&
+        profileData.name.toLowerCase().trim() !== leader.name.toLowerCase().trim();
+
+      if (profileData && !isTrainerMismatch) {
         setProfile((prev) => ({ ...(prev || {}), ...profileData }));
         if (profileData.follow_status) {
           setFollowStatus(profileData.follow_status);
@@ -190,10 +200,10 @@ export default function LeaderProfileModal({
           setFollowStatus(profileData.is_following ? 'accepted' : 'none');
         }
       }
-      if (countsData) {
+      if (countsData && !isTrainerMismatch) {
         setSocialCounts(countsData);
       }
-      if (Array.isArray(postsData)) {
+      if (Array.isArray(postsData) && !isTrainerMismatch) {
         const targetLeaderName = (profileData?.name || leader?.name || '').toLowerCase().trim();
         const filtered = postsData.filter(
           (p) =>
@@ -235,26 +245,52 @@ export default function LeaderProfileModal({
       return;
     }
     const prevStatus = followStatus;
-    const isCurrentlyFollowing = prevStatus === 'accepted';
-    const nextStatus = isCurrentlyFollowing ? 'none' : 'accepted';
 
-    setFollowStatus(nextStatus);
-    setProfile((prev) => {
-      if (!prev) return prev;
-      const curCount = Number(prev.followers_count ?? 0);
-      return {
-        ...prev,
-        followers_count: isCurrentlyFollowing ? Math.max(0, curCount - 1) : curCount + 1,
-      };
-    });
-
-    try {
-      const res = await toggleFollowApi(leaderId, currentUser.id);
-      if (res?.status) {
-        setFollowStatus(res.status);
+    if (prevStatus === 'pending') {
+      // Cancel sent request
+      setFollowStatus('none');
+      if (onFollowStatusChange) onFollowStatusChange(leaderId, 'none');
+      try {
+        await cancelFollowRequestApi(leaderId, currentUser.id);
+      } catch (err) {
+        setFollowStatus(prevStatus);
+        if (onFollowStatusChange) onFollowStatusChange(leaderId, prevStatus);
       }
-    } catch (err) {
-      setFollowStatus(prevStatus);
+    } else if (prevStatus === 'accepted') {
+      // Unfollow
+      setFollowStatus('none');
+      if (onFollowStatusChange) onFollowStatusChange(leaderId, 'none');
+      setProfile((prev) => {
+        if (!prev) return prev;
+        const curCount = Number(prev.followers_count ?? 0);
+        return { ...prev, followers_count: Math.max(0, curCount - 1) };
+      });
+      try {
+        await unfollowUserApi(leaderId, currentUser.id);
+      } catch (err) {
+        setFollowStatus(prevStatus);
+        if (onFollowStatusChange) onFollowStatusChange(leaderId, prevStatus);
+      }
+    } else {
+      // Send Follow / Connect Request
+      setFollowStatus('pending');
+      if (onFollowStatusChange) onFollowStatusChange(leaderId, 'pending');
+      try {
+        const res = await sendFollowRequestApi(leaderId, currentUser.id);
+        const resolved = res?.status || 'pending';
+        setFollowStatus(resolved);
+        if (onFollowStatusChange) onFollowStatusChange(leaderId, resolved);
+        if (resolved === 'accepted') {
+          setProfile((prev) => {
+            if (!prev) return prev;
+            const curCount = Number(prev.followers_count ?? 0);
+            return { ...prev, followers_count: curCount + 1 };
+          });
+        }
+      } catch (err) {
+        setFollowStatus(prevStatus);
+        if (onFollowStatusChange) onFollowStatusChange(leaderId, prevStatus);
+      }
     }
   };
 
