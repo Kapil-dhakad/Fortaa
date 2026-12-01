@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import { View, StyleSheet, Alert, Platform, ActivityIndicator, Image } from 'react-native';
+import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import LoginScreen from './src/screens/LoginScreen';
 import SignUpScreen from './src/screens/SignUpScreen';
 import DashboardScreen from './src/screens/DashboardScreen';
@@ -139,21 +140,29 @@ export default function App() {
 
   if (currentScreen === 'loading') {
     return (
-      <View style={[styles.container, styles.loadingSplash]}>
-        <StatusBar style="light" />
-        <Image
-          source={require('./assets/icon.png')}
-          style={styles.splashLogo}
-          resizeMode="contain"
-        />
-        <ActivityIndicator size="large" color="#FFFFFF" style={{ marginTop: 24 }} />
-      </View>
+      <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+        <View style={[styles.container, styles.loadingSplash]}>
+          <StatusBar style="light" />
+          <Image
+            source={require('./assets/icon.png')}
+            style={styles.splashLogo}
+            resizeMode="contain"
+          />
+          <ActivityIndicator size="large" color="#FFFFFF" style={{ marginTop: 24 }} />
+        </View>
+      </SafeAreaProvider>
     );
   }
 
+  const useDarkStatusBar =
+    currentScreen === 'login' ||
+    currentScreen === 'signup' ||
+    (currentScreen === 'main' && activeTab === 'messages');
+
   return (
-    <View style={styles.container}>
-      <StatusBar style="light" />
+    <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+      <View style={styles.container}>
+        <StatusBar style={useDarkStatusBar ? 'dark' : 'light'} />
 
       {/* 1. Auth Flow: Login Screen */}
       {currentScreen === 'login' && (
@@ -397,7 +406,8 @@ export default function App() {
           />
         </View>
       )}
-    </View>
+      </View>
+    </SafeAreaProvider>
   );
 }
 

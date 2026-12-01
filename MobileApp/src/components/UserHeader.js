@@ -12,6 +12,8 @@ import {
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getSafeTopPadding } from '../utils/safeArea';
 import { getLeadersApi } from '../services/api';
 import {
   subscribeUnreadCounts,
@@ -37,6 +39,8 @@ export default function UserHeader({
   const [leadersList, setLeadersList] = useState([]);
   const [unreadNotifCount, setUnreadNotifCount] = useState(notificationCount || 0);
   const [unreadMsgCount, setUnreadMsgCount] = useState(messageCount || 0);
+  const insets = useSafeAreaInsets();
+  const safeTopPad = getSafeTopPadding(insets, 6);
 
   useEffect(() => {
     if (user?.id) {
@@ -77,7 +81,7 @@ export default function UserHeader({
         colors={['#4E1AD9', '#320CA0']}
         start={{ x: 0, y: 0 }}
         end={{ x: 1, y: 1 }}
-        style={styles.gradientBg}
+        style={[styles.gradientBg, { paddingTop: safeTopPad }]}
       >
         {/* Top Bar Row: Logo Pill (Left) + Bell, Message, Avatar (Right) */}
         <View style={styles.topRow}>
@@ -254,7 +258,7 @@ export default function UserHeader({
           onPress={() => setProfileDropdownOpen(false)}
         >
           <TouchableOpacity
-            style={styles.dropdownCard}
+            style={[styles.dropdownCard, { top: safeTopPad + 38 }]}
             activeOpacity={1}
             onPress={(e) => {
               if (e && e.stopPropagation) e.stopPropagation();

@@ -16,6 +16,8 @@ import { Feather, Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as WebBrowser from 'expo-web-browser';
 import * as AuthSession from 'expo-auth-session';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getSafeTopPadding, getSafeBottomPadding } from '../utils/safeArea';
 import { loginApi, googleLoginApi, BASE_URL } from '../services/api';
 
 WebBrowser.maybeCompleteAuthSession();
@@ -31,6 +33,7 @@ const extractAuthParam = (url, key) => {
 };
 
 export default function LoginScreen({ onNavigateToSignUp, onLoginSuccess }) {
+  const insets = useSafeAreaInsets();
   const [emailOrPhone, setEmailOrPhone] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -206,7 +209,13 @@ export default function LoginScreen({ onNavigateToSignUp, onLoginSuccess }) {
       <View style={styles.ambientGlowBottom} />
 
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingTop: getSafeTopPadding(insets, 10),
+            paddingBottom: getSafeBottomPadding(insets, 16),
+          },
+        ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >

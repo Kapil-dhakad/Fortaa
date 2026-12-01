@@ -1,15 +1,8 @@
 import React from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, Platform, Dimensions } from 'react-native';
+import { StyleSheet, View, Text, TouchableOpacity, Platform } from 'react-native';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-
-const { height: windowHeight } = Dimensions.get('window');
-const { height: screenHeight } = Dimensions.get('screen');
-const navBarDiff = Math.max(0, screenHeight - windowHeight);
-const safeBottomPadding = Platform.select({
-  ios: 26,
-  android: navBarDiff > 20 ? Math.min(navBarDiff + 4, 48) : 34,
-  default: 8,
-});
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getSafeBottomPadding } from '../utils/safeArea';
 
 export default function UserMobileBottomNav({
   activeTab = 'home',
@@ -17,8 +10,11 @@ export default function UserMobileBottomNav({
   onPlusClick,
   unreadTotalCount = 0,
 }) {
+  const insets = useSafeAreaInsets();
+  const bottomPad = Platform.OS === 'web' ? 8 : getSafeBottomPadding(insets, 6);
+
   return (
-    <View style={styles.navContainer}>
+    <View style={[styles.navContainer, { paddingBottom: bottomPad }]}>
       {/* 1. Home */}
       <TouchableOpacity
         style={styles.navItem}
@@ -130,7 +126,7 @@ const styles = StyleSheet.create({
     borderTopColor: '#ECEAF5',
     paddingHorizontal: 12,
     paddingTop: 8,
-    paddingBottom: safeBottomPadding,
+    paddingBottom: 10,
     shadowColor: '#000000',
     shadowOffset: { width: 0, height: -3 },
     shadowOpacity: 0.08,

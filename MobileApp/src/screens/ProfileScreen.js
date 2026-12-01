@@ -17,6 +17,8 @@ import {
 } from 'react-native';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getSafeBottomPadding } from '../utils/safeArea';
 import UserHeader from '../components/UserHeader';
 import EditProfileModal from '../components/EditProfileModal';
 import LeaderProfileModal from '../components/LeaderProfileModal';
@@ -236,6 +238,7 @@ export default function ProfileScreen({
   onNavigateToSettings,
   onLogout,
 }) {
+  const insets = useSafeAreaInsets();
   const [profileUser, setProfileUser] = useState(user || {});
   const [searchQuery, setSearchQuery] = useState('');
   const [activePostTab, setActivePostTab] = useState('All posts');
@@ -1291,7 +1294,7 @@ export default function ProfileScreen({
             activeOpacity={1}
             onPress={() => setSocialModalVisible(false)}
           />
-          <View style={styles.socialModalCard}>
+          <View style={[styles.socialModalCard, { paddingBottom: getSafeBottomPadding(insets, 10) }]}>
             {/* Modal Header with 3 Tabs */}
             <View style={styles.socialModalHeader}>
               <View style={styles.socialModalTabs}>

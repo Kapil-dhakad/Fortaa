@@ -10,6 +10,8 @@ import {
   Platform,
 } from 'react-native';
 import { Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getSafeBottomPadding } from '../utils/safeArea';
 import { subscribeUnreadCounts } from '../services/unreadCountService';
 
 export default function MenuBottomSheet({
@@ -24,6 +26,7 @@ export default function MenuBottomSheet({
   const userAvatar = user?.avatarUrl || user?.avatar_url;
 
   const [unreadCounts, setUnreadCounts] = useState({ notificationCount: 0, messageCount: 0 });
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     const unsub = subscribeUnreadCounts((counts) => setUnreadCounts(counts));
@@ -56,7 +59,7 @@ export default function MenuBottomSheet({
           activeOpacity={1}
         />
 
-        <View style={styles.sheetContainer}>
+        <View style={[styles.sheetContainer, { paddingBottom: getSafeBottomPadding(insets, 8) }]}>
           {/* Top Drag Handle */}
           <View style={styles.handleBar} />
 

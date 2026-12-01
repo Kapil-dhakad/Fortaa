@@ -12,9 +12,10 @@ import {
   Share,
   Linking,
   Platform,
-  SafeAreaView,
   Dimensions,
 } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getSafeBottomPadding } from '../utils/safeArea';
 import { Feather, Ionicons, FontAwesome5 } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
@@ -110,6 +111,7 @@ export default function LeaderProfileModal({
 }) {
   const leaderId = leaderIdProp || leader?.id;
   const leaderName = leaderNameProp || leader?.name;
+  const insets = useSafeAreaInsets();
 
   const scrollViewRef = useRef(null);
 
@@ -392,7 +394,7 @@ export default function LeaderProfileModal({
 
   return (
     <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={onClose}>
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom', 'left', 'right']}>
         <View style={styles.screenContainer}>
           {loading ? (
             <View style={styles.loadingWrap}>
@@ -891,7 +893,7 @@ export default function LeaderProfileModal({
             onRequestClose={() => setShowNetworkModal(false)}
           >
             <View style={styles.modalBackdrop}>
-              <View style={styles.modalSheet}>
+              <View style={[styles.modalSheet, { paddingBottom: getSafeBottomPadding(insets, 10) }]}>
                 {/* Modal Header */}
                 <View style={styles.modalHeadRow}>
                   <Text style={styles.modalTitle}>Network</Text>

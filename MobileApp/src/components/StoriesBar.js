@@ -22,6 +22,8 @@ import { Feather, Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import { useVideoPlayer, VideoView } from 'expo-video';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getSafeTopPadding, getSafeBottomPadding } from '../utils/safeArea';
 import CreateStoryModal from './CreateStoryModal';
 import {
   fetchStoriesApi,
@@ -73,6 +75,7 @@ function NativeStoryVideo({ uri }) {
 }
 
 export default function StoriesBar({ user, onStoryModalOpenChange }) {
+  const insets = useSafeAreaInsets();
   const [storyGroups, setStoryGroups] = useState([]);
   const [loading, setLoading] = useState(false);
 
@@ -705,7 +708,7 @@ export default function StoriesBar({ user, onStoryModalOpenChange }) {
             />
 
             {/* Top Progress Bars (1 per story in group) */}
-            <View style={styles.progressRow}>
+            <View style={[styles.progressRow, { paddingTop: getSafeTopPadding(insets, 8) }]}>
               {currentGroup.stories.map((st, i) => {
                 let fillStyle = {};
                 if (i < activeStoryIndex) fillStyle = { width: '100%' };
@@ -800,7 +803,7 @@ export default function StoriesBar({ user, onStoryModalOpenChange }) {
 
             {/* Bottom Bar: Owner views badge (Image 2 Parity) vs Viewer reply & like */}
             {user?.id && Number(currentGroup.userId) === Number(user.id) ? (
-              <View style={styles.ownerBottomBar}>
+              <View style={[styles.ownerBottomBar, { bottom: getSafeBottomPadding(insets, 14) }]}>
                 <TouchableOpacity
                   style={styles.viewsBadgePill}
                   onPress={handleOpenStoryViews}
@@ -813,7 +816,7 @@ export default function StoriesBar({ user, onStoryModalOpenChange }) {
                 </TouchableOpacity>
               </View>
             ) : (
-              <View style={styles.bottomBar}>
+              <View style={[styles.bottomBar, { bottom: getSafeBottomPadding(insets, 14) }]}>
                 <View style={styles.replyInputWrap}>
                   <TextInput
                     style={styles.replyInput}
@@ -879,7 +882,7 @@ export default function StoriesBar({ user, onStoryModalOpenChange }) {
             startStoryProgress(activeGroupIndex, activeStoryIndex);
           }}
         />
-        <View style={styles.viewersSheetContainer}>
+        <View style={[styles.viewersSheetContainer, { paddingBottom: getSafeBottomPadding(insets, 10) }]}>
           <View style={styles.viewersDragHandle} />
 
           <View style={styles.viewersHeader}>

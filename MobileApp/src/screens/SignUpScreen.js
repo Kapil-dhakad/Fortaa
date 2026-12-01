@@ -15,9 +15,12 @@ import {
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getSafeTopPadding, getSafeBottomPadding } from '../utils/safeArea';
 import { getAccountTypes, registerApi } from '../services/api';
 
 export default function SignUpScreen({ onNavigateToLogin, onRegisterSuccess }) {
+  const insets = useSafeAreaInsets();
   const [step, setStep] = useState(1);
   const [accountTypes, setAccountTypes] = useState([]);
   const [loadingTypes, setLoadingTypes] = useState(true);
@@ -180,7 +183,13 @@ export default function SignUpScreen({ onNavigateToLogin, onRegisterSuccess }) {
       <View style={styles.ambientGlowBottom} />
 
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingTop: getSafeTopPadding(insets, 8),
+            paddingBottom: getSafeBottomPadding(insets, 20),
+          },
+        ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >

@@ -20,6 +20,8 @@ import {
 import { Feather, MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getSafeTopPadding, getSafeBottomPadding } from '../utils/safeArea';
 import LeaderProfileModal from '../components/LeaderProfileModal';
 import {
   getConversationsApi,
@@ -33,19 +35,16 @@ import {
 import { refreshUnreadCounts } from '../services/unreadCountService';
 
 const { width } = Dimensions.get('window');
-const { height: windowHeight } = Dimensions.get('window');
-const { height: screenHeight } = Dimensions.get('screen');
-const navBarDiff = Math.max(0, screenHeight - windowHeight);
 
 const safeHeaderTopPadding = Platform.select({
   ios: 52,
-  android: Math.max((StatusBar.currentHeight || 0) + 16, 52),
-  default: 16,
+  android: Math.max((StatusBar.currentHeight || 0) + 12, 46),
+  default: 14,
 });
 
 const safeBottomInset = Platform.select({
   ios: 28,
-  android: navBarDiff > 20 ? Math.min(navBarDiff + 4, 52) : 40,
+  android: 16,
   default: 10,
 });
 
@@ -59,6 +58,8 @@ export default function MessagesScreen({
   onChatPartnerOpen,
 }) {
   const [selectedPartner, setSelectedPartner] = useState(activeChatPartner || null);
+  const insets = useSafeAreaInsets();
+  const safeTopPad = getSafeTopPadding(insets, 8);
   const flatListRef = useRef(null);
   const isInitialChatLoadRef = useRef(true);
 
@@ -866,7 +867,7 @@ export default function MessagesScreen({
         keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
       >
         {/* Chat Top Header */}
-        <View style={styles.chatHeader}>
+        <View style={[styles.chatHeader, { paddingTop: safeTopPad }]}>
           <TouchableOpacity
             style={styles.backBtn}
             onPress={() => {
@@ -1290,7 +1291,7 @@ export default function MessagesScreen({
         <View
           style={[
             styles.chatInputBar,
-            { paddingBottom: isKeyboardVisible ? 8 : safeBottomInset },
+            { paddingBottom: getSafeBottomPadding(insets, 8, isKeyboardVisible) },
           ]}
         >
           <TouchableOpacity
@@ -1339,7 +1340,7 @@ export default function MessagesScreen({
             activeOpacity={1}
             onPress={() => setChatOptionsOpen(false)}
           >
-            <View style={styles.topRightOptionsCard}>
+            <View style={[styles.topRightOptionsCard, { top: Platform.OS === 'web' ? 48 : safeTopPad + 42 }]}>
               <TouchableOpacity
                 style={styles.dropdownItem}
                 onPress={handleViewProfile}
@@ -1687,7 +1688,7 @@ export default function MessagesScreen({
   // RENDER: CONVERSATIONS LIST VIEW
   // ─────────────────────────────────────────────────────────────
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { paddingTop: safeTopPad }]}>
       {/* 1. Search Bar with Filter Sliders Icon */}
       <View style={styles.searchRow}>
         <View style={styles.searchBox}>

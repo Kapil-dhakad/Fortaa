@@ -17,10 +17,13 @@ import {
   Animated,
   Platform,
   KeyboardAvoidingView,
+  Keyboard,
 } from 'react-native';
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getSafeBottomPadding } from '../utils/safeArea';
 import UserHeader from '../components/UserHeader';
 import StoriesBar from '../components/StoriesBar';
 import CreatePostModal from '../components/CreatePostModal';
@@ -491,6 +494,23 @@ export default function DashboardScreen({
   onLogout,
 }) {
   const [searchQuery, setSearchQuery] = useState('');
+  const insets = useSafeAreaInsets();
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
+
+  useEffect(() => {
+    const showSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      () => setIsKeyboardVisible(true)
+    );
+    const hideSub = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide',
+      () => setIsKeyboardVisible(false)
+    );
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
   const [posts, setPosts] = useState([]);
   const [leadersMap, setLeadersMap] = useState({});
   const [trainersList, setTrainersList] = useState([]);
@@ -1226,7 +1246,7 @@ export default function DashboardScreen({
           activeOpacity={1}
           onPress={() => setLikersModalPostId(null)}
         />
-        <View style={styles.likersSheet}>
+        <View style={[styles.likersSheet, { paddingBottom: getSafeBottomPadding(insets, 8) }]}>
           <View style={styles.commentsDragHandle} />
 
           <View style={styles.likersHeader}>
@@ -1312,7 +1332,7 @@ export default function DashboardScreen({
         />
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.commentsSheet}
+          style={[styles.commentsSheet, { paddingBottom: getSafeBottomPadding(insets, 8, isKeyboardVisible) }]}
         >
           <View style={styles.commentsDragHandle} />
 
