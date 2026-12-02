@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { FiHeadphones } from 'react-icons/fi';
+import { FiHeadphones, FiGift } from 'react-icons/fi';
 import './UserNavigation.css';
 
 // Sidebar Icons for Mobile Menu Grid
@@ -37,6 +37,7 @@ const MOBILE_MENU_ITEMS = [
   { label: 'Messages', icon: navMessagesIcon, path: '/messages' },
   { label: 'Groups', icon: navGroupsIcon, path: '/groups' },
   // { label: 'Resources', icon: navResourcesIcon, path: '/resources' },
+  { label: 'Refer & Earn', path: '/refer-and-earn', isReferEarn: true },
   { label: 'Settings', icon: navSettingsIcon, path: '/settings' },
   { label: 'Support', path: '/support', isSupport: true },
 ];
@@ -207,6 +208,8 @@ export default function UserMobileBottomNav({
                   <span className="ud-mob-menu-card-icon-wrap">
                     {item.isSupport ? (
                       <FiHeadphones size={20} color="#FFFFFF" />
+                    ) : item.isReferEarn ? (
+                      <FiGift size={20} color="#FFFFFF" />
                     ) : (
                       <img src={item.icon} alt={item.label} className="ud-mob-menu-card-icon" />
                     )}

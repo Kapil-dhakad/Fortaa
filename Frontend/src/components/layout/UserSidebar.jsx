@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import toast from 'react-hot-toast';
-import { FiHeadphones } from 'react-icons/fi';
+import { FiHeadphones, FiGift } from 'react-icons/fi';
 import './UserNavigation.css';
 
 // Brand & promo assets
@@ -41,6 +40,7 @@ const NAV_ITEMS = [
   { label: 'Notifications', icon: bellIconImg, path: '/notifications' },
   { label: 'Groups', icon: navGroupsIcon, path: '/groups' },
   // { label: 'Resources', icon: navResourcesIcon },
+  { label: 'Refer & Earn', path: '/refer-and-earn', isReferEarn: true },
   { label: 'Settings', icon: navSettingsIcon, path: '/settings' },
   { label: 'Support', path: '/support', isSupport: true },
 ];
@@ -50,6 +50,7 @@ export default function UserSidebar({
   onTabChange,
   mobileMenuOpen = false,
   setMobileMenuOpen,
+  onInviteClick,
 }) {
   const navigate = useNavigate();
   const [isHovered, setIsHovered] = useState(false);
@@ -60,6 +61,15 @@ export default function UserSidebar({
 
   const handleMouseLeave = () => {
     setIsHovered(false);
+  };
+
+  const handleInvitePeopleClick = () => {
+    setMobileMenuOpen?.(false);
+    if (onInviteClick) {
+      onInviteClick();
+      return;
+    }
+    navigate('/refer-and-earn');
   };
 
   const handleItemClick = (item) => {
@@ -102,6 +112,8 @@ export default function UserSidebar({
               <span className="ud-nav-icon">
                 {item.isSupport ? (
                   <FiHeadphones size={20} color="#FFFFFF" />
+                ) : item.isReferEarn ? (
+                  <FiGift size={20} color="#FFFFFF" />
                 ) : (
                   <img src={item.icon} alt={item.label} className={`ud-nav-icon-img ${item.label === 'Services' ? 'ud-nav-icon-white' : ''}`} />
                 )}
@@ -123,7 +135,7 @@ export default function UserSidebar({
           <button
             type="button"
             className="ud-promo-btn"
-            onClick={() => toast.success('Invite link copied to clipboard! 🚀')}
+            onClick={handleInvitePeopleClick}
           >
             Invite People
             <span className="ud-promo-arrow" style={{ marginLeft: 3 }}>›</span>

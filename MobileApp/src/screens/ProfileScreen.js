@@ -237,6 +237,7 @@ export default function ProfileScreen({
   onNavigateToMessages,
   onNavigateToNotifications,
   onNavigateToSettings,
+  onNavigateToRefer,
   onLogout,
 }) {
   const insets = useSafeAreaInsets();
@@ -1059,13 +1060,22 @@ export default function ProfileScreen({
                     style={styles.copyReferralBtn}
                     onPress={() => {
                       Share.share({
-                        message: `Join my team on Fortaa! Register using my Referral ID: ${userMemberId}\nhttps://fortaa.com/register?ref=${userMemberId}`,
+                        message: `Join my team on Fortaa! Register using my Referral ID: ${userMemberId}\nhttps://fortaa.com/signup?ref=${encodeURIComponent(userMemberId)}`,
                       });
                     }}
                   >
                     <Feather name="share-2" size={14} color="#FFFFFF" />
                     <Text style={styles.copyReferralText}>Share Referral ID ({userMemberId})</Text>
                   </TouchableOpacity>
+                  {onNavigateToRefer && (
+                    <TouchableOpacity
+                      style={[styles.copyReferralBtn, { marginTop: 10, backgroundColor: '#F3E8FF', borderWidth: 1, borderColor: '#C4B5FD' }]}
+                      onPress={onNavigateToRefer}
+                    >
+                      <Feather name="gift" size={14} color="#5321E8" />
+                      <Text style={[styles.copyReferralText, { color: '#5321E8' }]}>Open Refer &amp; Earn Hub</Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
               )}
             </View>

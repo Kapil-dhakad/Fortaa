@@ -488,10 +488,16 @@
   border: 1px solid #1E0241;
   padding: 8px 6px;
   text-align: center;
-  display: flex;
+  display: none;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
+}
+
+.ud-sidebar-left:hover .ud-sidebar-promo-card,
+.ud-sidebar-left.is-hovered .ud-sidebar-promo-card,
+.ud-sidebar-left.mobile-open .ud-sidebar-promo-card {
+  display: flex;
 }
 
 .ud-promo-img-wrap {
@@ -556,7 +562,8 @@
 
 /* Sidebar Social Icons (Figma: 20x20px circles, gradient #9E04C3 -> #5A2CE4, 10px icons, 10px gap) */
 .ud-sidebar-socials {
-  display: flex;
+  display: none;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 10px;
@@ -564,6 +571,12 @@
   margin-bottom: 10px;
   width: 100%;
   flex-shrink: 0;
+}
+
+.ud-sidebar-left:hover .ud-sidebar-socials,
+.ud-sidebar-left.is-hovered .ud-sidebar-socials,
+.ud-sidebar-left.mobile-open .ud-sidebar-socials {
+  display: flex;
 }
 
 .ud-social-circle-btn {

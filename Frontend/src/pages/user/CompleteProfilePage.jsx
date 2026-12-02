@@ -114,6 +114,13 @@ export default function CompleteProfilePage() {
       const user = savedUserStr ? JSON.parse(savedUserStr) : {};
       setCurrentUser(user);
 
+      let pendingReferral = '';
+      try {
+        pendingReferral = (sessionStorage.getItem('fortaa_referral_id') || '').trim().toUpperCase();
+      } catch {
+        pendingReferral = '';
+      }
+
       // Pre-fill fields from Google OAuth data
       setFormData((prev) => ({
         ...prev,
@@ -131,7 +138,7 @@ export default function CompleteProfilePage() {
         bio: user.bio || '',
         skills: user.skills ? (Array.isArray(user.skills) ? user.skills.join(', ') : user.skills) : '',
         experience: user.experience || '1 - 2 Years',
-        referralId: user.referralId || user.referral_id || '',
+        referralId: user.referralId || user.referral_id || pendingReferral || '',
         govtIdUrl: user.govtIdUrl || user.govt_id_url || '',
       }));
     } catch (err) {
@@ -290,6 +297,11 @@ export default function CompleteProfilePage() {
         isProfileCompleted: true,
       };
       localStorage.setItem('fortaa_user', JSON.stringify(updatedUser));
+      try {
+        sessionStorage.removeItem('fortaa_referral_id');
+      } catch {
+        // Ignore storage errors
+      }
 
       toast.success(`Profile complete! Welcome to Fortaa, ${payload.name}! 🚀`);
       navigate('/dashboard');

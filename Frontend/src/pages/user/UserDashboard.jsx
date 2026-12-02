@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { FaRegThumbsUp, FaThumbsUp, FaRegComment, FaVolumeMute, FaVolumeUp } from 'react-icons/fa';
 import { RiShareForwardLine } from 'react-icons/ri';
-import { FiImage, FiVideo, FiBarChart2 } from 'react-icons/fi';
+import { FiImage, FiVideo, FiBarChart2, FiGift } from 'react-icons/fi';
 import './UserDashboard.css';
 import UserHeader from '../../components/layout/UserHeader';
 import UserSidebar from '../../components/layout/UserSidebar';
@@ -882,7 +882,7 @@ export default function UserDashboard() {
     id: storedUser.id || 13,
     name: storedUser.name || 'Kapil Dhakad',
     role: storedUser.designation || 'Gold Leader',
-    memberId: storedUser.memberId || 'NS381517',
+    memberId: storedUser.memberId || storedUser.member_id || (storedUser.id ? '' : 'NS381517'),
     company: storedUser.companyBrand || storedUser.businessName || 'Index Technology',
     avatarUrl: storedUser.avatarUrl || null,
     location: storedUser.location || '',
@@ -1130,7 +1130,7 @@ export default function UserDashboard() {
               id: currentId,
               name: overview.user.name || storedUser.name || 'User',
               role: overview.user.designation || 'Leader',
-              memberId: overview.user.member_id || storedUser.memberId || 'NS381517',
+              memberId: overview.user.member_id || storedUser.memberId || storedUser.member_id || '',
               company: overview.user.company_brand || overview.user.business_name || 'Index Technology',
               avatarUrl: freshAvatar,
               location: overview.user.location || '',
@@ -1672,6 +1672,7 @@ export default function UserDashboard() {
             }}
             mobileMenuOpen={mobileMenuOpen}
             setMobileMenuOpen={setMobileMenuOpen}
+            currentUser={profile}
           />
 
 
@@ -2566,6 +2567,66 @@ export default function UserDashboard() {
               </button>
             </div>
           </div>
+
+          {/* Mobile Refer & Earn Banner */}
+          <button
+            type="button"
+            onClick={() => navigate('/refer-and-earn')}
+            style={{
+              width: 'calc(100% - 24px)',
+              margin: '10px 12px 2px',
+              padding: '11px 14px',
+              borderRadius: '14px',
+              border: 'none',
+              background: 'linear-gradient(90deg, #420191 0%, #5A2CE4 58%, #9E04C3 100%)',
+              color: '#FFFFFF',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '10px',
+              cursor: 'pointer',
+              boxSizing: 'border-box',
+              textAlign: 'left',
+              boxShadow: '0 6px 16px rgba(66, 1, 145, 0.18)',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
+              <div
+                style={{
+                  width: '36px',
+                  height: '36px',
+                  borderRadius: '10px',
+                  background: 'rgba(255, 255, 255, 0.2)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0,
+                }}
+              >
+                <FiGift size={18} color="#FFFFFF" />
+              </div>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: '13.5px', fontWeight: 800, lineHeight: 1.2 }}>Refer &amp; Earn</div>
+                <div style={{ fontSize: '11.5px', color: 'rgba(255,255,255,0.88)', marginTop: '2px' }}>
+                  Invite friends · ₹10 + 5-level bonus
+                </div>
+              </div>
+            </div>
+            <span
+              style={{
+                background: '#FFFFFF',
+                color: '#420191',
+                padding: '6px 12px',
+                borderRadius: '9px',
+                fontSize: '12.5px',
+                fontWeight: 800,
+                whiteSpace: 'nowrap',
+                flexShrink: 0,
+              }}
+            >
+              Invite ›
+            </span>
+          </button>
 
           {/* All Posts Feed */}
           <div className="ud-mob-posts-feed">

@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { uploadSingleImage, uploadDocument } from '../../services/upload.service';
 import { fetchPublicAccountTypes } from '../../services/accountType.service';
@@ -12,7 +12,28 @@ import './SignUpPage.css';
 
 export default function SignUpPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const redirectUrl = getRedirectUrl('/dashboard');
+
+  const initialReferralCode = (() => {
+    const paramRef = searchParams.get('ref') || searchParams.get('referral') || searchParams.get('referralId') || '';
+    const cleanedParam = paramRef.trim().toUpperCase();
+    if (cleanedParam) {
+      try {
+        sessionStorage.setItem('fortaa_referral_id', cleanedParam);
+      } catch {
+        // Ignore storage errors
+      }
+      return cleanedParam;
+    }
+    try {
+      return (sessionStorage.getItem('fortaa_referral_id') || '').trim().toUpperCase();
+    } catch {
+      return '';
+    }
+  })();
+
+  const [invitedViaLink, setInvitedViaLink] = useState(Boolean(initialReferralCode));
 
   // Step state: 1: 'account-type', 2: 'personal-details', 3: 'business-details', 4: 'verification'
   const [step, setStep] = useState(1);
@@ -92,7 +113,7 @@ export default function SignUpPage() {
     whatsappNumber: '',
     dob: '',
     gender: 'Male',
-    referralId: '',
+    referralId: initialReferralCode,
     agreeTerms: true,
     businessName: '',
     companyBrand: '',
@@ -655,6 +676,11 @@ export default function SignUpPage() {
         localStorage.setItem('fortaa_token', data.token);
       }
       localStorage.setItem('fortaa_user', JSON.stringify(data.user));
+      try {
+        sessionStorage.removeItem('fortaa_referral_id');
+      } catch {
+        // Ignore storage errors
+      }
 
       toast.success('Registration completed successfully! Welcome to Fortaa.');
       // Direct navigation to intended destination or Dashboard
@@ -1140,6 +1166,37 @@ export default function SignUpPage() {
                         1 special character (!@#$%^&* etc.)
                       </span>
                     </div>
+                  </div>
+                </div>
+
+                {/* Referral / Sponsor Code (Optional, auto-filled from invite link ?ref=) */}
+                <div className="form-field form-group-full">
+                  <label className="form-label" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <span>Referral / Sponsor Code (Optional)</span>
+                    {invitedViaLink && formData.referralId && (
+                      <span style={{ fontSize: '11.5px', fontWeight: 600, color: '#059669' }}>
+                        Applied from invite link ✓
+                      </span>
+                    )}
+                  </label>
+                  <div className="field-input-box">
+                    <span className="field-icon">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                        <circle cx="9" cy="7" r="4" />
+                        <path d="M19 8v6M22 11h-6" />
+                      </svg>
+                    </span>
+                    <input
+                      type="text"
+                      className="field-input"
+                      placeholder="Enter inviter's member code (if invited)"
+                      value={formData.referralId}
+                      onChange={(e) => {
+                        setInvitedViaLink(false);
+                        handleChange('referralId', e.target.value.toUpperCase());
+                      }}
+                    />
                   </div>
                 </div>
 

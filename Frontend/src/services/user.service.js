@@ -91,3 +91,26 @@ export async function changeUserPassword({ userId, currentPassword, newPassword 
   }
   return data;
 }
+
+export async function sendPlatformInvite({ email, message = '' }) {
+  const token = localStorage.getItem('fortaa_token');
+  if (!token) {
+    throw new Error('Please log in to send email invitations.');
+  }
+
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://fortaa.com';
+  const res = await fetch(`${BASE_URL}/invite`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ email, message, origin }),
+  });
+
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.message || 'Could not send invitation email');
+  }
+  return data;
+}

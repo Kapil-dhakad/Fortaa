@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import {
   FiX,
@@ -7,6 +7,7 @@ import {
   FiShare2,
   FiUsers,
   FiSend,
+  FiMail,
   FiShield,
   FiAward,
   FiTrendingUp,
@@ -17,42 +18,86 @@ import {
   FaLinkedinIn,
   FaFacebookF,
 } from 'react-icons/fa';
+import { sendPlatformInvite } from '../../services/user.service';
 import './InviteTeamModal.css';
+
+async function copyTextToClipboard(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const textArea = document.createElement('textarea');
+  textArea.value = text;
+  textArea.style.position = 'fixed';
+  textArea.style.opacity = '0';
+  document.body.appendChild(textArea);
+  textArea.select();
+  const ok = document.execCommand('copy');
+  document.body.removeChild(textArea);
+  if (!ok) {
+    throw new Error('Copy failed');
+  }
+}
+
+function readStoredUser() {
+  try {
+    return JSON.parse(localStorage.getItem('fortaa_user') || '{}');
+  } catch {
+    return {};
+  }
+}
 
 export default function InviteTeamModal({ isOpen, onClose, currentUser = {} }) {
   const [copied, setCopied] = useState(false);
   const [codeCopied, setCodeCopied] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [sendingInvite, setSendingInvite] = useState(false);
+  const [inviteStatus, setInviteStatus] = useState(null);
+
+  const handleClose = React.useCallback(() => {
+    setInviteStatus(null);
+    onClose?.();
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        handleClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, handleClose]);
 
   if (!isOpen) return null;
 
+  const fallbackUser = readStoredUser();
+  const effectiveUser =
+    currentUser && (currentUser.memberId || currentUser.member_id || currentUser.id)
+      ? { ...fallbackUser, ...currentUser }
+      : fallbackUser;
+
   // Determine user code and link
   const referralCode =
-    currentUser.memberId ||
-    currentUser.member_id ||
-    currentUser.referral_code ||
-    (currentUser.id ? `FT-${currentUser.id}` : 'FORTAA-VIP');
+    effectiveUser.memberId ||
+    effectiveUser.member_id ||
+    effectiveUser.referral_code ||
+    (effectiveUser.id ? `FT-${effectiveUser.id}` : '');
 
-  const referralLink =
-    typeof window !== 'undefined'
-      ? `${window.location.origin}/signup?ref=${encodeURIComponent(referralCode)}`
-      : `https://fortaa.com/signup?ref=${referralCode}`;
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://fortaa.com';
+  const referralLink = referralCode
+    ? `${origin}/signup?ref=${encodeURIComponent(referralCode)}`
+    : `${origin}/signup`;
 
-  const shareText = `🚀 Join my business team on Fortaa - India's #1 Social & Direct Selling Platform! Connect with top leaders, grow your sales, and get exclusive business training. Register here: ${referralLink}`;
+  const shareText = `🚀 Join my business team on Fortaa - India's Social & Direct Selling Platform! Connect with leaders, grow your network, and register here: ${referralLink}`;
 
   const handleCopyLink = async () => {
     try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(referralLink);
-      } else {
-        const textArea = document.createElement('textarea');
-        textArea.value = referralLink;
-        document.body.appendChild(textArea);
-        textArea.select();
-        document.execCommand('copy');
-        document.body.removeChild(textArea);
-      }
+      await copyTextToClipboard(referralLink);
       setCopied(true);
-      toast.success('Referral link copied to clipboard!');
+      toast.success('Invite link copied to clipboard!');
       setTimeout(() => setCopied(false), 2500);
     } catch {
       toast.error('Could not copy link');
@@ -60,15 +105,40 @@ export default function InviteTeamModal({ isOpen, onClose, currentUser = {} }) {
   };
 
   const handleCopyCode = async () => {
+    if (!referralCode) return;
     try {
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        await navigator.clipboard.writeText(referralCode);
-      }
+      await copyTextToClipboard(referralCode);
       setCodeCopied(true);
       toast.success('Referral code copied!');
       setTimeout(() => setCodeCopied(false), 2500);
     } catch {
       toast.error('Could not copy code');
+    }
+  };
+
+  const handleSendEmailInvite = async (e) => {
+    e.preventDefault();
+    const cleanEmail = inviteEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      const msg = 'Please enter a valid email address.';
+      setInviteStatus({ type: 'error', text: msg });
+      toast.error(msg);
+      return;
+    }
+
+    setSendingInvite(true);
+    setInviteStatus(null);
+    try {
+      const result = await sendPlatformInvite({ email: cleanEmail });
+      setInviteEmail('');
+      setInviteStatus({ type: 'success', text: result.message });
+      toast.success(result.message);
+    } catch (err) {
+      const msg = err.message || 'Could not send invitation.';
+      setInviteStatus({ type: 'error', text: msg });
+      toast.error(msg);
+    } finally {
+      setSendingInvite(false);
     }
   };
 
@@ -111,7 +181,7 @@ export default function InviteTeamModal({ isOpen, onClose, currentUser = {} }) {
   };
 
   return (
-    <div className="itm-overlay" onClick={onClose}>
+    <div className="itm-overlay" onClick={handleClose}>
       <div className="itm-modal" onClick={(e) => e.stopPropagation()}>
         {/* Header */}
         <div className="itm-header">
@@ -126,13 +196,46 @@ export default function InviteTeamModal({ isOpen, onClose, currentUser = {} }) {
               </p>
             </div>
           </div>
-          <button type="button" className="itm-close-btn" onClick={onClose} aria-label="Close">
+          <button type="button" className="itm-close-btn" onClick={handleClose} aria-label="Close">
             <FiX />
           </button>
         </div>
 
         {/* Content Body */}
         <div className="itm-body">
+          {/* Invite Directly by Email */}
+          <form className="itm-section" onSubmit={handleSendEmailInvite}>
+            <label className="itm-label" htmlFor="itm-invite-email">INVITE DIRECTLY VIA EMAIL</label>
+            <div className="itm-input-group">
+              <FiMail className="itm-input-icon" />
+              <input
+                id="itm-invite-email"
+                type="email"
+                value={inviteEmail}
+                onChange={(e) => {
+                  setInviteEmail(e.target.value);
+                  if (inviteStatus) setInviteStatus(null);
+                }}
+                placeholder="Enter colleague or friend's email..."
+                className="itm-input itm-email-input"
+                disabled={sendingInvite}
+              />
+              <button
+                type="submit"
+                className="itm-copy-btn itm-send-btn"
+                disabled={sendingInvite || !inviteEmail.trim()}
+              >
+                <FiSend />
+                {sendingInvite ? 'Sending...' : 'Send Invite'}
+              </button>
+            </div>
+            {inviteStatus && (
+              <div className={`itm-status-msg ${inviteStatus.type}`}>
+                {inviteStatus.text}
+              </div>
+            )}
+          </form>
+
           {/* Referral Link Box */}
           <div className="itm-section">
             <label className="itm-label">YOUR PERSONAL INVITATION LINK</label>
@@ -163,20 +266,22 @@ export default function InviteTeamModal({ isOpen, onClose, currentUser = {} }) {
           </div>
 
           {/* Referral Code Badge */}
-          <div className="itm-code-card">
-            <div className="itm-code-info">
-              <span className="itm-code-label">Referral Code</span>
-              <span className="itm-code-val">{referralCode}</span>
+          {referralCode && (
+            <div className="itm-code-card">
+              <div className="itm-code-info">
+                <span className="itm-code-label">Referral Code</span>
+                <span className="itm-code-val">{referralCode}</span>
+              </div>
+              <button
+                type="button"
+                className="itm-code-copy-btn"
+                onClick={handleCopyCode}
+              >
+                {codeCopied ? <FiCheck color="#10B981" /> : <FiCopy />}
+                <span>{codeCopied ? 'Copied' : 'Copy Code'}</span>
+              </button>
             </div>
-            <button
-              type="button"
-              className="itm-code-copy-btn"
-              onClick={handleCopyCode}
-            >
-              {codeCopied ? <FiCheck color="#10B981" /> : <FiCopy />}
-              <span>{codeCopied ? 'Copied' : 'Copy Code'}</span>
-            </button>
-          </div>
+          )}
 
           {/* Share Via Channels */}
           <div className="itm-section">
@@ -268,7 +373,7 @@ export default function InviteTeamModal({ isOpen, onClose, currentUser = {} }) {
 
         {/* Footer */}
         <div className="itm-footer">
-          <button type="button" className="itm-btn-secondary" onClick={onClose}>
+          <button type="button" className="itm-btn-secondary" onClick={handleClose}>
             Done
           </button>
           <button

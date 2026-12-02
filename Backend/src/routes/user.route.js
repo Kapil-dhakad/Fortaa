@@ -18,6 +18,7 @@ const {
   changePassword,
   deleteAccount,
   requestAccountDeletion,
+  sendPlatformInvite,
 } = require('../controller/user.controller');
 const { handleGoogleAuth, renderGoogleMobileAuthPage } = require('../controller/googleAuth.controller');
 const {
@@ -54,7 +55,8 @@ router.post('/delete-account-request', requestAccountDeletion);
 router.get('/all', getAllUsers);
 router.get('/stats', getUserStats);
 
-// Profile routes
+// Profile & Invite routes
+router.post('/invite', authMiddleware, sendPlatformInvite);
 router.get('/profile/:id', getUserProfile);
 router.put('/profile/:id', updateUserProfile);
 router.get('/team/:id', getUserTeam);

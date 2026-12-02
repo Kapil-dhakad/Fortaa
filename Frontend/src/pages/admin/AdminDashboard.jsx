@@ -28,6 +28,7 @@ import {
   FiExternalLink,
   FiLayers,
   FiActivity,
+  FiGift,
 } from 'react-icons/fi';
 import '../../components/layout/UserNavigation.css';
 import './AdminDashboard.css';
@@ -59,6 +60,7 @@ import {
 } from '../../services/admin.service';
 import AdminSupportChatModal from '../../components/admin/AdminSupportChatModal';
 import AdminAccountTypesModal from '../../components/admin/AdminAccountTypesModal';
+import AdminReferralPayoutsModal from '../../components/admin/AdminReferralPayoutsModal';
 import { fetchUnreadSupportCount } from '../../services/support.service';
 
 export default function AdminDashboard() {
@@ -72,6 +74,7 @@ export default function AdminDashboard() {
   const [supportChatOpen, setSupportChatOpen] = useState(false);
   const [unreadSupportCount, setUnreadSupportCount] = useState(0);
   const [accountTypesModalOpen, setAccountTypesModalOpen] = useState(false);
+  const [referralPayoutsOpen, setReferralPayoutsOpen] = useState(false);
 
   const loadUnreadSupport = useCallback(async () => {
     try {
@@ -706,6 +709,17 @@ export default function AdminDashboard() {
                   <a href="#leads" className="adm-nav-sublink"><FiTarget size={14} className="adm-sub-icon" /> Leads</a>
                   <a href="#campaign" className="adm-nav-sublink"><FiVolume2 size={14} className="adm-sub-icon" /> Campaign</a>
                   <a href="#templates" className="adm-nav-sublink"><FiMail size={14} className="adm-sub-icon" /> Email Templates</a>
+                  <button
+                    type="button"
+                    className="adm-nav-sublink"
+                    style={{ background: 'none', border: 'none', width: '100%', textAlign: 'left', cursor: 'pointer' }}
+                    onClick={() => {
+                      setReferralPayoutsOpen(true);
+                      setMobileMenuOpen(false);
+                    }}
+                  >
+                    <FiGift size={14} className="adm-sub-icon" /> Refer &amp; Earn Payouts
+                  </button>
                 </div>
               )}
             </div>
@@ -1199,6 +1213,12 @@ export default function AdminDashboard() {
       <AdminAccountTypesModal
         isOpen={accountTypesModalOpen}
         onClose={() => setAccountTypesModalOpen(false)}
+      />
+
+      {/* Admin Refer & Earn Commission & Payouts Modal */}
+      <AdminReferralPayoutsModal
+        isOpen={referralPayoutsOpen}
+        onClose={() => setReferralPayoutsOpen(false)}
       />
     </div>
   );

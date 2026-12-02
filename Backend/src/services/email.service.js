@@ -24,6 +24,15 @@ function getSender(label = 'FORTAA') {
   return `"${label}" <${SENDER_EMAIL}>`;
 }
 
+function escapeHtml(value = '') {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 // Create transporter if SMTP credentials are provided
 function createTransporter() {
   if (process.env.SMTP_USER && process.env.SMTP_PASS) {
@@ -614,6 +623,117 @@ async function handleNewMessageEmailNotification({ senderId, receiverId, text, i
   }
 }
 
+async function sendPlatformInviteEmail({
+  toEmail,
+  inviterName,
+  inviterCompany,
+  inviterDesignation,
+  referralCode,
+  inviteLink,
+  personalNote,
+}) {
+  const transporter = createTransporter();
+  const safeInviter = inviterName || 'A Fortaa Leader';
+  const safeRole = inviterDesignation || 'Network Leader';
+  const safeCompany = inviterCompany || 'Fortaa';
+  const safeCode = referralCode || 'FORTAA';
+  const safeLink = inviteLink || `https://fortaa.com/signup?ref=${encodeURIComponent(safeCode)}`;
+
+  if (!transporter) {
+    console.log('\n==============================================');
+    console.log('📩 [FORTAA PLATFORM INVITE (SIMULATION)]');
+    console.log(`👉 To: ${toEmail}`);
+    console.log(`👤 Invited by: ${safeInviter} (${safeCode})`);
+    console.log(`🔗 Invite Link: ${safeLink}`);
+    if (personalNote) console.log(`💬 Note: ${personalNote}`);
+    console.log('==============================================\n');
+    return { success: true, simulated: true };
+  }
+
+  const escapedInviter = escapeHtml(safeInviter);
+  const escapedRole = escapeHtml(safeRole);
+  const escapedCompany = escapeHtml(safeCompany);
+  const escapedCode = escapeHtml(safeCode);
+  const escapedNote = personalNote ? escapeHtml(personalNote) : '';
+
+  const htmlContent = `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f8fafc; margin: 0; padding: 24px; color: #1e293b; }
+        .card { max-width: 520px; margin: 0 auto; background: #ffffff; border-radius: 16px; border: 1px solid #e2e8f0; overflow: hidden; box-shadow: 0 4px 16px rgba(0,0,0,0.06); }
+        .header { background: linear-gradient(135deg, #4E1AD9 0%, #320CA0 100%); padding: 34px 24px; text-align: center; color: #ffffff; }
+        .logo-box { display: inline-block; background: #ffffff; padding: 10px 22px; border-radius: 12px; margin-bottom: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.12); }
+        .logo-img { width: 140px; height: 32px; vertical-align: middle; display: block; image-rendering: -webkit-optimize-contrast; }
+        .header p { margin: 6px 0 0; font-size: 13px; color: #E9D5FF; font-weight: 500; }
+        .body { padding: 32px 28px; text-align: left; }
+        .greeting { font-size: 18px; font-weight: 700; color: #1e293b; margin: 0 0 12px; }
+        .text { font-size: 15px; line-height: 1.6; color: #475569; margin: 0 0 18px; }
+        .code-box { background: #f5f3ff; border: 1.5px dashed #7c3aed; border-radius: 10px; padding: 14px 18px; text-align: center; margin: 20px 0; }
+        .code-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #6d28d9; font-weight: 700; display: block; margin-bottom: 4px; }
+        .code-val { font-size: 20px; font-weight: 800; letter-spacing: 1.5px; color: #3b0764; font-family: monospace; }
+        .note-box { background: #f8fafc; border-left: 4px solid #6366f1; padding: 12px 16px; border-radius: 8px; font-size: 14px; color: #334155; margin: 16px 0; }
+        .btn-wrap { text-align: center; margin: 28px 0 12px; }
+        .btn { display: inline-block; background: #4E1AD9; color: #ffffff !important; text-decoration: none; padding: 14px 30px; border-radius: 10px; font-weight: 700; font-size: 15px; }
+        .footer { padding: 20px 28px; background: #f8fafc; border-top: 1px solid #f1f5f9; text-align: center; font-size: 12px; color: #94a3b8; line-height: 1.5; }
+      </style>
+    </head>
+    <body>
+      <div class="card">
+        <div class="header">
+          <div class="logo-box">
+            <img src="cid:fortaa-logo" alt="FORTAA" class="logo-img" onerror="this.onerror=null; this.src='https://fortaa.com/fortaa-logo.png';" />
+          </div>
+          <p>Discover, Easy and Grow</p>
+        </div>
+        <div class="body">
+          <p class="greeting">You're Invited to Join FORTAA!</p>
+          <p class="text">
+            <strong>${escapedInviter}</strong> (${escapedRole} · ${escapedCompany}) has invited you to join their network on <strong>FORTAA</strong>.
+          </p>
+          ${escapedNote ? `<div class="note-box">"${escapedNote}"</div>` : ''}
+          <div class="code-box">
+            <span class="code-label">Referral Sponsor Code</span>
+            <span class="code-val">${escapedCode}</span>
+          </div>
+          <div class="btn-wrap">
+            <a href="${escapeHtml(safeLink)}" class="btn">Join Fortaa Now</a>
+          </div>
+          <p class="text" style="font-size: 12.5px; color: #64748b; margin-top: 18px; margin-bottom: 0;">
+            Or open this link in your browser: <br><a href="${escapeHtml(safeLink)}" style="color:#4E1AD9;">${escapeHtml(safeLink)}</a>
+          </p>
+        </div>
+        <div class="footer">
+          This invitation was sent via Fortaa on behalf of ${escapedInviter}.<br>
+          &copy; ${new Date().getFullYear()} Fortaa. All rights reserved.
+        </div>
+      </div>
+    </body>
+    </html>
+  `;
+
+  const mailOptions = {
+    from: getSender('FORTAA Invites'),
+    replyTo: 'No-reply@fortaa.com',
+    to: toEmail,
+    subject: `${safeInviter} invited you to join FORTAA!`,
+    text: `${safeInviter} invited you to join their team on FORTAA. Use referral code ${safeCode} or sign up directly here: ${safeLink}`,
+    html: htmlContent,
+    attachments: getLogoAttachments(),
+  };
+
+  try {
+    const info = await transporter.sendMail(mailOptions);
+    console.log(`[Invite Email Sent] MessageId: ${info.messageId} to ${toEmail}`);
+    return { success: true, messageId: info.messageId };
+  } catch (error) {
+    console.error('[Invite Email Error]:', error.message);
+    return { success: false, error: error.message };
+  }
+}
+
 module.exports = {
   sendOtpEmail,
   sendWelcomeEmail,
@@ -621,4 +741,5 @@ module.exports = {
   sendMessageNotificationEmail,
   handleProfileViewNotification,
   handleNewMessageEmailNotification,
+  sendPlatformInviteEmail,
 };

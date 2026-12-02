@@ -1099,5 +1099,107 @@ export async function resetPasswordApi({ identifier, resetToken, newPassword }) 
   return data;
 }
 
+// 47. Refer & Earn APIs (5-level commission overview, tree, ledger, withdrawal & email invite)
+export async function getReferralOverviewApi(userId, token = null) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(`${BASE_URL}/api/referrals/overview?userId=${encodeURIComponent(userId)}`, {
+    method: 'GET',
+    headers,
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.message || 'Failed to load Refer & Earn overview');
+  }
+  return data;
+}
+
+export async function getReferralTreeApi(userId, level = 'all', token = null) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const qs = `userId=${encodeURIComponent(userId)}${level && level !== 'all' ? `&level=${encodeURIComponent(level)}` : ''}`;
+  const res = await fetch(`${BASE_URL}/api/referrals/tree?${qs}`, {
+    method: 'GET',
+    headers,
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.message || 'Failed to load referral team');
+  }
+  return data.members || [];
+}
+
+export async function getReferralTransactionsApi(userId, token = null) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(`${BASE_URL}/api/referrals/transactions?userId=${encodeURIComponent(userId)}`, {
+    method: 'GET',
+    headers,
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.message || 'Failed to load wallet history');
+  }
+  return {
+    transactions: data.transactions || [],
+    payouts: data.payouts || [],
+  };
+}
+
+export async function getReferralLeaderboardApi(token = null) {
+  try {
+    const headers = { 'Content-Type': 'application/json' };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const res = await fetch(`${BASE_URL}/api/referrals/leaderboard`, {
+      method: 'GET',
+      headers,
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      return {
+        leaders: data.leaders || [],
+        recentBonuses: data.recentBonuses || [],
+      };
+    }
+  } catch {
+    // Fallback gracefully
+  }
+  return { leaders: [], recentBonuses: [] };
+}
+
+export async function requestWithdrawalApi(payload, token = null) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(`${BASE_URL}/api/referrals/withdraw`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.message || 'Withdrawal request failed');
+  }
+  return data;
+}
+
+export async function sendPlatformInviteApi({ email, token }) {
+  if (!token) {
+    throw new Error('Please re-login once to enable email invites, or use Share Link.');
+  }
+  const res = await fetch(`${BASE_URL}/api/users/invite`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ email, origin: BASE_URL }),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.message || 'Could not send invite email');
+  }
+  return data;
+}
+
 
 

@@ -23,6 +23,7 @@ const SettingsPage = lazy(() => import('./pages/user/SettingsPage'));
 const GroupsPage = lazy(() => import('./pages/user/GroupsPage'));
 const NotificationsPage = lazy(() => import('./pages/user/NotificationsPage'));
 const SupportChatPage = lazy(() => import('./pages/user/SupportChatPage'));
+const ReferAndEarnPage = lazy(() => import('./pages/user/ReferAndEarnPage'));
 const LegalPage = lazy(() => import('./pages/legal/LegalPage'));
 const DeleteAccountPage = lazy(() => import('./pages/legal/DeleteAccountPage'));
 
@@ -197,6 +198,8 @@ export default function App() {
           <Route path="/promotions" element={<ProtectedRoute><PromotionsPage /></ProtectedRoute>} />
           <Route path="/settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
           <Route path="/support" element={<ProtectedRoute><SupportChatPage /></ProtectedRoute>} />
+          <Route path="/refer-and-earn" element={<ProtectedRoute><ReferAndEarnPage /></ProtectedRoute>} />
+          <Route path="/invite" element={<Navigate to="/refer-and-earn" replace />} />
           <Route path="/groups" element={<GroupsPage />} />
           <Route path="/dashboard" element={<UserDashboard />} />
           <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />

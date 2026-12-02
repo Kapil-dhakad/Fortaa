@@ -909,6 +909,7 @@
 /* Sidebar Social Icons (Visible on hover) */
 .ud-sidebar-socials {
   display: none;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 10px;
@@ -919,7 +920,8 @@
 }
 
 .ud-sidebar-left:hover .ud-sidebar-socials,
-.ud-sidebar-left.is-hovered .ud-sidebar-socials {
+.ud-sidebar-left.is-hovered .ud-sidebar-socials,
+.ud-sidebar-left.mobile-open .ud-sidebar-socials {
   display: flex;
 }
 

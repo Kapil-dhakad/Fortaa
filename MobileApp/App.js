@@ -24,6 +24,7 @@ import GroupsScreen from './src/screens/GroupsScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
 import SupportScreen from './src/screens/SupportScreen';
 import PromotionsScreen from './src/screens/PromotionsScreen';
+import ReferAndEarnScreen from './src/screens/ReferAndEarnScreen';
 import ErrorBoundary from './src/components/ErrorBoundary';
 import UserMobileBottomNav from './src/components/UserMobileBottomNav';
 import MenuBottomSheet from './src/components/MenuBottomSheet';
@@ -38,6 +39,7 @@ import {
   saveUserSession,
   getUserSession,
   clearUserSession,
+  saveAuthToken,
 } from './src/services/authStorage';
 
 export default function App() {
@@ -141,6 +143,7 @@ export default function App() {
     const finalUser = userData?.user || userData;
     setUser(finalUser);
     await saveUserSession(finalUser);
+    if (userData?.token) await saveAuthToken(userData.token);
     setCurrentScreen('main');
     setActiveTab('home');
   };
@@ -149,6 +152,7 @@ export default function App() {
     const finalUser = userData?.user || userData;
     setUser(finalUser);
     await saveUserSession(finalUser);
+    if (userData?.token) await saveAuthToken(userData.token);
     setCurrentScreen('main');
     setActiveTab('home');
   };
@@ -185,6 +189,7 @@ export default function App() {
     else if (key === 'groups') setActiveTab('groups');
     else if (key === 'settings') setActiveTab('settings');
     else if (key === 'promotions') setActiveTab('promotions');
+    else if (key === 'refer') setActiveTab('refer');
     else if (key === 'support') setActiveTab('support');
   };
 
@@ -280,6 +285,7 @@ export default function App() {
                 onNavigateToProfile={() => setActiveTab('profile')}
                 onNavigateToNotifications={() => setActiveTab('notifications')}
                 onNavigateToSettings={() => setActiveTab('settings')}
+                onNavigateToRefer={() => setActiveTab('refer')}
                 onLogout={handleLogout}
               />
             )}
@@ -303,6 +309,7 @@ export default function App() {
                 onNavigateToProfile={() => setActiveTab('profile')}
                 onNavigateToNotifications={() => setActiveTab('notifications')}
                 onNavigateToSettings={() => setActiveTab('settings')}
+                onNavigateToRefer={() => setActiveTab('refer')}
                 onLogout={handleLogout}
               />
             )}
@@ -362,6 +369,7 @@ export default function App() {
                 }}
                 onNavigateToNotifications={() => setActiveTab('notifications')}
                 onNavigateToSettings={() => setActiveTab('settings')}
+                onNavigateToRefer={() => setActiveTab('refer')}
                 onLogout={handleLogout}
               />
             )}
@@ -411,6 +419,7 @@ export default function App() {
                 onNavigateToProfile={() => setActiveTab('profile')}
                 onNavigateToNotifications={() => setActiveTab('notifications')}
                 onNavigateToSettings={() => setActiveTab('settings')}
+                onNavigateToRefer={() => setActiveTab('refer')}
                 onLogout={handleLogout}
               />
             )}
@@ -468,6 +477,31 @@ export default function App() {
                 onNavigateToNotifications={() => setActiveTab('notifications')}
                 onNavigateToProfile={() => setActiveTab('profile')}
                 onNavigateToSettings={() => setActiveTab('settings')}
+                onNavigateToSupport={() => setActiveTab('support')}
+                onLogout={handleLogout}
+                onBack={() => setActiveTab('home')}
+              />
+            )}
+
+            {/* Screen 11: 5-Level Refer & Earn Hub */}
+            {activeTab === 'refer' && (
+              <ReferAndEarnScreen
+                user={user}
+                onNavigateToMessages={(partner) => {
+                  if (partner && (partner.id || partner.user_id)) {
+                    setActiveChatPartner({
+                      ...partner,
+                      id: partner.id || partner.user_id,
+                    });
+                  } else {
+                    setActiveChatPartner(null);
+                  }
+                  setActiveTab('messages');
+                }}
+                onNavigateToNotifications={() => setActiveTab('notifications')}
+                onNavigateToProfile={() => setActiveTab('profile')}
+                onNavigateToSettings={() => setActiveTab('settings')}
+                onNavigateToSupport={() => setActiveTab('support')}
                 onLogout={handleLogout}
                 onBack={() => setActiveTab('home')}
               />
@@ -480,7 +514,8 @@ export default function App() {
               activeTab={
                 activeTab === 'notifications' ||
                 activeTab === 'groups' ||
-                activeTab === 'promotions'
+                activeTab === 'promotions' ||
+                activeTab === 'refer'
                   ? 'menu'
                   : activeTab
               }

@@ -41,6 +41,34 @@ export async function getUserSession() {
 }
 
 /**
+ * Persist auth JWT token for authenticated API calls
+ */
+export async function saveAuthToken(token) {
+  try {
+    if (!token) return;
+    await AsyncStorage.setItem(TOKEN_STORAGE_KEY, token);
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
+    }
+  } catch (e) {
+    console.warn('Failed to save auth token:', e);
+  }
+}
+
+export async function getAuthToken() {
+  try {
+    const val = await AsyncStorage.getItem(TOKEN_STORAGE_KEY);
+    if (val) return val;
+    if (typeof window !== 'undefined' && window.localStorage) {
+      return window.localStorage.getItem(TOKEN_STORAGE_KEY);
+    }
+  } catch (e) {
+    console.warn('Failed to retrieve auth token:', e);
+  }
+  return null;
+}
+
+/**
  * Clear user session on logout
  */
 export async function clearUserSession() {

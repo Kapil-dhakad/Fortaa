@@ -13,7 +13,23 @@ import { jwtDecode } from 'jwt-decode';
  */
 export async function authenticateWithBackend(credential, fallbackProfile = null) {
   try {
-    const payload = credential ? { credential } : fallbackProfile;
+    let savedReferralId = '';
+    try {
+      savedReferralId = (sessionStorage.getItem('fortaa_referral_id') || '').trim().toUpperCase();
+    } catch {
+      savedReferralId = '';
+    }
+
+    const payload = credential
+      ? {
+          credential,
+          ...(fallbackProfile?.accountType ? { accountType: fallbackProfile.accountType } : {}),
+          ...(savedReferralId ? { referralId: savedReferralId } : {}),
+        }
+      : {
+          ...fallbackProfile,
+          ...(savedReferralId && !fallbackProfile?.referralId ? { referralId: savedReferralId } : {}),
+        };
 
     const response = await fetch('/api/users/google-login', {
       method: 'POST',

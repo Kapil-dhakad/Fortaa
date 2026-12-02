@@ -75,7 +75,7 @@ export default function LoginScreen({ onNavigateToSignUp, onLoginSuccess }) {
     try {
       const data = await loginApi({ identifier: emailOrPhone, password });
       if (onLoginSuccess) {
-        onLoginSuccess(data.user || data);
+        onLoginSuccess(data);
       }
     } catch (err) {
       setErrorMessage(err.message || 'Invalid credentials. Please try again.');
@@ -97,7 +97,7 @@ export default function LoginScreen({ onNavigateToSignUp, onLoginSuccess }) {
 
       const data = await googleLoginApi(payload);
       if (onLoginSuccess) {
-        onLoginSuccess(data.user || data);
+        onLoginSuccess(data);
       }
     } catch (err) {
       Alert.alert('Google Sign-In Failed', err.message || 'Google authentication failed.');

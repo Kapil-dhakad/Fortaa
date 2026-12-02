@@ -55,9 +55,12 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_visibility VARCHAR(50) DEFAUL
 ALTER TABLE users ADD COLUMN IF NOT EXISTS user_settings JSONB DEFAULT '{}'::jsonb;
 ALTER TABLE users ADD COLUMN IF NOT EXISTS role VARCHAR(50) DEFAULT 'user';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS referred_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS wallet_balance NUMERIC(10, 2) DEFAULT 0.00;
 
 CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
 CREATE INDEX IF NOT EXISTS idx_users_member_id ON users(member_id);
+CREATE INDEX IF NOT EXISTS idx_users_referred_by ON users(referred_by_user_id);
 
 -- Posts Table for User Dashboard Feed
 CREATE TABLE IF NOT EXISTS posts (
@@ -387,6 +390,66 @@ CREATE TABLE IF NOT EXISTS account_deletion_requests (
 );
 
 CREATE INDEX IF NOT EXISTS idx_account_deletion_email ON account_deletion_requests(email);
+
+-- Referral Level Commission Configuration (Levels 1 to 5)
+CREATE TABLE IF NOT EXISTS referral_level_config (
+  level INTEGER PRIMARY KEY CHECK (level BETWEEN 1 AND 5),
+  amount NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
+  label VARCHAR(100) NOT NULL,
+  is_active BOOLEAN DEFAULT TRUE,
+  min_withdrawal NUMERIC(10, 2) DEFAULT 100.00,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Referral Commissions Ledger (Strict 1 payout per source user per level)
+CREATE TABLE IF NOT EXISTS referral_commissions (
+  id SERIAL PRIMARY KEY,
+  beneficiary_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  source_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  level INTEGER NOT NULL CHECK (level BETWEEN 1 AND 5),
+  amount NUMERIC(10, 2) NOT NULL,
+  status VARCHAR(30) DEFAULT 'credited',
+  note TEXT,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(source_user_id, level)
+);
+
+CREATE INDEX IF NOT EXISTS idx_ref_commissions_beneficiary ON referral_commissions(beneficiary_user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ref_commissions_source ON referral_commissions(source_user_id);
+
+-- Wallet Transactions Ledger
+CREATE TABLE IF NOT EXISTS wallet_transactions (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  type VARCHAR(30) NOT NULL,
+  amount NUMERIC(10, 2) NOT NULL,
+  balance_after NUMERIC(10, 2) NOT NULL,
+  reference_type VARCHAR(50),
+  reference_id INTEGER,
+  description TEXT,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_wallet_tx_user ON wallet_transactions(user_id, created_at DESC);
+
+-- User Withdrawal / Payout Requests
+CREATE TABLE IF NOT EXISTS payout_requests (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  amount NUMERIC(10, 2) NOT NULL,
+  method VARCHAR(30) DEFAULT 'upi',
+  upi_id VARCHAR(150),
+  account_holder VARCHAR(150),
+  bank_account VARCHAR(100),
+  ifsc_code VARCHAR(30),
+  status VARCHAR(30) DEFAULT 'pending',
+  admin_note TEXT,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  processed_at TIMESTAMP WITH TIME ZONE
+);
+
+CREATE INDEX IF NOT EXISTS idx_payout_requests_user ON payout_requests(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_payout_requests_status ON payout_requests(status, created_at DESC);
 `;
 
 /**
@@ -483,6 +546,30 @@ async function seedDashboardData(client) {
         console.log(`✅ [PostgreSQL] Updated ${adminEmail} to admin role.`);
       }
     }
+
+    // 8. Seed 5-Level Referral Commission Config (Level 1: ₹10, Level 2: ₹5, Level 3: ₹3, Level 4: ₹1, Level 5: ₹1)
+    await client.query(`
+      INSERT INTO referral_level_config (level, amount, label, is_active, min_withdrawal)
+      VALUES
+        (1, 10.00, 'Direct Invite (Level 1)', true, 100.00),
+        (2, 5.00,  '2nd Level Network',       true, 100.00),
+        (3, 3.00,  '3rd Level Network',       true, 100.00),
+        (4, 1.00,  '4th Level Network',       true, 100.00),
+        (5, 1.00,  '5th Level Network',       true, 100.00)
+      ON CONFLICT (level) DO NOTHING;
+    `);
+
+    // 9. Backfill referred_by_user_id from legacy referral_id where applicable
+    await client.query(`
+      UPDATE users u
+      SET referred_by_user_id = sponsor.id
+      FROM users sponsor
+      WHERE u.referred_by_user_id IS NULL
+        AND u.referral_id IS NOT NULL
+        AND TRIM(u.referral_id) != ''
+        AND sponsor.id != u.id
+        AND LOWER(TRIM(sponsor.member_id)) = LOWER(TRIM(u.referral_id));
+    `);
   } catch (seedErr) {
     console.error('⚠️ [PostgreSQL] Seeding error:', seedErr.message);
   }

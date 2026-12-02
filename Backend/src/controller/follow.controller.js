@@ -636,7 +636,7 @@ async function getUserSocialCounts(req, res) {
       db.query("SELECT COUNT(*) FROM follows WHERE follower_id = $1 AND (status = 'accepted' OR status IS NULL)", [userId]),
       db.query('SELECT COUNT(*) FROM posts WHERE user_id = $1', [userId]),
       memberId
-        ? db.query('SELECT COUNT(*) FROM users WHERE referral_id = $1', [memberId])
+        ? db.query('SELECT COUNT(*) FROM users WHERE LOWER(TRIM(referral_id)) = LOWER(TRIM($1))', [memberId])
         : Promise.resolve({ rows: [{ count: 0 }] }),
     ]);
 

@@ -491,6 +491,7 @@ export default function DashboardScreen({
   onNavigateToProfile,
   onNavigateToNotifications,
   onNavigateToSettings,
+  onNavigateToRefer,
   onLogout,
 }) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -1164,6 +1165,35 @@ export default function DashboardScreen({
           </View>
         </View>
 
+        {/* 3.5 Refer & Earn Promo Banner */}
+        {onNavigateToRefer && (
+          <TouchableOpacity
+            activeOpacity={0.9}
+            onPress={onNavigateToRefer}
+            style={styles.referBannerWrap}
+          >
+            <LinearGradient
+              colors={['#420191', '#5A2CE4', '#9E04C3']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.referBannerCard}
+            >
+              <View style={styles.referBannerLeft}>
+                <View style={styles.referIconCircle}>
+                  <Feather name="gift" size={18} color="#FFFFFF" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.referBannerTitle}>Refer &amp; Earn</Text>
+                  <Text style={styles.referBannerSub}>Invite friends · ₹10 + 5-level bonus</Text>
+                </View>
+              </View>
+              <View style={styles.referBannerBtn}>
+                <Text style={styles.referBannerBtnText}>Invite ›</Text>
+              </View>
+            </LinearGradient>
+          </TouchableOpacity>
+        )}
+
         {/* 4. Real Feed Posts */}
         {loading ? (
           <View style={styles.loadingBox}>
@@ -1632,6 +1662,55 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
   btnPostText: { fontSize: 12.5, fontWeight: '700', color: '#FFFFFF' },
+  referBannerWrap: {
+    marginHorizontal: 12,
+    marginTop: 2,
+    marginBottom: 8,
+  },
+  referBannerCard: {
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  referBannerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    flex: 1,
+  },
+  referIconCircle: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  referBannerTitle: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  referBannerSub: {
+    fontSize: 11.5,
+    color: 'rgba(255, 255, 255, 0.88)',
+    marginTop: 1,
+  },
+  referBannerBtn: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 9,
+  },
+  referBannerBtnText: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#420191',
+  },
 
   // Feed Posts
   loadingBox: { alignItems: 'center', paddingVertical: 40, gap: 10 },

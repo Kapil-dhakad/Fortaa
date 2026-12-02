@@ -14,6 +14,7 @@ const adminRouter = require('./routes/admin.route');
 const storyRouter = require('./routes/story.route');
 const supportRouter = require('./routes/support.route');
 const accountTypeRouter = require('./routes/accountType.route');
+const referralRouter = require('./routes/referral.route');
 const compression = require('compression');
 
 const app = express();
@@ -44,6 +45,7 @@ app.use('/api/admin', adminRouter);
 app.use('/api/stories', storyRouter);
 app.use('/api/support', supportRouter);
 app.use('/api/account-types', accountTypeRouter);
+app.use('/api/referrals', referralRouter);
 
 // 1.5 Serve local uploaded files (chat attachments, etc.)
 const uploadsDir = path.join(__dirname, '../uploads');

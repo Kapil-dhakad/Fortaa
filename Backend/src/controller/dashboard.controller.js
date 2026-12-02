@@ -161,7 +161,7 @@ async function getDashboardOverview(req, res) {
         db.query('SELECT COUNT(*) FROM follows WHERE following_id = $1', [activeUserId]),
         db.query('SELECT COUNT(*) FROM follows WHERE follower_id = $1', [activeUserId]),
         user?.member_id
-          ? db.query('SELECT COUNT(*) FROM users WHERE referral_id = $1', [user.member_id])
+          ? db.query('SELECT COUNT(*) FROM users WHERE LOWER(TRIM(referral_id)) = LOWER(TRIM($1))', [user.member_id])
           : Promise.resolve({ rows: [{ count: 0 }] }),
       ]);
 

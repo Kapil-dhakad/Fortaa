@@ -3,7 +3,14 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const db = require('../db/db');
-const { sendOtpEmail, sendWelcomeEmail, handleProfileViewNotification } = require('../services/email.service');
+const { sendOtpEmail, sendWelcomeEmail, handleProfileViewNotification, sendPlatformInviteEmail } = require('../services/email.service');
+const { linkSponsorAndDistribute } = require('../services/referral.service');
+
+function normalizeReferralId(val) {
+  if (!val) return null;
+  const trimmed = String(val).trim().toUpperCase();
+  return trimmed || null;
+}
 const { sendWhatsAppOtp: sendWhatsAppOtpMessage, sendWhatsAppWelcomeMessage, formatPhoneNumber } = require('../services/whatsapp.service');
 
 /**
@@ -80,7 +87,7 @@ async function registerUser(req, res) {
       whatsappNumber: whatsappNumber || '',
       dob: dob || null,
       gender: gender || null,
-      referralId: referralId || null,
+      referralId: normalizeReferralId(referralId),
       businessName: businessName || null,
       companyBrand: companyBrand || null,
       businessCategory: businessCategory || null,
@@ -95,7 +102,10 @@ async function registerUser(req, res) {
       avatarUrl: avatarUrl || avatar_url || null,
     });
 
-   
+    if (referralId) {
+      await linkSponsorAndDistribute(user._id || user.id, normalizeReferralId(referralId));
+    }
+
     const token = jwt.sign(
       { id: user._id, memberId: user.member_id },
       process.env.JWT_SECRET || 'fortaa_super_secret_jwt_key_2026',
@@ -593,7 +603,7 @@ async function updateUserProfile(req, res) {
           businessCategory || business_category || null,
           designation || null,
           whatsappNumber || null,
-          referralId || null,
+          normalizeReferralId(referralId),
           govtIdUrl || null,
           visibilityVal,
           coverUrl || cover_url || null,
@@ -604,6 +614,10 @@ async function updateUserProfile(req, res) {
 
       if (updateRes.rows.length === 0) {
         return res.status(404).json({ success: false, message: 'User not found' });
+      }
+
+      if (referralId) {
+        await linkSponsorAndDistribute(userId, normalizeReferralId(referralId));
       }
 
       return res.status(200).json({
@@ -644,7 +658,7 @@ async function getUserTeam(req, res) {
                   COALESCE(designation, 'Leader') as designation,
                   COALESCE(company_brand, 'Fortaa') as company_brand
            FROM users
-           WHERE referral_id = $1
+           WHERE LOWER(TRIM(referral_id)) = LOWER(TRIM($1))
            ORDER BY id DESC`,
           [memberId]
         );
@@ -1158,6 +1172,88 @@ async function requestAccountDeletion(req, res) {
   }
 }
 
+/**
+ * Send a platform invitation email on behalf of the authenticated user
+ */
+async function sendPlatformInvite(req, res) {
+  try {
+    const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
+    const personalNote = String(req.body?.message || req.body?.note || '').trim().slice(0, 300);
+    const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+
+    if (!cleanEmail || !emailRegex.test(cleanEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please enter a valid email address.',
+      });
+    }
+
+    const inviter = await userModel.findById(req.userId);
+    if (!inviter) {
+      return res.status(404).json({
+        success: false,
+        message: 'Inviter account not found.',
+      });
+    }
+
+    if (inviter.email && inviter.email.toLowerCase() === cleanEmail) {
+      return res.status(400).json({
+        success: false,
+        message: 'You cannot send an invite to your own email address.',
+      });
+    }
+
+    const existingUser = await userModel.findOne({ email: cleanEmail });
+    if (existingUser) {
+      return res.status(409).json({
+        success: false,
+        alreadyRegistered: true,
+        message: 'This person is already registered on Fortaa.',
+      });
+    }
+
+    const referralCode = inviter.member_id || (inviter.id ? `FT-${inviter.id}` : 'FORTAA');
+    const rawOrigin = String(req.body?.origin || req.headers.origin || '').trim();
+    const safeOrigin = /^https?:\/\/[a-zA-Z0-9.-]+(:\d+)?$/.test(rawOrigin)
+      ? rawOrigin
+      : 'https://fortaa.com';
+    const inviteLink = `${safeOrigin}/signup?ref=${encodeURIComponent(referralCode)}`;
+
+    const mailResult = await sendPlatformInviteEmail({
+      toEmail: cleanEmail,
+      inviterName: inviter.name || 'A Fortaa Leader',
+      inviterCompany: inviter.company_brand || inviter.business_name || 'Fortaa',
+      inviterDesignation: inviter.designation || 'Leader',
+      referralCode,
+      inviteLink,
+      personalNote,
+    });
+
+    if (!mailResult.success) {
+      return res.status(502).json({
+        success: false,
+        message: 'Could not send invitation email right now. You can still share your invite link directly.',
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      simulated: Boolean(mailResult.simulated),
+      message: mailResult.simulated
+        ? `Invite ready for ${cleanEmail}! (Email logged on dev server — share link directly too.)`
+        : `Invitation sent to ${cleanEmail}!`,
+      referralCode,
+      inviteLink,
+    });
+  } catch (err) {
+    console.error('[sendPlatformInvite Error]:', err);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to process invitation.',
+    });
+  }
+}
+
 module.exports = {
   registerUser,
   loginUser,
@@ -1176,4 +1272,5 @@ module.exports = {
   changePassword,
   deleteAccount,
   requestAccountDeletion,
+  sendPlatformInvite,
 };

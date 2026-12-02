@@ -39,6 +39,7 @@ export default function MenuBottomSheet({
     { key: 'leaders', label: 'Leaders', icon: 'users', iconFamily: 'Feather' },
     { key: 'notifications', label: 'Notifications', icon: 'bell', iconFamily: 'Feather' },
     { key: 'promotions', label: 'Promotions', icon: 'tag', iconFamily: 'Feather' },
+    { key: 'refer', label: 'Refer & Earn', icon: 'gift', iconFamily: 'Feather' },
     { key: 'messages', label: 'Messages', icon: 'message-square', iconFamily: 'Feather' },
     { key: 'groups', label: 'Groups', icon: 'users', iconFamily: 'Feather' },
     { key: 'settings', label: 'Settings', icon: 'settings', iconFamily: 'Feather' },
@@ -281,6 +282,19 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#1E293B',
     flex: 1,
+  },
+  rewardBadge: {
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  rewardBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#047857',
   },
   footerContainer: {
     paddingHorizontal: 16,

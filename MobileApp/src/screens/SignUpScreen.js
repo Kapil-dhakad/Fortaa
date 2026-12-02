@@ -35,6 +35,7 @@ export default function SignUpScreen({ onNavigateToLogin, onRegisterSuccess }) {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [gender, setGender] = useState('Male');
+  const [referralId, setReferralId] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -157,6 +158,7 @@ export default function SignUpScreen({ onNavigateToLogin, onRegisterSuccess }) {
       whatsappNumber: whatsappNumber.trim() || mobileNumber.trim(),
       password,
       gender,
+      referralId: referralId.trim().toUpperCase(),
       agreeTerms,
     };
 
@@ -164,7 +166,7 @@ export default function SignUpScreen({ onNavigateToLogin, onRegisterSuccess }) {
       const data = await registerApi(payload);
       Alert.alert('Success 🎉', 'Account created successfully! You are now logged in.');
       if (onRegisterSuccess) {
-        onRegisterSuccess(data.user || data);
+        onRegisterSuccess(data);
       } else {
         onNavigateToLogin();
       }
@@ -604,6 +606,22 @@ export default function SignUpScreen({ onNavigateToLogin, onRegisterSuccess }) {
                       color="#BC45F8"
                     />
                   </TouchableOpacity>
+                </View>
+              </View>
+
+              {/* Referral / Sponsor Code (Optional) */}
+              <View style={styles.fieldBlock}>
+                <Text style={styles.fieldLabel}>Referral / Sponsor Code (Optional)</Text>
+                <View style={styles.inputWrapper}>
+                  <Feather name="gift" size={18} color="#232356" style={styles.inputIconLeft} />
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="Enter inviter member code (if invited)"
+                    placeholderTextColor="rgba(35, 35, 86, 0.65)"
+                    value={referralId}
+                    onChangeText={(text) => setReferralId(text.toUpperCase())}
+                    autoCapitalize="characters"
+                  />
                 </View>
               </View>
 
