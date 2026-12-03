@@ -450,6 +450,73 @@ CREATE TABLE IF NOT EXISTS payout_requests (
 
 CREATE INDEX IF NOT EXISTS idx_payout_requests_user ON payout_requests(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_payout_requests_status ON payout_requests(status, created_at DESC);
+
+-- Global Google AdMob / AdSense & Sponsored Ads Configuration (Singleton id=1)
+CREATE TABLE IF NOT EXISTS ad_settings (
+  id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  ads_enabled BOOLEAN DEFAULT TRUE,
+  test_mode BOOLEAN DEFAULT TRUE,
+  web_ads_enabled BOOLEAN DEFAULT TRUE,
+  mobile_ads_enabled BOOLEAN DEFAULT TRUE,
+  feed_ad_interval INTEGER DEFAULT 6 CHECK (feed_ad_interval BETWEEN 2 AND 30),
+  story_ad_interval INTEGER DEFAULT 3 CHECK (story_ad_interval BETWEEN 1 AND 20),
+  story_ad_cooldown_sec INTEGER DEFAULT 60 CHECK (story_ad_cooldown_sec BETWEEN 10 AND 600),
+  story_ad_mode VARCHAR(30) DEFAULT 'hybrid',
+  adsense_client_id VARCHAR(120) DEFAULT 'ca-pub-9796115667009347',
+  adsense_feed_slot_id VARCHAR(120) DEFAULT '',
+  adsense_feed_layout_key VARCHAR(120) DEFAULT '',
+  adsense_sidebar_slot_id VARCHAR(120) DEFAULT '',
+  admob_android_app_id VARCHAR(140) DEFAULT 'ca-app-pub-3940256099942544~3347511713',
+  admob_android_feed_unit_id VARCHAR(140) DEFAULT '',
+  admob_android_story_unit_id VARCHAR(140) DEFAULT '',
+  admob_android_interstitial_unit_id VARCHAR(140) DEFAULT '',
+  admob_ios_app_id VARCHAR(140) DEFAULT 'ca-app-pub-3940256099942544~1458002511',
+  admob_ios_feed_unit_id VARCHAR(140) DEFAULT '',
+  admob_ios_story_unit_id VARCHAR(140) DEFAULT '',
+  admob_ios_interstitial_unit_id VARCHAR(140) DEFAULT '',
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Direct / House / Fallback Sponsored Campaigns (Feed Posts & Story Slides)
+CREATE TABLE IF NOT EXISTS sponsored_campaigns (
+  id SERIAL PRIMARY KEY,
+  title VARCHAR(180) NOT NULL,
+  headline VARCHAR(240),
+  description TEXT,
+  advertiser_name VARCHAR(120) NOT NULL,
+  advertiser_badge VARCHAR(60) DEFAULT 'Sponsored',
+  advertiser_avatar_url TEXT,
+  media_url TEXT,
+  media_type VARCHAR(20) DEFAULT 'image',
+  cta_text VARCHAR(50) DEFAULT 'Learn More',
+  target_url TEXT NOT NULL,
+  placement VARCHAR(30) DEFAULT 'both',
+  platform VARCHAR(20) DEFAULT 'all',
+  priority INTEGER DEFAULT 10,
+  is_active BOOLEAN DEFAULT TRUE,
+  impressions_count INTEGER DEFAULT 0,
+  clicks_count INTEGER DEFAULT 0,
+  starts_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  ends_at TIMESTAMP WITH TIME ZONE,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_sponsored_campaigns_active ON sponsored_campaigns(is_active, priority DESC, created_at DESC);
+
+-- Ad Impressions & Clicks Analytics Log
+CREATE TABLE IF NOT EXISTS ad_events (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  campaign_id INTEGER REFERENCES sponsored_campaigns(id) ON DELETE SET NULL,
+  event_type VARCHAR(20) NOT NULL,
+  source VARCHAR(30) NOT NULL,
+  placement VARCHAR(30) NOT NULL,
+  platform VARCHAR(20) NOT NULL,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_ad_events_created ON ad_events(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ad_events_campaign ON ad_events(campaign_id);
 `;
 
 /**
@@ -570,6 +637,70 @@ async function seedDashboardData(client) {
         AND sponsor.id != u.id
         AND LOWER(TRIM(sponsor.member_id)) = LOWER(TRIM(u.referral_id));
     `);
+
+    // 10. Seed default AdMob / AdSense configuration row
+    await client.query(`
+      INSERT INTO ad_settings (
+        id, ads_enabled, test_mode, web_ads_enabled, mobile_ads_enabled,
+        feed_ad_interval, story_ad_interval, story_ad_cooldown_sec, story_ad_mode,
+        adsense_client_id, admob_android_app_id, admob_ios_app_id
+      )
+      VALUES (
+        1, true, true, true, true,
+        6, 3, 60, 'hybrid',
+        'ca-pub-9796115667009347',
+        'ca-app-pub-3940256099942544~3347511713',
+        'ca-app-pub-3940256099942544~1458002511'
+      )
+      ON CONFLICT (id) DO NOTHING;
+    `);
+
+    await client.query(`
+      UPDATE ad_settings
+      SET adsense_client_id = 'ca-pub-9796115667009347'
+      WHERE id = 1 AND (adsense_client_id IS NULL OR TRIM(adsense_client_id) = '');
+    `);
+
+    // 11. Seed sample Sponsored Campaigns for Test Mode / Direct Story & Feed Fallback
+    const campCount = await client.query('SELECT COUNT(*) FROM sponsored_campaigns');
+    if (parseInt(campCount.rows[0].count, 10) === 0) {
+      await client.query(`
+        INSERT INTO sponsored_campaigns (
+          title, headline, description, advertiser_name, advertiser_badge,
+          media_type, cta_text, target_url, placement, platform, priority, is_active
+        )
+        VALUES
+        (
+          'Fortaa Partner Growth Program',
+          'Invite 10 Active Leaders & Unlock 5-Level Team Wallet Rewards',
+          'Earn instant bonus across 5 network levels when your invited team joins Fortaa. Zero joining fee, direct UPI payout.',
+          'Fortaa Business',
+          'Sponsored',
+          'image',
+          'Refer & Earn',
+          '/refer-and-earn',
+          'both',
+          'all',
+          20,
+          true
+        ),
+        (
+          'Feature Your Brand on Fortaa Stories & Feed',
+          'Reach Direct Selling Leaders Across India With Native Promotions',
+          'Promote your wellness brand, franchise opportunity, or leadership summit right inside Fortaa stories and user feeds.',
+          'Fortaa Promotions',
+          'Sponsored · Partner Ad',
+          'image',
+          'Explore Promotions',
+          '/promotions',
+          'both',
+          'all',
+          10,
+          true
+        )
+      `);
+      console.log('✅ [PostgreSQL] Seeded initial sponsored ad campaigns.');
+    }
   } catch (seedErr) {
     console.error('⚠️ [PostgreSQL] Seeding error:', seedErr.message);
   }

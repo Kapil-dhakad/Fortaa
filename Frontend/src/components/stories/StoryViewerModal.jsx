@@ -11,6 +11,8 @@ import {
 } from '../../services/story.service';
 import { fetchConversations, sendChatMessageHttp } from '../../services/message.service';
 import { emitSendMessage } from '../../services/socket.service';
+import { fetchPublicAdConfig } from '../../services/ads.service';
+import WebSponsoredStorySlide from '../ads/WebSponsoredStorySlide';
 import userAvatarImg from '../../assets/dashboard/user_avatar_rahul.png';
 import './StoryViewerModal.css';
 
@@ -61,6 +63,13 @@ export default function StoryViewerModal({
   const [pollStates, setPollStates] = useState({});
   const [isVideoBuffering, setIsVideoBuffering] = useState(false);
 
+  // Story Ads state (Instagram-style Sponsored Story Slides between story groups)
+  const [adBundle, setAdBundle] = useState({ config: null, campaigns: [] });
+  const [activeStoryAd, setActiveStoryAd] = useState(null); // { campaign, nextGroupIndex }
+  const groupsSinceAdRef = useRef(0);
+  const lastStoryAdAtRef = useRef(0);
+  const storyAdCursorRef = useRef(0);
+
   const videoRef = useRef(null);
   const pressTimerRef = useRef(null);
   const isLongPressRef = useRef(false);
@@ -80,6 +89,13 @@ export default function StoryViewerModal({
       setReplyFeedback('');
       setSharedStatus({});
       setCopiedLink(false);
+      setActiveStoryAd(null);
+
+      fetchPublicAdConfig('web').then((res) => {
+        if (res?.config) {
+          setAdBundle(res);
+        }
+      });
 
       // Immediately pause all external background videos (e.g. Feed videos)
       const allVids = document.querySelectorAll('video');
@@ -125,8 +141,28 @@ export default function StoryViewerModal({
     recordStoryView(currentStory.id, currentUserId);
   }, [isOpen, currentStory?.id, currentStory?.user_id, currentUserId]);
 
-  // Navigate to Next Story / Next User
+  const advanceAfterStoryAd = useCallback(() => {
+    setActiveStoryAd((prevAd) => {
+      if (!prevAd) return null;
+      const targetGroup = prevAd.nextGroupIndex;
+      setProgress(0);
+      if (targetGroup < storyGroupsRef.current.length) {
+        setGroupIndex(targetGroup);
+        setStoryIndex(0);
+      } else {
+        onClose?.();
+      }
+      return null;
+    });
+  }, [onClose]);
+
+  // Navigate to Next Story / Next User (with Policy-safe Story Ad injection between groups)
   const handleNext = useCallback(() => {
+    if (activeStoryAd) {
+      advanceAfterStoryAd();
+      return;
+    }
+
     setShowMenu(false);
     setShowViewersSheet(false);
     setProgress(0);
@@ -140,12 +176,45 @@ export default function StoryViewerModal({
     if (sIdx < sList.length - 1) {
       setStoryIndex(sIdx + 1);
     } else if (gIdx < gList.length - 1) {
-      setGroupIndex(gIdx + 1);
+      const nextGroupIdx = gIdx + 1;
+      const cfg = adBundle?.config;
+      const storyCampaigns = (adBundle?.campaigns || []).filter(
+        (c) =>
+          c &&
+          c.is_active !== false &&
+          ['story', 'both'].includes(c.placement || 'both') &&
+          ['all', 'web'].includes(c.platform || 'all')
+      );
+
+      groupsSinceAdRef.current += 1;
+      const interval = Math.max(1, Number(cfg?.storyAdInterval) || 3);
+      const cooldownMs = Math.max(10, Number(cfg?.storyAdCooldownSec) || 60) * 1000;
+      const cooldownReady = Date.now() - lastStoryAdAtRef.current >= cooldownMs;
+
+      if (
+        cfg?.adsEnabled &&
+        cfg?.webAdsEnabled &&
+        storyCampaigns.length > 0 &&
+        groupsSinceAdRef.current >= interval &&
+        cooldownReady
+      ) {
+        const picked = storyCampaigns[storyAdCursorRef.current % storyCampaigns.length];
+        storyAdCursorRef.current += 1;
+        groupsSinceAdRef.current = 0;
+        lastStoryAdAtRef.current = Date.now();
+        if (videoRef.current && !videoRef.current.paused) {
+          try { videoRef.current.pause(); } catch {}
+        }
+        setActiveStoryAd({ campaign: picked, nextGroupIndex: nextGroupIdx });
+        return;
+      }
+
+      setGroupIndex(nextGroupIdx);
       setStoryIndex(0);
     } else {
       onClose?.();
     }
-  }, [onClose]);
+  }, [activeStoryAd, adBundle, advanceAfterStoryAd, onClose]);
 
   // Navigate to Previous Story / Previous User
   const handlePrev = useCallback(() => {
@@ -171,7 +240,7 @@ export default function StoryViewerModal({
 
   // Timer loop for auto-progressing slides (White line progresses to 100% -> auto next story/user)
   useEffect(() => {
-    if (!isOpen || !currentStory || isPaused || showViewersSheet || showShareSheet || showMenu || replyText.trim().length > 0) {
+    if (!isOpen || !currentStory || activeStoryAd || isPaused || showViewersSheet || showShareSheet || showMenu || replyText.trim().length > 0) {
       return;
     }
 
@@ -231,7 +300,7 @@ export default function StoryViewerModal({
     return () => {
       clearInterval(intervalId);
     };
-  }, [isOpen, currentStory?.id, currentStory?.media_type, isPaused, showViewersSheet, showShareSheet, showMenu, replyText, handleNext]);
+  }, [isOpen, currentStory?.id, currentStory?.media_type, activeStoryAd, isPaused, showViewersSheet, showShareSheet, showMenu, replyText, handleNext]);
 
   if (!isOpen || !currentStory) return null;
 
@@ -530,12 +599,25 @@ export default function StoryViewerModal({
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         style={{
-          background:
-            currentStory.media_type === 'photo' || currentStory.media_type === 'video'
-              ? '#000000'
-              : currentStory.background_style || 'linear-gradient(135deg, #6366F1, #9333EA)',
+          background: activeStoryAd
+            ? '#0F0728'
+            : currentStory.media_type === 'photo' || currentStory.media_type === 'video'
+            ? '#000000'
+            : currentStory.background_style || 'linear-gradient(135deg, #6366F1, #9333EA)',
         }}
       >
+        {activeStoryAd ? (
+          <WebSponsoredStorySlide
+            key={activeStoryAd.campaign?.id || 'web-story-ad'}
+            campaign={activeStoryAd.campaign}
+            currentUserId={currentUserId}
+            isPaused={isPaused}
+            onComplete={advanceAfterStoryAd}
+            onSkip={advanceAfterStoryAd}
+            onCloseViewer={onClose}
+          />
+        ) : (
+          <>
         {/* Floating Heart Burst on Like */}
         {showHeartBurst && (
           <div className="svm-floating-heart-burst">
@@ -1085,6 +1167,8 @@ export default function StoryViewerModal({
               )}
             </div>
           </div>
+        )}
+          </>
         )}
       </div>
     </div>

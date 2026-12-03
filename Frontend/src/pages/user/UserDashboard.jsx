@@ -19,6 +19,8 @@ import JoinGroupModal from '../../components/modals/JoinGroupModal';
 import NotificationDropdown from '../../components/notifications/NotificationDropdown';
 import AuthGateModal from '../../components/auth/AuthGateModal';
 import StoriesBar from '../../components/stories/StoriesBar';
+import WebAdSlotCard from '../../components/ads/WebAdSlotCard';
+import { fetchPublicAdConfig } from '../../services/ads.service';
 
 // Upload & Dashboard APIs
 import { uploadSingleImage, uploadSingleVideo } from '../../services/upload.service';
@@ -858,6 +860,13 @@ export function PostPoll({ pollData, postId, onVote, currentUserId }) {
   );
 }
 
+function shouldRenderFeedAd(postIndex, totalCount, interval = 6) {
+  const safeInterval = Math.max(2, Number(interval) || 6);
+  if ((postIndex + 1) % safeInterval === 0) return true;
+  if (totalCount >= 2 && totalCount < safeInterval && postIndex === totalCount - 1) return true;
+  return false;
+}
+
 export default function UserDashboard() {
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState('Home');
@@ -1032,6 +1041,7 @@ export default function UserDashboard() {
   const [unreadNotifCount, setUnreadNotifCount] = useState(0);
   const [notifOpen, setNotifOpen] = useState(false);
   const [mobileMoreMenuOpen, setMobileMoreMenuOpen] = useState(false);
+  const [adBundle, setAdBundle] = useState({ config: null, campaigns: [] });
 
   // Sync real-time message and notification counts for mobile header
   useEffect(() => {
@@ -1082,6 +1092,10 @@ export default function UserDashboard() {
     const initialId = storedUser?.id || profile?.id || 1;
 
     // 🚀 Instantly fetch posts in parallel (0 delay, does not wait for profile/overview)
+    fetchPublicAdConfig('web').then((res) => {
+      if (isMounted && res?.config) setAdBundle(res);
+    });
+
     fetchPosts(initialId)
       .then((livePosts) => {
         if (!isMounted) return;
@@ -2153,6 +2167,16 @@ export default function UserDashboard() {
                           navigate={navigate}
                         />
                       )}
+                      {/* Google AdSense / Sponsored Native Feed Slot */}
+                      {shouldRenderFeedAd(pIdx, displayedPosts.length, adBundle.config?.feedAdInterval) && (
+                        <WebAdSlotCard
+                          config={adBundle.config}
+                          campaigns={adBundle.campaigns}
+                          placement="feed"
+                          slotIndex={Math.floor((pIdx + 1) / Math.max(2, Number(adBundle.config?.feedAdInterval) || 6))}
+                          currentUserId={profile.id}
+                        />
+                      )}
                     </React.Fragment>
                   ))}
                   {!searchQuery?.trim() && visiblePostCount < filteredPosts.length && (
@@ -2287,6 +2311,15 @@ export default function UserDashboard() {
             </div>
             <button className="ud-btn-view-all-wide">View All →</button>
           </div>
+
+          {/* Google AdSense / Sponsored Sidebar Card */}
+          <WebAdSlotCard
+            config={adBundle.config}
+            campaigns={adBundle.campaigns}
+            placement="sidebar"
+            slotIndex={0}
+            currentUserId={profile.id}
+          />
 
           {/* Upcoming Events (Figma Frame 44) */}
           <div className="ud-right-box ud-events-box">
@@ -2922,6 +2955,16 @@ export default function UserDashboard() {
                       pendingIds={pendingIds}
                       onToggleFollow={handleToggleFollow}
                       navigate={navigate}
+                    />
+                  )}
+                  {/* Google AdSense / Sponsored Mobile Web Feed Slot */}
+                  {shouldRenderFeedAd(pIdx, displayedPosts.length, adBundle.config?.feedAdInterval) && (
+                    <WebAdSlotCard
+                      config={adBundle.config}
+                      campaigns={adBundle.campaigns}
+                      placement="feed"
+                      slotIndex={Math.floor((pIdx + 1) / Math.max(2, Number(adBundle.config?.feedAdInterval) || 6))}
+                      currentUserId={profile.id}
                     />
                   )}
                 </React.Fragment>

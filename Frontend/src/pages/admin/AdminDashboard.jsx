@@ -61,6 +61,7 @@ import {
 import AdminSupportChatModal from '../../components/admin/AdminSupportChatModal';
 import AdminAccountTypesModal from '../../components/admin/AdminAccountTypesModal';
 import AdminReferralPayoutsModal from '../../components/admin/AdminReferralPayoutsModal';
+import AdminAdManagerModal from '../../components/admin/AdminAdManagerModal';
 import { fetchUnreadSupportCount } from '../../services/support.service';
 
 export default function AdminDashboard() {
@@ -75,6 +76,7 @@ export default function AdminDashboard() {
   const [unreadSupportCount, setUnreadSupportCount] = useState(0);
   const [accountTypesModalOpen, setAccountTypesModalOpen] = useState(false);
   const [referralPayoutsOpen, setReferralPayoutsOpen] = useState(false);
+  const [adManagerOpen, setAdManagerOpen] = useState(false);
 
   const loadUnreadSupport = useCallback(async () => {
     try {
@@ -720,6 +722,17 @@ export default function AdminDashboard() {
                   >
                     <FiGift size={14} className="adm-sub-icon" /> Refer &amp; Earn Payouts
                   </button>
+                  <button
+                    type="button"
+                    className="adm-nav-sublink"
+                    style={{ background: 'none', border: 'none', width: '100%', textAlign: 'left', cursor: 'pointer' }}
+                    onClick={() => {
+                      setAdManagerOpen(true);
+                      setMobileMenuOpen(false);
+                    }}
+                  >
+                    <FiTrendingUp size={14} className="adm-sub-icon" /> Google Ads &amp; Monetization
+                  </button>
                 </div>
               )}
             </div>
@@ -1219,6 +1232,12 @@ export default function AdminDashboard() {
       <AdminReferralPayoutsModal
         isOpen={referralPayoutsOpen}
         onClose={() => setReferralPayoutsOpen(false)}
+      />
+
+      {/* Admin Google Ads & Monetization Control Center Modal */}
+      <AdminAdManagerModal
+        isOpen={adManagerOpen}
+        onClose={() => setAdManagerOpen(false)}
       />
     </div>
   );

@@ -15,6 +15,8 @@ const storyRouter = require('./routes/story.route');
 const supportRouter = require('./routes/support.route');
 const accountTypeRouter = require('./routes/accountType.route');
 const referralRouter = require('./routes/referral.route');
+const adsRouter = require('./routes/ads.route');
+const { getAdsTxt, getAppAdsTxt } = require('./controller/ads.controller');
 const compression = require('compression');
 
 const app = express();
@@ -46,6 +48,11 @@ app.use('/api/stories', storyRouter);
 app.use('/api/support', supportRouter);
 app.use('/api/account-types', accountTypeRouter);
 app.use('/api/referrals', referralRouter);
+app.use('/api/ads', adsRouter);
+
+// Dynamic Google AdSense / AdMob verification files
+app.get('/ads.txt', getAdsTxt);
+app.get('/app-ads.txt', getAppAdsTxt);
 
 // 1.5 Serve local uploaded files (chat attachments, etc.)
 const uploadsDir = path.join(__dirname, '../uploads');

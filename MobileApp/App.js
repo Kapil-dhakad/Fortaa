@@ -41,14 +41,16 @@ import {
   clearUserSession,
   saveAuthToken,
 } from './src/services/authStorage';
+import { initializeAdMobSdk } from './src/services/adMobBridge';
 
 export default function App() {
   // Auth state: 'loading' | 'login' | 'signup' | 'main'
   const [currentScreen, setCurrentScreen] = useState('loading');
   const [user, setUser] = useState(null);
 
-  // Restore persistent login session on app startup
+  // Restore persistent login session & initialize Google AdMob safely on native builds
   useEffect(() => {
+    initializeAdMobSdk();
     let isMounted = true;
     async function restoreSession() {
       try {

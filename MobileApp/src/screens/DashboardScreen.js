@@ -31,6 +31,7 @@ import PostActionModal from '../components/PostActionModal';
 import FeedVideoPlayer from '../components/FeedVideoPlayer';
 import LeaderProfileModal from '../components/LeaderProfileModal';
 import InFeedSuggestedPeople from '../components/InFeedSuggestedPeople';
+import FeedGoogleAdCard from '../components/FeedGoogleAdCard';
 import {
   fetchPostsApi,
   likePostApi,
@@ -48,7 +49,15 @@ import {
   fetchTrainersApi,
   getFullAvatarUrl,
   deletePostApi,
+  getPublicAdConfigApi,
 } from '../services/api';
+
+function shouldRenderFeedAd(postIndex, totalCount, interval = 6) {
+  const safeInterval = Math.max(2, Number(interval) || 6);
+  if ((postIndex + 1) % safeInterval === 0) return true;
+  if (totalCount >= 2 && totalCount < safeInterval && postIndex === totalCount - 1) return true;
+  return false;
+}
 
 const { width } = Dimensions.get('window');
 
@@ -516,6 +525,7 @@ export default function DashboardScreen({
   const [leadersMap, setLeadersMap] = useState({});
   const [trainersList, setTrainersList] = useState([]);
   const [leadersList, setLeadersList] = useState([]);
+  const [adBundle, setAdBundle] = useState({ config: null, campaigns: [] });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [createPostVisible, setCreatePostVisible] = useState(false);
@@ -772,15 +782,19 @@ export default function DashboardScreen({
     }
   };
 
-  // Load real posts, trainers, leaders, and follow states from backend
+  // Load real posts, trainers, leaders, follow states, and active ads config from backend
   const loadPosts = async () => {
     try {
-      const [data, leaders, trainers, followData] = await Promise.all([
+      const [data, leaders, trainers, followData, adsRes] = await Promise.all([
         fetchPostsApi({ userId: user?.id, filter: 'all' }).catch(() => []),
         getLeadersApi(user?.id).catch(() => []),
         fetchTrainersApi().catch(() => []),
         fetchFollowingIdsApi(user?.id).catch(() => ({ followingIds: [], pendingIds: [] })),
+        getPublicAdConfigApi().catch(() => null),
       ]);
+      if (adsRes?.config) {
+        setAdBundle(adsRes);
+      }
       const lMap = {};
       const nextFollowing = new Set((followData?.followingIds || []).map(Number));
       const nextPending = new Set((followData?.pendingIds || []).map(Number));
@@ -1092,6 +1106,7 @@ export default function DashboardScreen({
         <StoriesBar
           user={user}
           onStoryModalOpenChange={setIsStoryViewerOpen}
+          onNavigateTab={onNavigateTab}
           onAuthorPress={(author) => {
             if (author?.id && Number(author.id) === Number(user?.id)) {
               if (onNavigateToProfile) onNavigateToProfile();
@@ -1267,6 +1282,17 @@ export default function DashboardScreen({
                   onToggleFollow={handleTogglePersonFollow}
                   onPressProfile={handleOpenSuggestedProfile}
                   onViewAll={() => onNavigateTab && onNavigateTab('network')}
+                />
+              )}
+
+              {/* 3rd Slot: Google AdMob Native / Sponsored In-Feed Card */}
+              {shouldRenderFeedAd(pIdx, filteredPosts.length, adBundle.config?.feedAdInterval) && (
+                <FeedGoogleAdCard
+                  config={adBundle.config}
+                  campaigns={adBundle.campaigns}
+                  slotIndex={Math.floor((pIdx + 1) / Math.max(2, Number(adBundle.config?.feedAdInterval) || 6))}
+                  currentUserId={user?.id}
+                  onNavigateTab={onNavigateTab}
                 />
               )}
             </React.Fragment>

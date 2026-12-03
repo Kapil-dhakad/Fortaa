@@ -1,0 +1,1 @@
+# Fortaa app-ads.txt - Served dynamically by Backend /app-ads.txt in production once AdMob Publisher ID is saved in Admin Panel.

@@ -38,6 +38,16 @@
           "photosPermission": "FORTAA accesses your photos and videos so you can share posts, stories, and profile pictures.",
           "cameraPermission": "FORTAA accesses your camera so you can capture photos and videos to share with your network."
         }
+      ],
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-3940256099942544~3347511713",
+          "iosAppId": "ca-app-pub-3940256099942544~1458002511",
+          "optimizeInitialization": true,
+          "optimizeAdLoading": true,
+          "userTrackingUsageDescription": "FORTAA uses this identifier to deliver relevant business opportunities and sponsored ads."
+        }
       ]
     ],
     "extra": {

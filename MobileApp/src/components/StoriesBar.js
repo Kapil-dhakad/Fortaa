@@ -25,6 +25,12 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getSafeTopPadding, getSafeBottomPadding } from '../utils/safeArea';
 import CreateStoryModal from './CreateStoryModal';
+import StoryAdOverlay from './StoryAdOverlay';
+import {
+  getGoogleMobileAdsSdk,
+  isAdMobNativeAvailable,
+  resolveAdMobUnitId,
+} from '../services/adMobBridge';
 import {
   fetchStoriesApi,
   createStoryApi,
@@ -36,6 +42,8 @@ import {
   replyStoryApi,
   getConversationsApi,
   sendMessageApi,
+  getPublicAdConfigApi,
+  trackAdEventApi,
 } from '../services/api';
 
 const { width, height } = Dimensions.get('window');
@@ -74,7 +82,12 @@ function NativeStoryVideo({ uri }) {
   );
 }
 
-export default function StoriesBar({ user, onStoryModalOpenChange, onAuthorPress }) {
+export default function StoriesBar({
+  user,
+  onStoryModalOpenChange,
+  onAuthorPress,
+  onNavigateTab,
+}) {
   const insets = useSafeAreaInsets();
   const [storyGroups, setStoryGroups] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -115,6 +128,117 @@ export default function StoriesBar({ user, onStoryModalOpenChange, onAuthorPress
   const currentProgressRef = useRef(0);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
 
+  // Story Ads State & Native AdMob Preloaders
+  const [adBundle, setAdBundle] = useState({ config: null, campaigns: [] });
+  const [activeStoryAd, setActiveStoryAd] = useState(null); // { nativeAd?, campaign?, nextGroupIndex }
+  const groupsSinceAdRef = useRef(0);
+  const lastStoryAdAtRef = useRef(0);
+  const sponsoredCursorRef = useRef(0);
+  const preloadedNativeAdRef = useRef(null);
+  const interstitialRef = useRef(null);
+  const interstitialLoadedRef = useRef(false);
+  const pendingNextGroupRef = useRef(null);
+
+  const preloadStoryNativeAd = (cfg) => {
+    if (!isAdMobNativeAvailable()) return;
+    const sdk = getGoogleMobileAdsSdk();
+    if (!sdk?.NativeAd || preloadedNativeAdRef.current) return;
+    const unitId = resolveAdMobUnitId({ format: 'native', placement: 'story', config: cfg });
+    if (!unitId) return;
+
+    sdk.NativeAd.createForAdRequest(unitId, { requestNonPersonalizedAdsOnly: false })
+      .then((adInst) => {
+        preloadedNativeAdRef.current = adInst;
+        if (sdk.NativeAdEventType && adInst.addAdEventListener) {
+          adInst.addAdEventListener(sdk.NativeAdEventType.IMPRESSION, () => {
+            trackAdEventApi({
+              eventType: 'impression',
+              source: 'admob',
+              placement: 'story',
+              userId: user?.id,
+            });
+          });
+          adInst.addAdEventListener(sdk.NativeAdEventType.CLICKED, () => {
+            trackAdEventApi({
+              eventType: 'click',
+              source: 'admob',
+              placement: 'story',
+              userId: user?.id,
+            });
+          });
+        }
+      })
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    let mounted = true;
+    let unsubLoaded = null;
+    let unsubClosed = null;
+    let unsubError = null;
+
+    getPublicAdConfigApi().then((res) => {
+      if (!mounted || !res?.config) return;
+      setAdBundle(res);
+
+      const cfg = res.config;
+      if (!cfg.adsEnabled || !cfg.mobileAdsEnabled || !isAdMobNativeAvailable()) return;
+      const sdk = getGoogleMobileAdsSdk();
+      if (!sdk) return;
+
+      if (cfg.storyAdMode !== 'interstitial') {
+        preloadStoryNativeAd(cfg);
+      }
+
+      if (cfg.storyAdMode !== 'native_slide' && sdk.InterstitialAd && sdk.AdEventType) {
+        const interId = resolveAdMobUnitId({
+          format: 'interstitial',
+          placement: 'story',
+          config: cfg,
+        });
+        if (interId) {
+          const inter = sdk.InterstitialAd.createForAdRequest(interId, {
+            requestNonPersonalizedAdsOnly: false,
+          });
+          interstitialRef.current = inter;
+          unsubLoaded = inter.addAdEventListener(sdk.AdEventType.LOADED, () => {
+            interstitialLoadedRef.current = true;
+          });
+          unsubClosed = inter.addAdEventListener(sdk.AdEventType.CLOSED, () => {
+            interstitialLoadedRef.current = false;
+            inter.load();
+            const targetIdx = pendingNextGroupRef.current;
+            pendingNextGroupRef.current = null;
+            if (targetIdx !== null && targetIdx < storyGroups.length) {
+              setActiveGroupIndex(targetIdx);
+              setActiveStoryIndex(0);
+              startStoryProgress(targetIdx, 0);
+            } else {
+              handleCloseViewer();
+            }
+          });
+          unsubError = inter.addAdEventListener(sdk.AdEventType.ERROR, () => {
+            interstitialLoadedRef.current = false;
+          });
+          inter.load();
+        }
+      }
+    });
+
+    return () => {
+      mounted = false;
+      unsubLoaded?.();
+      unsubClosed?.();
+      unsubError?.();
+      try {
+        preloadedNativeAdRef.current?.destroy?.();
+      } catch {
+        // ignore
+      }
+      preloadedNativeAdRef.current = null;
+    };
+  }, [user?.id]);
+
   useEffect(() => {
     const showSub = Keyboard.addListener(
       Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
@@ -149,7 +273,7 @@ export default function StoriesBar({ user, onStoryModalOpenChange, onAuthorPress
 
   // Sync story viewer state to pause any background feed videos
   useEffect(() => {
-    const isModalOpen = activeGroupIndex !== null;
+    const isModalOpen = activeGroupIndex !== null || activeStoryAd !== null;
     if (onStoryModalOpenChange) {
       onStoryModalOpenChange(isModalOpen);
     }
@@ -162,7 +286,7 @@ export default function StoriesBar({ user, onStoryModalOpenChange, onAuthorPress
         });
       } catch (e) {}
     }
-  }, [activeGroupIndex, onStoryModalOpenChange]);
+  }, [activeGroupIndex, activeStoryAd, onStoryModalOpenChange]);
 
   // Handle Opening a Story Group
   const handleOpenGroup = (index) => {
@@ -210,16 +334,130 @@ export default function StoriesBar({ user, onStoryModalOpenChange, onAuthorPress
     }
   };
 
+  const finishActiveStoryAd = () => {
+    const adObj = activeStoryAd;
+    setActiveStoryAd(null);
+    if (adObj?.nativeAd?.destroy) {
+      try {
+        adObj.nativeAd.destroy();
+      } catch {
+        // ignore
+      }
+      preloadStoryNativeAd(adBundle?.config);
+    }
+
+    const nextIdx = adObj?.nextGroupIndex;
+    if (typeof nextIdx === 'number' && nextIdx < storyGroups.length) {
+      setActiveGroupIndex(nextIdx);
+      setActiveStoryIndex(0);
+      startStoryProgress(nextIdx, 0);
+    } else {
+      handleCloseViewer();
+    }
+  };
+
   const handleNextStory = (grpIdx = activeGroupIndex, stIdx = activeStoryIndex) => {
+    if (activeStoryAd) {
+      finishActiveStoryAd();
+      return;
+    }
+
     progressAnim.stopAnimation();
     const grp = storyGroups[grpIdx];
     if (stIdx + 1 < (grp?.stories?.length || 0)) {
       setActiveStoryIndex(stIdx + 1);
       startStoryProgress(grpIdx, stIdx + 1);
     } else if (grpIdx + 1 < storyGroups.length) {
-      setActiveGroupIndex(grpIdx + 1);
+      const nextGroupIdx = grpIdx + 1;
+      const cfg = adBundle?.config;
+      const storyCampaigns = (adBundle?.campaigns || []).filter(
+        (c) =>
+          c &&
+          c.is_active !== false &&
+          ['story', 'both'].includes(c.placement || 'both') &&
+          ['all', 'mobile'].includes(c.platform || 'all')
+      );
+
+      groupsSinceAdRef.current += 1;
+      const interval = Math.max(1, Number(cfg?.storyAdInterval) || 3);
+      const cooldownMs = Math.max(10, Number(cfg?.storyAdCooldownSec) || 60) * 1000;
+      const cooldownReady = Date.now() - lastStoryAdAtRef.current >= cooldownMs;
+
+      if (
+        cfg?.adsEnabled &&
+        cfg?.mobileAdsEnabled &&
+        groupsSinceAdRef.current >= interval &&
+        cooldownReady
+      ) {
+        const mode = cfg.storyAdMode || 'hybrid';
+
+        if (
+          mode === 'interstitial' &&
+          interstitialLoadedRef.current &&
+          interstitialRef.current
+        ) {
+          groupsSinceAdRef.current = 0;
+          lastStoryAdAtRef.current = Date.now();
+          pendingNextGroupRef.current = nextGroupIdx;
+          trackAdEventApi({
+            eventType: 'impression',
+            source: 'admob',
+            placement: 'story',
+            userId: user?.id,
+          });
+          try {
+            interstitialRef.current.show();
+            return;
+          } catch {
+            pendingNextGroupRef.current = null;
+          }
+        }
+
+        if (mode !== 'interstitial' && preloadedNativeAdRef.current) {
+          const pickedNative = preloadedNativeAdRef.current;
+          preloadedNativeAdRef.current = null;
+          groupsSinceAdRef.current = 0;
+          lastStoryAdAtRef.current = Date.now();
+          setActiveStoryAd({ nativeAd: pickedNative, nextGroupIndex: nextGroupIdx });
+          return;
+        }
+
+        if (
+          mode === 'hybrid' &&
+          interstitialLoadedRef.current &&
+          interstitialRef.current
+        ) {
+          groupsSinceAdRef.current = 0;
+          lastStoryAdAtRef.current = Date.now();
+          pendingNextGroupRef.current = nextGroupIdx;
+          trackAdEventApi({
+            eventType: 'impression',
+            source: 'admob',
+            placement: 'story',
+            userId: user?.id,
+          });
+          try {
+            interstitialRef.current.show();
+            return;
+          } catch {
+            pendingNextGroupRef.current = null;
+          }
+        }
+
+        if (storyCampaigns.length > 0) {
+          const pickedCamp =
+            storyCampaigns[sponsoredCursorRef.current % storyCampaigns.length];
+          sponsoredCursorRef.current += 1;
+          groupsSinceAdRef.current = 0;
+          lastStoryAdAtRef.current = Date.now();
+          setActiveStoryAd({ campaign: pickedCamp, nextGroupIndex: nextGroupIdx });
+          return;
+        }
+      }
+
+      setActiveGroupIndex(nextGroupIdx);
       setActiveStoryIndex(0);
-      startStoryProgress(grpIdx + 1, 0);
+      startStoryProgress(nextGroupIdx, 0);
     } else {
       handleCloseViewer();
     }
@@ -243,6 +481,15 @@ export default function StoriesBar({ user, onStoryModalOpenChange, onAuthorPress
 
   const handleCloseViewer = () => {
     progressAnim.stopAnimation();
+    if (activeStoryAd?.nativeAd?.destroy) {
+      try {
+        activeStoryAd.nativeAd.destroy();
+      } catch {
+        // ignore
+      }
+      preloadStoryNativeAd(adBundle?.config);
+    }
+    setActiveStoryAd(null);
     setActiveGroupIndex(null);
     setActiveStoryIndex(0);
     setShowDeletePopover(false);
@@ -650,12 +897,23 @@ export default function StoriesBar({ user, onStoryModalOpenChange, onAuthorPress
 
       {/* ─── INSTAGRAM-LIKE STORY VIEWER MODAL ─── */}
       <Modal
-        visible={activeGroupIndex !== null}
+        visible={activeGroupIndex !== null || activeStoryAd !== null}
         animationType="fade"
         statusBarTranslucent
         onRequestClose={handleCloseViewer}
       >
-        {currentGroup && currentStory && (
+        {activeStoryAd ? (
+          <StoryAdOverlay
+            storyAd={activeStoryAd}
+            topPadding={getSafeTopPadding(insets, 14)}
+            bottomPadding={getSafeBottomPadding(insets, 20)}
+            currentUserId={user?.id}
+            onSkipOrComplete={finishActiveStoryAd}
+            onCloseViewer={handleCloseViewer}
+            onNavigateTab={onNavigateTab}
+          />
+        ) : (
+          currentGroup && currentStory && (
           <KeyboardAvoidingView
             behavior={Platform.OS === 'web' ? undefined : 'padding'}
             style={styles.viewerContainer}
@@ -903,6 +1161,7 @@ export default function StoriesBar({ user, onStoryModalOpenChange, onAuthorPress
               </View>
             )}
           </KeyboardAvoidingView>
+          )
         )}
       </Modal>
 

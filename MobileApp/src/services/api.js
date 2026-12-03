@@ -1201,5 +1201,124 @@ export async function sendPlatformInviteApi({ email, token }) {
   return data;
 }
 
+const DEFAULT_MOBILE_AD_CONFIG = {
+  adsEnabled: true,
+  testMode: true,
+  webAdsEnabled: true,
+  mobileAdsEnabled: true,
+  feedAdInterval: 6,
+  storyAdInterval: 3,
+  storyAdCooldownSec: 60,
+  storyAdMode: 'hybrid',
+  admobAndroidFeedUnitId: '',
+  admobAndroidStoryUnitId: '',
+  admobAndroidInterstitialUnitId: '',
+  admobIosFeedUnitId: '',
+  admobIosStoryUnitId: '',
+  admobIosInterstitialUnitId: '',
+};
+
+const DEFAULT_MOBILE_FALLBACK_CAMPAIGNS = [
+  {
+    id: 1,
+    title: 'Fortaa Partner Growth Program',
+    headline: 'Invite 10 Active Leaders & Unlock 5-Level Team Wallet Rewards',
+    description:
+      'Earn instant bonus across 5 network levels when your invited team joins Fortaa. Zero joining fee, direct UPI payout.',
+    advertiser_name: 'Fortaa Business',
+    advertiser_badge: 'Sponsored',
+    advertiser_avatar_url: null,
+    media_url: null,
+    media_type: 'image',
+    cta_text: 'Refer & Earn',
+    target_url: '/refer-and-earn',
+    placement: 'both',
+    platform: 'all',
+    priority: 20,
+    is_active: true,
+  },
+  {
+    id: 2,
+    title: 'Feature Your Brand on Fortaa Stories & Feed',
+    headline: 'Reach Direct Selling Leaders Across India With Native Promotions',
+    description:
+      'Promote your wellness brand, franchise opportunity, or leadership summit right inside Fortaa stories and user feeds.',
+    advertiser_name: 'Fortaa Promotions',
+    advertiser_badge: 'Sponsored · Partner Ad',
+    advertiser_avatar_url: null,
+    media_url: null,
+    media_type: 'image',
+    cta_text: 'Explore Promotions',
+    target_url: '/promotions',
+    placement: 'both',
+    platform: 'all',
+    priority: 10,
+    is_active: true,
+  },
+];
+
+let cachedMobileAds = null;
+let cachedMobileAdsAt = 0;
+
+export async function getPublicAdConfigApi(forceRefresh = false) {
+  const now = Date.now();
+  if (!forceRefresh && cachedMobileAds && now - cachedMobileAdsAt < 30000) {
+    return cachedMobileAds;
+  }
+
+  const platform = Platform.OS === 'ios' ? 'ios' : Platform.OS === 'android' ? 'android' : 'web';
+  try {
+    const res = await fetch(`${BASE_URL}/api/ads/config?platform=${encodeURIComponent(platform)}`);
+    const data = await res.json();
+    if (res.ok && data?.success) {
+      const campaigns =
+        Array.isArray(data.campaigns) && data.campaigns.length > 0
+          ? data.campaigns
+          : DEFAULT_MOBILE_FALLBACK_CAMPAIGNS;
+      cachedMobileAds = {
+        config: data.config || DEFAULT_MOBILE_AD_CONFIG,
+        campaigns,
+      };
+      cachedMobileAdsAt = Date.now();
+      return cachedMobileAds;
+    }
+  } catch {
+    // Graceful fallback before backend live deploy or offline
+  }
+  return (
+    cachedMobileAds || {
+      config: DEFAULT_MOBILE_AD_CONFIG,
+      campaigns: DEFAULT_MOBILE_FALLBACK_CAMPAIGNS,
+    }
+  );
+}
+
+export function trackAdEventApi({
+  eventType,
+  source,
+  placement,
+  campaignId = null,
+  userId = null,
+  token = null,
+}) {
+  if (!eventType || !source || !placement) return;
+  const platform = Platform.OS === 'ios' ? 'ios' : Platform.OS === 'android' ? 'android' : 'web';
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  fetch(`${BASE_URL}/api/ads/track`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      eventType,
+      source,
+      placement,
+      platform,
+      campaignId,
+      userId,
+    }),
+  }).catch(() => {});
+}
+
 
 
