@@ -68,7 +68,7 @@ export default function LoginPage() {
       const fallbackUser = {
         name: emailOrPhone.split('@')[0] || 'User',
         email: emailOrPhone,
-        memberId: 'NS' + Math.floor(100000 + Math.random() * 900000),
+        memberId: String(Math.floor(100000 + Math.random() * 900000)),
       };
       localStorage.setItem('fortaa_user', JSON.stringify(fallbackUser));
       toast.success(`Logged in successfully! Redirecting...`);

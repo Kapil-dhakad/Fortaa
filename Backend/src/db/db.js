@@ -626,7 +626,27 @@ async function seedDashboardData(client) {
       ON CONFLICT (level) DO NOTHING;
     `);
 
-    // 9. Backfill referred_by_user_id from legacy referral_id where applicable
+    // 9. Convert legacy NS/FT- referral codes to numbers-only & backfill missing numeric member_id / sponsors
+    await client.query(`
+      UPDATE users u
+      SET member_id = REGEXP_REPLACE(TRIM(u.member_id), '^(NS|FT-)', '', 'i')
+      WHERE u.member_id ~* '^(NS|FT-)[0-9]+$'
+        AND NOT EXISTS (
+          SELECT 1 FROM users dup
+          WHERE dup.id != u.id
+            AND LOWER(TRIM(dup.member_id)) = LOWER(REGEXP_REPLACE(TRIM(u.member_id), '^(NS|FT-)', '', 'i'))
+        );
+    `);
+
+    await client.query(`
+      UPDATE users
+      SET member_id = CAST(100000 + id AS VARCHAR)
+      WHERE (member_id IS NULL OR TRIM(member_id) = '')
+        AND NOT EXISTS (
+          SELECT 1 FROM users dup WHERE TRIM(dup.member_id) = CAST(100000 + users.id AS VARCHAR)
+        );
+    `);
+
     await client.query(`
       UPDATE users u
       SET referred_by_user_id = sponsor.id
@@ -635,8 +655,93 @@ async function seedDashboardData(client) {
         AND u.referral_id IS NOT NULL
         AND TRIM(u.referral_id) != ''
         AND sponsor.id != u.id
-        AND LOWER(TRIM(sponsor.member_id)) = LOWER(TRIM(u.referral_id));
+        AND (
+          LOWER(REGEXP_REPLACE(TRIM(sponsor.member_id), '^(NS|FT-)', '', 'i')) =
+            LOWER(REGEXP_REPLACE(TRIM(u.referral_id), '^(NS|FT-)', '', 'i'))
+          OR CAST(100000 + sponsor.id AS VARCHAR) =
+            REGEXP_REPLACE(TRIM(u.referral_id), '^(NS|FT-)', '', 'i')
+        );
     `);
+
+    // 9b. Idempotent catchup for recent signups (>= 2026-12-01) whose sponsor is linked
+    //     but missed 5-level commission distribution prior to notification ref_id fix.
+    const cfgRows = await client.query(`
+      SELECT level, amount::float8 AS amount, is_active
+      FROM referral_level_config
+      WHERE level BETWEEN 1 AND 5
+    `);
+    const levelRateMap = new Map(
+      cfgRows.rows.map((r) => [Number(r.level), r.is_active ? Number(r.amount || 0) : 0])
+    );
+
+    const missedReferralUsers = await client.query(`
+      SELECT u.id, u.name, u.referred_by_user_id
+      FROM users u
+      WHERE u.referred_by_user_id IS NOT NULL
+        AND u.created_at >= '2026-12-01'
+        AND NOT EXISTS (
+          SELECT 1 FROM referral_commissions rc WHERE rc.source_user_id = u.id
+        )
+      ORDER BY u.id ASC
+    `);
+
+    for (const sourceUser of missedReferralUsers.rows) {
+      const sourceId = Number(sourceUser.id);
+      const visited = new Set([sourceId]);
+      let beneficiaryId = Number(sourceUser.referred_by_user_id);
+
+      for (let level = 1; level <= 5; level += 1) {
+        if (!beneficiaryId || visited.has(beneficiaryId)) break;
+        visited.add(beneficiaryId);
+
+        const benRes = await client.query(
+          'SELECT id, referred_by_user_id FROM users WHERE id = $1',
+          [beneficiaryId]
+        );
+        if (benRes.rows.length === 0) break;
+
+        const rewardAmount = Number(levelRateMap.get(level) || 0);
+        if (rewardAmount > 0) {
+          const commRes = await client.query(
+            `INSERT INTO referral_commissions (beneficiary_user_id, source_user_id, level, amount, status, note)
+             VALUES ($1, $2, $3, $4, 'credited', $5)
+             ON CONFLICT (source_user_id, level) DO NOTHING
+             RETURNING id`,
+            [
+              beneficiaryId,
+              sourceId,
+              level,
+              rewardAmount,
+              `Level ${level} commission from ${sourceUser.name || 'New Member'}`,
+            ]
+          );
+          if (commRes.rows.length > 0) {
+            const walletUpd = await client.query(
+              `UPDATE users
+               SET wallet_balance = COALESCE(wallet_balance, 0) + $1
+               WHERE id = $2
+               RETURNING wallet_balance::float8 AS wallet_balance`,
+              [rewardAmount, beneficiaryId]
+            );
+            const newBalance = Number(walletUpd.rows[0]?.wallet_balance || 0);
+            await client.query(
+              `INSERT INTO wallet_transactions (user_id, type, amount, balance_after, reference_type, reference_id, description)
+               VALUES ($1, 'credit', $2, $3, 'referral_commission', $4, $5)`,
+              [
+                beneficiaryId,
+                rewardAmount,
+                newBalance,
+                commRes.rows[0].id,
+                `Level ${level} referral bonus (${sourceUser.name || 'New Member'})`,
+              ]
+            );
+          }
+        }
+
+        const nextSponsor = benRes.rows[0].referred_by_user_id;
+        beneficiaryId = nextSponsor ? Number(nextSponsor) : null;
+      }
+    }
 
     // 10. Seed default AdMob / AdSense configuration row
     await client.query(`

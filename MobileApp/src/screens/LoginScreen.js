@@ -34,7 +34,11 @@ const extractAuthParam = (url, key) => {
   return match && match[1] ? decodeURIComponent(match[1]) : null;
 };
 
-export default function LoginScreen({ onNavigateToSignUp, onLoginSuccess }) {
+export default function LoginScreen({
+  onNavigateToSignUp,
+  onLoginSuccess,
+  initialReferralCode = '',
+}) {
   const insets = useSafeAreaInsets();
   const [emailOrPhone, setEmailOrPhone] = useState('');
   const [password, setPassword] = useState('');
@@ -87,12 +91,21 @@ export default function LoginScreen({ onNavigateToSignUp, onLoginSuccess }) {
   const performGoogleAuth = async (googleEmail, customName = null, picture = null, credential = null) => {
     try {
       setLoading(true);
+      const cleanRef = String(initialReferralCode || '')
+        .trim()
+        .replace(/\s+/g, '')
+        .replace(/^(NS|FT-)/i, '')
+        .toUpperCase();
       const payload = credential
-        ? { credential }
+        ? {
+            credential,
+            ...(cleanRef ? { referralId: cleanRef } : {}),
+          }
         : {
             email: googleEmail.trim().toLowerCase(),
             name: (customName || googleEmail.split('@')[0]).replace(/^./, (c) => c.toUpperCase()),
             picture: picture || null,
+            ...(cleanRef ? { referralId: cleanRef } : {}),
           };
 
       const data = await googleLoginApi(payload);

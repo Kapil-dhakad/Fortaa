@@ -1,5 +1,3 @@
-import { Platform } from 'react-native';
-
 export const BASE_URL = 'https://fortaa.com';
 
 // 1. Fetch Dynamic Account Types (Step 1)
@@ -53,6 +51,39 @@ export async function registerApi(formData) {
   const data = await res.json();
   if (!res.ok) {
     throw new Error(data.message || 'Registration failed. Please check details.');
+  }
+  return data;
+}
+
+// 3b. Send Email Verification OTP (Signup)
+export async function sendEmailOtpApi(email) {
+  const res = await fetch(`${BASE_URL}/api/users/send-email-otp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: (email || '').trim().toLowerCase() }),
+  });
+
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.message || 'Failed to send verification code.');
+  }
+  return data;
+}
+
+// 3c. Verify Email OTP (Signup)
+export async function verifyEmailOtpApi(email, otp) {
+  const res = await fetch(`${BASE_URL}/api/users/verify-email-otp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      email: (email || '').trim().toLowerCase(),
+      otp: (otp || '').trim(),
+    }),
+  });
+
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.message || 'Invalid verification code.');
   }
   return data;
 }

@@ -891,7 +891,7 @@ export default function UserDashboard() {
     id: storedUser.id || 13,
     name: storedUser.name || 'Kapil Dhakad',
     role: storedUser.designation || 'Gold Leader',
-    memberId: storedUser.memberId || storedUser.member_id || (storedUser.id ? '' : 'NS381517'),
+    memberId: storedUser.memberId || storedUser.member_id || (storedUser.id ? String(100000 + Number(storedUser.id)) : '381517'),
     company: storedUser.companyBrand || storedUser.businessName || 'Index Technology',
     avatarUrl: storedUser.avatarUrl || null,
     location: storedUser.location || '',

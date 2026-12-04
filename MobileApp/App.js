@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
   Image,
   AppState,
+  Linking,
 } from 'react-native';
 import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import LoginScreen from './src/screens/LoginScreen';
@@ -40,19 +41,72 @@ import {
   getUserSession,
   clearUserSession,
   saveAuthToken,
+  savePendingReferralCode,
+  getPendingReferralCode,
+  clearPendingReferralCode,
 } from './src/services/authStorage';
 import { initializeAdMobSdk } from './src/services/adMobBridge';
+
+function normalizeRefCode(rawCode) {
+  return String(rawCode || '')
+    .trim()
+    .replace(/\s+/g, '')
+    .replace(/^(NS|FT-)/i, '')
+    .toUpperCase();
+}
+
+function extractReferralFromUrl(url) {
+  if (!url || typeof url !== 'string') return '';
+  const match = url.match(/[?&#](?:ref|referral|referralId)=([^&#]+)/i);
+  if (!match || !match[1]) return '';
+  try {
+    return normalizeRefCode(decodeURIComponent(match[1]));
+  } catch {
+    return normalizeRefCode(match[1]);
+  }
+}
+
+function isSignupRouteUrl(url) {
+  if (!url || typeof url !== 'string') return false;
+  return /\/signup(?:[?#]|$)/i.test(url) || /:\/{2,}signup(?:[?#]|$)/i.test(url);
+}
 
 export default function App() {
   // Auth state: 'loading' | 'login' | 'signup' | 'main'
   const [currentScreen, setCurrentScreen] = useState('loading');
   const [user, setUser] = useState(null);
+  const [pendingReferralCode, setPendingReferralCode] = useState('');
 
-  // Restore persistent login session & initialize Google AdMob safely on native builds
+  // Restore persistent login session, capture ?ref=/signup URLs, and initialize AdMob safely
   useEffect(() => {
     initializeAdMobSdk();
     let isMounted = true;
     async function restoreSession() {
+      let initialUrl = '';
+      if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.href) {
+        initialUrl = window.location.href;
+      } else {
+        try {
+          initialUrl = (await Linking.getInitialURL()) || '';
+        } catch {
+          initialUrl = '';
+        }
+      }
+
+      const urlRef = extractReferralFromUrl(initialUrl);
+      const wantsSignup = isSignupRouteUrl(initialUrl) || Boolean(urlRef);
+      let resolvedRef = urlRef;
+
+      if (urlRef) {
+        await savePendingReferralCode(urlRef);
+      } else {
+        resolvedRef = await getPendingReferralCode();
+      }
+
+      if (isMounted && resolvedRef) {
+        setPendingReferralCode(resolvedRef);
+      }
+
       try {
         const savedUser = await getUserSession();
         if (isMounted) {
@@ -60,16 +114,29 @@ export default function App() {
             setUser(savedUser);
             setCurrentScreen('main');
           } else {
-            setCurrentScreen('login');
+            setCurrentScreen(wantsSignup ? 'signup' : 'login');
           }
         }
       } catch (err) {
-        if (isMounted) setCurrentScreen('login');
+        if (isMounted) setCurrentScreen(wantsSignup ? 'signup' : 'login');
       }
     }
     restoreSession();
+
+    const urlSub = Linking.addEventListener('url', async ({ url }) => {
+      const nextRef = extractReferralFromUrl(url);
+      if (nextRef) {
+        await savePendingReferralCode(nextRef);
+        if (isMounted) setPendingReferralCode(nextRef);
+      }
+      if (isSignupRouteUrl(url) || nextRef) {
+        setCurrentScreen((prev) => (prev === 'main' ? prev : 'signup'));
+      }
+    });
+
     return () => {
       isMounted = false;
+      urlSub?.remove?.();
     };
   }, []);
 
@@ -146,6 +213,8 @@ export default function App() {
     setUser(finalUser);
     await saveUserSession(finalUser);
     if (userData?.token) await saveAuthToken(userData.token);
+    await clearPendingReferralCode();
+    setPendingReferralCode('');
     setCurrentScreen('main');
     setActiveTab('home');
   };
@@ -155,6 +224,8 @@ export default function App() {
     setUser(finalUser);
     await saveUserSession(finalUser);
     if (userData?.token) await saveAuthToken(userData.token);
+    await clearPendingReferralCode();
+    setPendingReferralCode('');
     setCurrentScreen('main');
     setActiveTab('home');
   };
@@ -252,6 +323,7 @@ export default function App() {
         <LoginScreen
           onNavigateToSignUp={() => setCurrentScreen('signup')}
           onLoginSuccess={handleLoginSuccess}
+          initialReferralCode={pendingReferralCode}
         />
       )}
 
@@ -260,6 +332,7 @@ export default function App() {
         <SignUpScreen
           onNavigateToLogin={() => setCurrentScreen('login')}
           onRegisterSuccess={handleRegisterSuccess}
+          initialReferralCode={pendingReferralCode}
         />
       )}
 

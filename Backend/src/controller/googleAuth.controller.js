@@ -3,7 +3,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const userModel = require('../model/user.model');
 const { verifyGoogleIdToken } = require('../services/googleAuth.service');
-const { linkSponsorAndDistribute } = require('../services/referral.service');
+const { linkSponsorAndDistribute, normalizeReferralCodeInput } = require('../services/referral.service');
 
 /**
  * Handle Google Login / Signup
@@ -117,6 +117,7 @@ async function handleGoogleAuth(req, res) {
     const randomPassword = crypto.randomBytes(16).toString('hex') + 'A1!';
     const hashedPassword = await bcrypt.hash(randomPassword, 10);
 
+    const normalizedRef = normalizeReferralCodeInput(referralId);
     const newUser = await userModel.create({
       accountType: accountType || 'Individual / Professional',
       name: googleProfile.name,
@@ -125,12 +126,12 @@ async function handleGoogleAuth(req, res) {
       mobileNumber: '',
       emailVerified: true,
       mobileVerified: false,
-      referralId: referralId ? String(referralId).trim().toUpperCase() : null,
+      referralId: normalizedRef,
       avatarUrl: googleProfile.picture || null,
     });
 
-    if (referralId) {
-      await linkSponsorAndDistribute(newUser._id || newUser.id, String(referralId).trim().toUpperCase());
+    if (normalizedRef) {
+      await linkSponsorAndDistribute(newUser._id || newUser.id, normalizedRef);
     }
 
     const token = jwt.sign(

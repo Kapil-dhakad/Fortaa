@@ -160,9 +160,12 @@ async function getDashboardOverview(req, res) {
         db.query('SELECT COUNT(*) FROM posts WHERE user_id = $1', [activeUserId]),
         db.query('SELECT COUNT(*) FROM follows WHERE following_id = $1', [activeUserId]),
         db.query('SELECT COUNT(*) FROM follows WHERE follower_id = $1', [activeUserId]),
-        user?.member_id
-          ? db.query('SELECT COUNT(*) FROM users WHERE LOWER(TRIM(referral_id)) = LOWER(TRIM($1))', [user.member_id])
-          : Promise.resolve({ rows: [{ count: 0 }] }),
+        db.query(
+          `SELECT COUNT(*) FROM users
+           WHERE referred_by_user_id = $1
+              OR ($2 != '' AND LOWER(REGEXP_REPLACE(TRIM(referral_id), '^(NS|FT-)', '', 'i')) = LOWER(REGEXP_REPLACE(TRIM($2), '^(NS|FT-)', '', 'i')))`,
+          [activeUserId, user?.member_id || '']
+        ),
       ]);
 
       const myPostsCount = parseInt(postCountRes.rows[0].count, 10);
@@ -174,7 +177,7 @@ async function getDashboardOverview(req, res) {
         success: true,
         user: user || {
           name: 'Kapil Dhakad',
-          member_id: 'NS381517',
+          member_id: '381517',
           designation: 'Senior Leader',
           company_brand: 'Index Technology',
         },
@@ -192,7 +195,7 @@ async function getDashboardOverview(req, res) {
       success: true,
       user: {
         name: 'Kapil Dhakad',
-        member_id: 'NS381517',
+        member_id: '381517',
         designation: 'Senior Leader',
         company_brand: 'Index Technology',
       },

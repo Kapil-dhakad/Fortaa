@@ -736,7 +736,7 @@ export default function CompleteProfilePage() {
                 <input
                   type="text"
                   className="cp-input"
-                  placeholder="e.g. NS102456"
+                  placeholder="e.g. 725954"
                   value={formData.referralId}
                   onChange={(e) => handleChange('referralId', e.target.value.toUpperCase())}
                 />

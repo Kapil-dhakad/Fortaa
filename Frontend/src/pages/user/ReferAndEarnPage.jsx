@@ -10,7 +10,6 @@ import {
   FiMail,
   FiUsers,
   FiArrowUpRight,
-  FiArrowRight,
   FiClock,
   FiCheckCircle,
   FiX,
@@ -35,12 +34,19 @@ import { sendPlatformInvite } from '../../services/user.service';
 import './ReferAndEarnPage.css';
 
 const LEVEL_STYLES = {
-  1: { bg: '#F59E0B', border: '#FEF3C7', text: '#1E1B4B' },
-  2: { bg: '#F43F5E', border: '#FFE4E6', text: '#FFFFFF' },
-  3: { bg: '#38BDF8', border: '#E0F2FE', text: '#0F172A' },
-  4: { bg: '#10B981', border: '#D1FAE5', text: '#FFFFFF' },
-  5: { bg: '#A855F7', border: '#F3E8FF', text: '#FFFFFF' },
+  1: { bg: '#F59E0B', border: '#FEF3C7', text: '#1E1B4B', sub: 'Direct invite' },
+  2: { bg: '#F43F5E', border: '#FFE4E6', text: '#FFFFFF', sub: "Friend's invite" },
+  3: { bg: '#38BDF8', border: '#E0F2FE', text: '#0F172A', sub: '3rd level network' },
+  4: { bg: '#10B981', border: '#D1FAE5', text: '#FFFFFF', sub: '4th level network' },
+  5: { bg: '#A855F7', border: '#F3E8FF', text: '#FFFFFF', sub: '5th level network' },
 };
+
+function toNumericCode(rawVal, fallbackId = 0) {
+  const clean = String(rawVal || '').trim().replace(/^(NS|FT-)/i, '');
+  if (/^\d{4,12}$/.test(clean)) return clean;
+  const uid = parseInt(fallbackId, 10);
+  return uid > 0 ? String(100000 + uid) : '';
+}
 
 function readStoredUser() {
   try {
@@ -99,7 +105,7 @@ export default function ReferAndEarnPage() {
   const [selectedMember, setSelectedMember] = useState(null);
 
   const [overview, setOverview] = useState({
-    referralCode: storedUser.memberId || storedUser.member_id || '',
+    referralCode: toNumericCode(storedUser.memberId || storedUser.member_id, storedUser.id),
     referralLink: '',
     walletBalance: 0,
     totalEarned: 0,
@@ -194,11 +200,19 @@ export default function ReferAndEarnPage() {
     };
   }, [uid]);
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://fortaa.com';
-  const referralCode = overview.referralCode || storedUser.memberId || storedUser.member_id || '';
-  const referralLink =
-    overview.referralLink ||
-    (referralCode ? `${origin}/signup?ref=${encodeURIComponent(referralCode)}` : `${origin}/signup`);
+  const linkOrigin = (() => {
+    if (typeof window !== 'undefined' && window.location?.origin) {
+      return window.location.origin;
+    }
+    const originMatch = String(overview.referralLink || '').match(/^(https?:\/\/[^/?#]+)/i);
+    return originMatch ? originMatch[1] : 'https://fortaa.com';
+  })();
+  const referralCode =
+    toNumericCode(overview.referralCode, uid) ||
+    toNumericCode(storedUser.memberId || storedUser.member_id, uid);
+  const referralLink = referralCode
+    ? `${linkOrigin}/signup?ref=${encodeURIComponent(referralCode)}`
+    : `${linkOrigin}/signup`;
 
   const progressPct =
     overview.minWithdrawal > 0
@@ -401,117 +415,88 @@ export default function ReferAndEarnPage() {
               ))}
             </div>
 
-            {/* ════════════ TAB 1: REFER RULES (Pyramid Tree + L1..L5 -> You Cards + Bonus Ticker) ════════════ */}
+            {/* ════════════ TAB 1: REFER RULES (Single Unified You -> L1..L5 Flowchart + Bonus Ticker) ════════════ */}
             {activeTopTab === 'rules' && (
               <div className="ref-rules-layout">
-                {/* Visual Pyramid Hierarchy Tree */}
+                {/* Single Unified 5-Level Chain Chart */}
                 <div className="ref-tree-card">
                   <div className="ref-tree-caption">HOW 5-LEVEL REFERRAL WORKS</div>
 
                   <div className="ref-you-ring">
                     <div className="ref-you-circle">You</div>
                   </div>
-                  <div className="ref-stem-v" />
-                  <div className="ref-branch-bar ref-branch-top" />
-
-                  <div className="ref-tree-row">
-                    {['A1', 'A2'].map((node) => (
-                      <div key={node} className="ref-branch-col">
-                        <div className="ref-stem-short" />
-                        <div className="ref-node ref-node-a">{node}</div>
-                        <div className="ref-stem-short" />
-                        <div className="ref-branch-bar ref-branch-mid" />
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="ref-tree-row">
-                    {['B1', 'B2', 'B3', 'B4'].map((node) => (
-                      <div key={node} className="ref-branch-col">
-                        <div className="ref-stem-short" />
-                        <div className="ref-node ref-node-b">{node}</div>
-                        <div className="ref-stem-short" />
-                        <div className="ref-branch-bar ref-branch-sm" />
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="ref-tree-row ref-tree-row-tight">
-                    {['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8'].map((node) => (
-                      <div key={node} className="ref-node ref-node-c">{node}</div>
-                    ))}
-                  </div>
-
-                  <div className="ref-deep-strip">
-                    <span className="ref-deep-pill">
-                      <i style={{ background: '#10B981' }} />
-                      Level 4: ₹{overview.levels[3]?.reward ?? 1} / user
-                    </span>
-                    <span className="ref-deep-pill">
-                      <i style={{ background: '#C084FC' }} />
-                      Level 5: ₹{overview.levels[4]?.reward ?? 1} / user
-                    </span>
-                  </div>
+                  <div className="ref-you-subcaption">Instant wallet bonus up to 5 levels</div>
 
                   {overview.invitedBy && (
                     <div className="ref-sponsor-pill">
                       <FiCheckCircle size={13} />
                       <span>
-                        Invited by <strong>{overview.invitedBy.name}</strong> ({overview.invitedBy.memberId})
+                        Invited by <strong>{overview.invitedBy.name}</strong> (
+                        {toNumericCode(overview.invitedBy.memberId, overview.invitedBy.id)})
                       </span>
                     </div>
                   )}
+
+                  <div className="ref-chain-stem-top" />
+
+                  <div className="ref-single-chain-list">
+                    {overview.levels.map((lvl, idx) => {
+                      const st = LEVEL_STYLES[lvl.level] || LEVEL_STYLES[1];
+                      const isLast = idx === overview.levels.length - 1;
+                      return (
+                        <div key={lvl.level} className="ref-chain-step-wrap">
+                          <button
+                            type="button"
+                            className="ref-chain-step-card"
+                            onClick={() => {
+                              if (Number(lvl.level) === 1) {
+                                setReferralScope('my');
+                              } else {
+                                setReferralScope('friends');
+                                setFriendsLevelFilter(String(lvl.level));
+                              }
+                              setReferralPage(1);
+                              setActiveTopTab('referrals');
+                            }}
+                          >
+                            <span
+                              className="ref-flow-lvl"
+                              style={{ background: st.bg, borderColor: st.border, color: st.text }}
+                            >
+                              L{lvl.level}
+                            </span>
+                            <div className="ref-chain-step-info">
+                              <div className="ref-chain-step-title">
+                                Level {lvl.level} · {st.sub}
+                              </div>
+                              <div className="ref-flow-bullet sub">
+                                <span>
+                                  {lvl.membersCount} joined · Earned{' '}
+                                  <strong className="ref-green">
+                                    ₹{Number(lvl.earnedAmount || 0).toFixed(0)}
+                                  </strong>
+                                </span>
+                              </div>
+                            </div>
+                            <div className="ref-chain-reward-pill">
+                              <span className="ref-chain-reward-amt">+₹{lvl.reward}</span>
+                              <span className="ref-chain-reward-sub">per signup</span>
+                            </div>
+                          </button>
+
+                          {!isLast && <div className="ref-chain-stem-between" />}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="ref-chain-cutoff-note">
+                    Commission credits strictly from Level 1 to Level 5 (Level 6+ = ₹0)
+                  </div>
                 </div>
 
-                {/* 5 Arrow-Flow Commission Cards */}
+                {/* Right Column: Live Bonuses & Rules Tip */}
                 <div className="ref-rule-cards-col">
-                  {overview.levels.map((lvl) => {
-                    const st = LEVEL_STYLES[lvl.level] || LEVEL_STYLES[1];
-                    return (
-                      <button
-                        key={lvl.level}
-                        type="button"
-                        className="ref-rule-flow-card"
-                        onClick={() => {
-                          if (Number(lvl.level) === 1) {
-                            setReferralScope('my');
-                          } else {
-                            setReferralScope('friends');
-                            setFriendsLevelFilter(String(lvl.level));
-                          }
-                          setReferralPage(1);
-                          setActiveTopTab('referrals');
-                        }}
-                      >
-                        <div className="ref-flow-left">
-                          <span
-                            className="ref-flow-lvl"
-                            style={{ background: st.bg, borderColor: st.border, color: st.text }}
-                          >
-                            L{lvl.level}
-                          </span>
-                          <FiArrowRight className="ref-flow-arrow" size={16} />
-                          <span className="ref-flow-you">You</span>
-                        </div>
-                        <div className="ref-flow-right">
-                          <div className="ref-flow-bullet">
-                            <span className="ref-dot" />
-                            <span>
-                              <strong className="ref-gold">₹{lvl.reward}</strong> instant wallet bonus per Level {lvl.level} signup
-                            </span>
-                          </div>
-                          <div className="ref-flow-bullet sub">
-                            <span className="ref-dot" />
-                            <span>
-                              {lvl.membersCount} joined · Earned{' '}
-                              <strong className="ref-green">₹{Number(lvl.earnedAmount || 0).toFixed(0)}</strong>
-                            </span>
-                          </div>
-                        </div>
-                      </button>
-                    );
-                  })}
-
                   {/* All Refer & Earn Bonus Ribbon Card */}
                   <div className="ref-bonus-ticker-card">
                     <div className="ref-bonus-ribbon">All Refer &amp; Earn Bonus</div>
@@ -717,7 +702,7 @@ export default function ReferAndEarnPage() {
                     ) : pagedReferrals.length > 0 ? (
                       pagedReferrals.map((m) => (
                         <div key={`${m.id}-${m.level}`} className="ref-table-row">
-                          <span className="ref-td-uid">{m.memberId || `FT-${m.id}`}</span>
+                          <span className="ref-td-uid">{toNumericCode(m.memberId, m.id)}</span>
                           <span className="ref-td-date">{formatDate(m.joinedAt)}</span>
                           <span className="ref-td-cash">₹{Number(m.commissionEarned || 0).toFixed(0)}</span>
                           <div className="ref-td-details">
@@ -1034,7 +1019,7 @@ export default function ReferAndEarnPage() {
             <div className="ref-modal-header">
               <div>
                 <h3>{selectedMember.name}</h3>
-                <p>UID: {selectedMember.memberId || `FT-${selectedMember.id}`}</p>
+                <p>UID: {toNumericCode(selectedMember.memberId, selectedMember.id)}</p>
               </div>
               <button
                 type="button"

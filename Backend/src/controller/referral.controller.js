@@ -1,6 +1,12 @@
 const jwt = require('jsonwebtoken');
 const db = require('../db/db');
-const { getReferralConfig, DEFAULT_LEVEL_RATES, DEFAULT_MIN_WITHDRAWAL } = require('../services/referral.service');
+const {
+  getReferralConfig,
+  DEFAULT_LEVEL_RATES,
+  DEFAULT_MIN_WITHDRAWAL,
+  formatNumericMemberId,
+  toNumericReferralCode,
+} = require('../services/referral.service');
 
 /**
  * Resolve authenticated user ID from JWT cookie/Authorization header,
@@ -71,7 +77,7 @@ async function getReferralOverview(req, res) {
     const { levels, minWithdrawal } = await getReferralConfig();
 
     if (!db.isDBConnected()) {
-      const fallbackCode = `FT-${userId}`;
+      const fallbackCode = formatNumericMemberId(userId);
       return res.status(200).json({
         success: true,
         referralCode: fallbackCode,
@@ -109,7 +115,7 @@ async function getReferralOverview(req, res) {
     }
 
     const user = userRes.rows[0];
-    const referralCode = user.member_id || `FT-${user.id}`;
+    const referralCode = toNumericReferralCode(user.member_id, user.id);
     const referralLink = `${getSafeOrigin(req)}/signup?ref=${encodeURIComponent(referralCode)}`;
 
     const [treeCountRes, commSummaryRes, payoutSummaryRes] = await Promise.all([
@@ -179,13 +185,13 @@ async function getReferralOverview(req, res) {
       pendingWithdrawal: Number(payoutStats.pending_withdrawal || 0),
       minWithdrawal,
       totalNetworkCount,
-      invitedBy: user.sponsor_id
-        ? {
-            id: user.sponsor_id,
-            name: user.sponsor_name,
-            memberId: user.sponsor_member_id,
-          }
-        : null,
+        invitedBy: user.sponsor_id
+          ? {
+              id: user.sponsor_id,
+              name: user.sponsor_name,
+              memberId: toNumericReferralCode(user.sponsor_member_id, user.sponsor_id),
+            }
+          : null,
       levels: levelBreakdown,
     });
   } catch (err) {
@@ -253,7 +259,7 @@ async function getReferralTree(req, res) {
     const members = treeRes.rows.map((r) => ({
       id: r.id,
       name: r.name,
-      memberId: r.member_id,
+      memberId: toNumericReferralCode(r.member_id, r.id),
       avatarUrl: r.avatar_url || null,
       designation: r.designation,
       companyBrand: r.company_brand,
@@ -592,6 +598,8 @@ async function updateAdminPayoutStatus(req, res) {
       );
     }
 
+    await client.query('COMMIT');
+
     try {
       const statusMsg =
         nextStatus === 'paid'
@@ -599,16 +607,15 @@ async function updateAdminPayoutStatus(req, res) {
           : nextStatus === 'rejected'
           ? `Your withdrawal request of ₹${payout.amount} was rejected and refunded to your wallet.`
           : `Your withdrawal request of ₹${payout.amount} has been approved.`;
-      await client.query(
-        `INSERT INTO notifications (user_id, actor_id, type, message, reference_id, is_read)
-         VALUES ($1, NULL, 'payout_update', $2, $3, FALSE)`,
+      await db.query(
+        `INSERT INTO notifications (user_id, actor_id, actor_name, type, message, ref_id, is_read)
+         VALUES ($1, NULL, 'Fortaa Wallet', 'payout_update', $2, $3, FALSE)`,
         [payout.user_id, statusMsg, payoutId]
       );
     } catch {
       // Non-blocking notification
     }
 
-    await client.query('COMMIT');
     return res.status(200).json({
       success: true,
       message: `Payout marked as ${nextStatus}.`,
@@ -730,7 +737,7 @@ async function getReferralLeaderboard(req, res) {
         rank: idx + 1,
         id: r.id,
         name: r.name,
-        memberId: r.member_id,
+        memberId: toNumericReferralCode(r.member_id, r.id),
         avatarUrl: r.avatar_url || null,
         designation: r.designation,
         referralsCount: Number(r.referrals_count || 0),

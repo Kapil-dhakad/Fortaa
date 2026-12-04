@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const USER_STORAGE_KEY = '@fortaa_user_session';
 const TOKEN_STORAGE_KEY = '@fortaa_auth_token';
+const PENDING_REF_STORAGE_KEY = '@fortaa_pending_referral_id';
 
 /**
  * Persist user session to storage
@@ -81,5 +82,51 @@ export async function clearUserSession() {
     }
   } catch (e) {
     console.warn('Failed to clear user session:', e);
+  }
+}
+
+function normalizePendingRef(code) {
+  return String(code || '')
+    .trim()
+    .replace(/\s+/g, '')
+    .replace(/^(NS|FT-)/i, '')
+    .toUpperCase();
+}
+
+export async function savePendingReferralCode(code) {
+  try {
+    const clean = normalizePendingRef(code);
+    if (!clean) return;
+    await AsyncStorage.setItem(PENDING_REF_STORAGE_KEY, clean);
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      window.sessionStorage.setItem(PENDING_REF_STORAGE_KEY, clean);
+    }
+  } catch (e) {
+    console.warn('Failed to save pending referral code:', e);
+  }
+}
+
+export async function getPendingReferralCode() {
+  try {
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      const webVal = window.sessionStorage.getItem(PENDING_REF_STORAGE_KEY);
+      if (webVal) return normalizePendingRef(webVal);
+    }
+    const val = await AsyncStorage.getItem(PENDING_REF_STORAGE_KEY);
+    return val ? normalizePendingRef(val) : '';
+  } catch (e) {
+    console.warn('Failed to read pending referral code:', e);
+    return '';
+  }
+}
+
+export async function clearPendingReferralCode() {
+  try {
+    await AsyncStorage.removeItem(PENDING_REF_STORAGE_KEY);
+    if (typeof window !== 'undefined' && window.sessionStorage) {
+      window.sessionStorage.removeItem(PENDING_REF_STORAGE_KEY);
+    }
+  } catch (e) {
+    console.warn('Failed to clear pending referral code:', e);
   }
 }

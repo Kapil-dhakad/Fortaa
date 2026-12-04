@@ -79,12 +79,16 @@ export default function InviteTeamModal({ isOpen, onClose, currentUser = {} }) {
       ? { ...fallbackUser, ...currentUser }
       : fallbackUser;
 
-  // Determine user code and link
-  const referralCode =
+  // Determine user numeric referral code and link
+  const rawRefCode =
     effectiveUser.memberId ||
     effectiveUser.member_id ||
     effectiveUser.referral_code ||
-    (effectiveUser.id ? `FT-${effectiveUser.id}` : '');
+    '';
+  const cleanedNumeric = String(rawRefCode).replace(/^(NS|FT-)/i, '').trim();
+  const referralCode =
+    cleanedNumeric ||
+    (effectiveUser.id ? String(100000 + Number(effectiveUser.id)) : '');
 
   const origin = typeof window !== 'undefined' ? window.location.origin : 'https://fortaa.com';
   const referralLink = referralCode

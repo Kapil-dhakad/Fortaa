@@ -30,12 +30,34 @@ import {
 import { getAuthToken } from '../services/authStorage';
 
 const LEVEL_STYLES = {
-  1: { short: 'A', bg: '#F59E0B', border: '#FDE68A', text: '#1E1B4B' },
-  2: { short: 'B', bg: '#F43F5E', border: '#FECDD3', text: '#FFFFFF' },
-  3: { short: 'C', bg: '#38BDF8', border: '#BAE6FD', text: '#0F172A' },
-  4: { short: 'D', bg: '#10B981', border: '#A7F3D0', text: '#FFFFFF' },
-  5: { short: 'E', bg: '#A855F7', border: '#E9D5FF', text: '#FFFFFF' },
+  1: { short: 'L1', bg: '#F59E0B', border: '#FDE68A', text: '#1E1B4B', sub: 'Direct invite' },
+  2: { short: 'L2', bg: '#F43F5E', border: '#FECDD3', text: '#FFFFFF', sub: "Friend's invite" },
+  3: { short: 'L3', bg: '#38BDF8', border: '#BAE6FD', text: '#0F172A', sub: '3rd level network' },
+  4: { short: 'L4', bg: '#10B981', border: '#A7F3D0', text: '#FFFFFF', sub: '4th level network' },
+  5: { short: 'L5', bg: '#A855F7', border: '#E9D5FF', text: '#FFFFFF', sub: '5th level network' },
 };
+
+function toNumericCode(rawVal, fallbackId = 0) {
+  const clean = String(rawVal || '').trim().replace(/^(NS|FT-)/i, '');
+  if (/^\d{4,12}$/.test(clean)) return clean;
+  const uid = parseInt(fallbackId, 10);
+  return uid > 0 ? String(100000 + uid) : '';
+}
+
+function buildNumericReferralLink(rawLink, referralCode) {
+  let linkOrigin = BASE_URL;
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.origin) {
+    linkOrigin = window.location.origin;
+  } else {
+    const originMatch = String(rawLink || '').match(/^(https?:\/\/[^/?#]+)/i);
+    if (originMatch) {
+      linkOrigin = originMatch[1];
+    }
+  }
+  return referralCode
+    ? `${linkOrigin}/signup?ref=${encodeURIComponent(referralCode)}`
+    : `${linkOrigin}/signup`;
+}
 
 function notifyUser(title, message) {
   if (Platform.OS === 'web' && typeof window !== 'undefined' && window.alert) {
@@ -115,7 +137,7 @@ export default function ReferAndEarnScreen({
   const [selectedMember, setSelectedMember] = useState(null);
 
   const [overview, setOverview] = useState({
-    referralCode: user?.memberId || user?.member_id || (user?.id ? `FT-${user.id}` : 'FORTAA'),
+    referralCode: toNumericCode(user?.memberId || user?.member_id, user?.id),
     referralLink: '',
     walletBalance: 0,
     totalEarned: 0,
@@ -185,10 +207,10 @@ export default function ReferAndEarnScreen({
     loadData();
   }, [loadData]);
 
-  const referralCode = overview.referralCode || user?.memberId || user?.member_id || `FT-${userId || ''}`;
-  const referralLink =
-    overview.referralLink ||
-    `${BASE_URL}/signup?ref=${encodeURIComponent(referralCode)}`;
+  const referralCode =
+    toNumericCode(overview.referralCode, userId) ||
+    toNumericCode(user?.memberId || user?.member_id, userId);
+  const referralLink = buildNumericReferralLink(overview.referralLink, referralCode);
   const shareMessage = `Join my team on Fortaa! Use my Referral Code ${referralCode} or register here: ${referralLink}`;
 
   const handleShareNative = async () => {
@@ -383,128 +405,94 @@ export default function ReferAndEarnScreen({
           />
         }
       >
-        {/* ════════════ TAB 1: REFER RULES (Visual Pyramid Tree + Arrow Rule Cards + Ticker) ════════════ */}
+        {/* ════════════ TAB 1: REFER RULES (Single Unified You -> L1..L5 Flowchart + Bonus Ticker) ════════════ */}
         {activeTopTab === 'rules' && (
           <>
-            {/* Visual Pyramid Tree */}
             <LinearGradient
               colors={['#250859', '#3D0E8B', '#230656']}
               start={{ x: 0, y: 0 }}
               end={{ x: 0, y: 1 }}
               style={styles.treeCard}
             >
-              {/* Subtle Gold Glow Header */}
               <Text style={styles.treeHeading}>HOW 5-LEVEL REFERRAL WORKS</Text>
 
-              {/* Root Node: YOU */}
+              {/* Top Root: You */}
               <View style={styles.youNodeOuter}>
                 <LinearGradient colors={['#9E04C3', '#5A2CE4']} style={styles.youNodeCircle}>
                   <Text style={styles.youNodeText}>You</Text>
                 </LinearGradient>
               </View>
+              <Text style={styles.youSubCaption}>Instant wallet bonus up to 5 levels</Text>
 
-              {/* Connector Stem down to Level 1 */}
-              <View style={styles.stemVertical} />
-              <View style={styles.branchBarTop} />
-
-              {/* Level 1 Row: A1, A2 */}
-              <View style={styles.levelRow}>
-                {['A1', 'A2'].map((node) => (
-                  <View key={node} style={styles.branchGroup}>
-                    <View style={styles.stemShort} />
-                    <View style={[styles.nodeCircleMd, { backgroundColor: '#F59E0B', borderColor: '#FEF3C7' }]}>
-                      <Text style={styles.nodeDarkText}>{node}</Text>
-                    </View>
-                    <View style={styles.stemShort} />
-                    <View style={styles.branchBarMid} />
-                  </View>
-                ))}
-              </View>
-
-              {/* Level 2 Row: B1, B2, B3, B4 */}
-              <View style={styles.levelRow}>
-                {['B1', 'B2', 'B3', 'B4'].map((node) => (
-                  <View key={node} style={styles.branchGroupSm}>
-                    <View style={styles.stemShort} />
-                    <View style={[styles.nodeCircleSm, { backgroundColor: '#F43F5E', borderColor: '#FFE4E6' }]}>
-                      <Text style={styles.nodeLightText}>{node}</Text>
-                    </View>
-                    <View style={styles.stemShort} />
-                    <View style={styles.branchBarSmall} />
-                  </View>
-                ))}
-              </View>
-
-              {/* Level 3 Row: C1..C8 */}
-              <View style={styles.levelRowTight}>
-                {['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8'].map((node) => (
-                  <View key={node} style={[styles.nodeCircleXs, { backgroundColor: '#38BDF8', borderColor: '#E0F2FE' }]}>
-                    <Text style={styles.nodeXsText}>{node}</Text>
-                  </View>
-                ))}
-              </View>
-
-              {/* Level 4 & Level 5 Continuation Strip */}
-              <View style={styles.deepLevelsStrip}>
-                <View style={styles.deepLevelBadge}>
-                  <View style={[styles.deepDot, { backgroundColor: '#10B981' }]} />
-                  <Text style={styles.deepLevelText}>Level 4: ₹{overview.levels[3]?.reward ?? 1} / user</Text>
+              {!!overview.invitedBy && (
+                <View style={styles.invitedByPill}>
+                  <Feather name="check-circle" size={12} color="#4ADE80" />
+                  <Text style={styles.invitedByText}>
+                    Invited by {overview.invitedBy.name} ({toNumericCode(overview.invitedBy.memberId, overview.invitedBy.id)})
+                  </Text>
                 </View>
-                <View style={styles.deepLevelBadge}>
-                  <View style={[styles.deepDot, { backgroundColor: '#C084FC' }]} />
-                  <Text style={styles.deepLevelText}>Level 5: ₹{overview.levels[4]?.reward ?? 1} / user</Text>
-                </View>
+              )}
+
+              {/* Connector Stem down to Level 1..5 unified flow */}
+              <View style={styles.chainStemTop} />
+
+              <View style={styles.singleChainList}>
+                {overview.levels.map((lvl, idx) => {
+                  const st = LEVEL_STYLES[lvl.level] || LEVEL_STYLES[1];
+                  const isLast = idx === overview.levels.length - 1;
+                  return (
+                    <View key={lvl.level} style={styles.chainStepWrap}>
+                      <TouchableOpacity
+                        style={styles.chainStepCard}
+                        onPress={() => {
+                          if (Number(lvl.level) === 1) {
+                            setReferralScope('my');
+                          } else {
+                            setReferralScope('friends');
+                            setFriendsLevelFilter(String(lvl.level));
+                          }
+                          setReferralPage(1);
+                          setActiveTopTab('referrals');
+                        }}
+                        activeOpacity={0.85}
+                      >
+                        <View style={[styles.ruleLevelCircle, { backgroundColor: st.bg, borderColor: st.border }]}>
+                          <Text style={[styles.ruleLevelLetter, { color: st.text }]}>L{lvl.level}</Text>
+                        </View>
+
+                        <View style={styles.chainStepInfo}>
+                          <Text style={styles.chainStepTitle}>
+                            Level {lvl.level} · {st.sub}
+                          </Text>
+                          <Text style={styles.ruleBulletSub}>
+                            {lvl.membersCount} joined · Earned{' '}
+                            <Text style={styles.greenHighlight}>₹{Number(lvl.earnedAmount || 0).toFixed(0)}</Text>
+                          </Text>
+                        </View>
+
+                        <View style={styles.chainRewardPill}>
+                          <Text style={styles.chainRewardText}>+₹{lvl.reward}</Text>
+                          <Text style={styles.chainRewardSub}>per signup</Text>
+                        </View>
+                      </TouchableOpacity>
+
+                      {!isLast && (
+                        <View style={styles.chainConnectorBetween}>
+                          <View style={styles.chainStemLine} />
+                        </View>
+                      )}
+                    </View>
+                  );
+                })}
+              </View>
+
+              <View style={styles.chainCutoffNote}>
+                <Feather name="shield" size={12} color="#FDE047" />
+                <Text style={styles.chainCutoffText}>
+                  Commission credits strictly from Level 1 to Level 5 (Level 6+ = ₹0)
+                </Text>
               </View>
             </LinearGradient>
-
-            {/* Arrow Flow Commission Rule Cards (Level 1..5 -> You) */}
-            <View style={styles.ruleCardsStack}>
-              {overview.levels.map((lvl) => {
-                const st = LEVEL_STYLES[lvl.level] || LEVEL_STYLES[1];
-                return (
-                  <TouchableOpacity
-                    key={lvl.level}
-                    style={styles.ruleCard}
-                    onPress={() => {
-                      if (Number(lvl.level) === 1) {
-                        setReferralScope('my');
-                      } else {
-                        setReferralScope('friends');
-                        setFriendsLevelFilter(String(lvl.level));
-                      }
-                      setReferralPage(1);
-                      setActiveTopTab('referrals');
-                    }}
-                    activeOpacity={0.85}
-                  >
-                    <View style={styles.ruleLeftCluster}>
-                      <View style={[styles.ruleLevelCircle, { backgroundColor: st.bg, borderColor: st.border }]}>
-                        <Text style={[styles.ruleLevelLetter, { color: st.text }]}>L{lvl.level}</Text>
-                      </View>
-                      <Feather name="arrow-right" size={16} color="#FDE047" style={{ marginHorizontal: 3 }} />
-                      <LinearGradient colors={['#9E04C3', '#5A2CE4']} style={styles.ruleYouCircle}>
-                        <Text style={styles.ruleYouText}>You</Text>
-                      </LinearGradient>
-                    </View>
-
-                    <View style={styles.ruleRightBullets}>
-                      <View style={styles.bulletRow}>
-                        <View style={styles.bulletDot} />
-                        <Text style={styles.ruleBulletText}>
-                          <Text style={styles.goldHighlight}>₹{lvl.reward}</Text> instant wallet bonus per Level {lvl.level} signup
-                        </Text>
-                      </View>
-                      <View style={styles.bulletRow}>
-                        <View style={styles.bulletDot} />
-                        <Text style={styles.ruleBulletSub}>
-                          {lvl.membersCount} team joined · Earned <Text style={styles.greenHighlight}>₹{Number(lvl.earnedAmount || 0).toFixed(0)}</Text>
-                        </Text>
-                      </View>
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
 
             {/* "All Refer & Earn Bonus" Ribbon Feed */}
             <View style={styles.bonusTickerCard}>
@@ -718,7 +706,7 @@ export default function ReferAndEarnScreen({
                   pagedReferrals.map((m) => (
                     <View key={`${m.id}-${m.level}`} style={styles.refTableRow}>
                       <Text style={[styles.refTd, { flex: 1.1, fontWeight: '700', color: '#FFFFFF' }]} numberOfLines={1}>
-                        {m.memberId || `FT-${m.id}`}
+                        {toNumericCode(m.memberId, m.id)}
                       </Text>
                       <Text style={[styles.refTd, { flex: 1.05, color: '#DDD6FE' }]} numberOfLines={1}>
                         {formatDate(m.joinedAt)}
@@ -1011,7 +999,7 @@ export default function ReferAndEarnScreen({
                   {selectedMember.name}
                 </Text>
                 <Text style={{ fontSize: 13, color: '#475569' }}>
-                  UID / Member Code: <Text style={{ fontWeight: '700', color: '#5321E8' }}>{selectedMember.memberId || `FT-${selectedMember.id}`}</Text>
+                  UID / Referral Code: <Text style={{ fontWeight: '700', color: '#5321E8' }}>{toNumericCode(selectedMember.memberId, selectedMember.id)}</Text>
                 </Text>
                 <Text style={{ fontSize: 13, color: '#475569' }}>
                   Level: <Text style={{ fontWeight: '700' }}>Level {selectedMember.level}</Text> · Role: {selectedMember.designation}
@@ -1135,77 +1123,69 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   youNodeText: { fontSize: 13, fontWeight: '800', color: '#FFFFFF' },
-  stemVertical: { width: 2, height: 10, backgroundColor: '#DDD6FE' },
-  branchBarTop: { width: '50%', height: 2, backgroundColor: '#DDD6FE' },
-  levelRow: { flexDirection: 'row', width: '100%', justifyContent: 'space-around', alignItems: 'flex-start' },
-  levelRowTight: { flexDirection: 'row', width: '100%', justifyContent: 'space-evenly', marginTop: 2 },
-  branchGroup: { flex: 1, alignItems: 'center' },
-  branchGroupSm: { flex: 1, alignItems: 'center' },
-  stemShort: { width: 2, height: 8, backgroundColor: '#DDD6FE' },
-  branchBarMid: { width: '50%', height: 2, backgroundColor: '#DDD6FE' },
-  branchBarSmall: { width: '48%', height: 2, backgroundColor: '#DDD6FE' },
-  nodeCircleMd: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    borderWidth: 2,
-    alignItems: 'center',
-    justifyContent: 'center',
+  youSubCaption: {
+    fontSize: 11.5,
+    color: '#DDD6FE',
+    fontWeight: '600',
+    marginTop: 6,
   },
-  nodeCircleSm: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  nodeCircleXs: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  nodeDarkText: { fontSize: 11.5, fontWeight: '800', color: '#1E1B4B' },
-  nodeLightText: { fontSize: 10, fontWeight: '800', color: '#FFFFFF' },
-  nodeXsText: { fontSize: 9, fontWeight: '800', color: '#0F172A' },
-  deepLevelsStrip: {
-    flexDirection: 'row',
-    gap: 10,
-    marginTop: 12,
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-  },
-  deepLevelBadge: {
+  invitedByPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(15, 23, 42, 0.35)',
-    borderWidth: 1,
-    borderColor: 'rgba(216, 180, 254, 0.35)',
+    gap: 5,
+    marginTop: 8,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 999,
+    backgroundColor: 'rgba(15, 23, 42, 0.35)',
+    borderWidth: 1,
+    borderColor: 'rgba(167, 139, 250, 0.35)',
   },
-  deepDot: { width: 8, height: 8, borderRadius: 4 },
-  deepLevelText: { fontSize: 11, fontWeight: '700', color: '#F3E8FF' },
-
-  /* Arrow Flow Commission Cards */
-  ruleCardsStack: { gap: 8 },
-  ruleCard: {
+  invitedByText: { fontSize: 11, color: '#E9D5FF', fontWeight: '600' },
+  chainStemTop: { width: 2, height: 12, backgroundColor: '#F59E0B', marginTop: 8 },
+  singleChainList: { width: '100%' },
+  chainStepWrap: { width: '100%', alignItems: 'center' },
+  chainStepCard: {
+    width: '100%',
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#240758',
+    backgroundColor: '#220654',
     borderWidth: 1.5,
     borderColor: '#D97706',
-    borderRadius: 13,
+    borderRadius: 14,
     paddingVertical: 10,
-    paddingHorizontal: 10,
+    paddingHorizontal: 11,
     gap: 10,
   },
-  ruleLeftCluster: { flexDirection: 'row', alignItems: 'center' },
+  chainStepInfo: { flex: 1, minWidth: 0 },
+  chainStepTitle: { fontSize: 13, fontWeight: '800', color: '#FFFFFF', marginBottom: 2 },
+  chainRewardPill: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(245, 158, 11, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(253, 224, 71, 0.5)',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    minWidth: 68,
+  },
+  chainRewardText: { fontSize: 14.5, fontWeight: '900', color: '#FDE047' },
+  chainRewardSub: { fontSize: 9.5, fontWeight: '700', color: '#DDD6FE' },
+  chainConnectorBetween: { alignItems: 'center', justifyContent: 'center', height: 12 },
+  chainStemLine: { width: 2, height: '100%', backgroundColor: '#F59E0B' },
+  chainCutoffNote: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 12,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: 'rgba(15, 23, 42, 0.42)',
+    borderWidth: 1,
+    borderColor: 'rgba(216, 180, 254, 0.32)',
+  },
+  chainCutoffText: { fontSize: 11, fontWeight: '700', color: '#E9D5FF', flexShrink: 1 },
   ruleLevelCircle: {
     width: 34,
     height: 34,

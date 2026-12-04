@@ -17,10 +17,27 @@ import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getSafeTopPadding, getSafeBottomPadding } from '../utils/safeArea';
-import { getAccountTypes, registerApi } from '../services/api';
+import { getAccountTypes, registerApi, sendEmailOtpApi, verifyEmailOtpApi } from '../services/api';
 import LegalDocumentModal from '../components/LegalDocumentModal';
 
-export default function SignUpScreen({ onNavigateToLogin, onRegisterSuccess }) {
+const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+const NAME_REGEX = /^[a-zA-Z\s]{3,50}$/;
+const INDIAN_PHONE_REGEX = /^[6-9]\d{9}$/;
+const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*(),.?":{}|<>_\-+=]).{8,}$/;
+
+function cleanReferralInput(val) {
+  return String(val || '')
+    .trim()
+    .replace(/\s+/g, '')
+    .replace(/^(NS|FT-)/i, '')
+    .toUpperCase();
+}
+
+export default function SignUpScreen({
+  onNavigateToLogin,
+  onRegisterSuccess,
+  initialReferralCode = '',
+}) {
   const insets = useSafeAreaInsets();
   const [step, setStep] = useState(1);
   const [accountTypes, setAccountTypes] = useState([]);
@@ -35,7 +52,7 @@ export default function SignUpScreen({ onNavigateToLogin, onRegisterSuccess }) {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [gender, setGender] = useState('Male');
-  const [referralId, setReferralId] = useState('');
+  const [referralId, setReferralId] = useState(() => cleanReferralInput(initialReferralCode));
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -43,6 +60,32 @@ export default function SignUpScreen({ onNavigateToLogin, onRegisterSuccess }) {
   const [agreeTerms, setAgreeTerms] = useState(true);
   const [legalModalVisible, setLegalModalVisible] = useState(false);
   const [legalDocKey, setLegalDocKey] = useState('terms');
+
+  // Email OTP Verification State
+  const [emailVerified, setEmailVerified] = useState(false);
+  const [showEmailOtpInput, setShowEmailOtpInput] = useState(false);
+  const [emailOtp, setEmailOtp] = useState('');
+  const [sendingEmailOtp, setSendingEmailOtp] = useState(false);
+  const [verifyingEmailOtp, setVerifyingEmailOtp] = useState(false);
+  const [resendTimer, setResendTimer] = useState(0);
+  const [otpStatusMessage, setOtpStatusMessage] = useState('');
+
+  // Keep referralId synced when screen opens via invite link (?ref=...)
+  useEffect(() => {
+    const cleaned = cleanReferralInput(initialReferralCode);
+    if (cleaned) {
+      setReferralId((prev) => prev || cleaned);
+    }
+  }, [initialReferralCode]);
+
+  // Resend Countdown Timer for Email OTP
+  useEffect(() => {
+    if (resendTimer <= 0) return;
+    const interval = setInterval(() => {
+      setResendTimer((prev) => (prev > 0 ? prev - 1 : 0));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [resendTimer]);
 
   // Fetch dynamic account types from backend
   useEffect(() => {
@@ -121,21 +164,93 @@ export default function SignUpScreen({ onNavigateToLogin, onRegisterSuccess }) {
     setStep(2);
   };
 
-  const handleRegister = async () => {
-    if (!name.trim()) {
-      setErrorMessage('Please enter your full name.');
+  const handleSendEmailOtp = async () => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !EMAIL_REGEX.test(cleanEmail)) {
+      setErrorMessage('Please enter a valid email address first to receive a verification code.');
       return;
     }
-    if (!email.trim() || !email.includes('@')) {
+
+    setSendingEmailOtp(true);
+    setErrorMessage('');
+    setOtpStatusMessage('');
+
+    try {
+      const data = await sendEmailOtpApi(cleanEmail);
+      setShowEmailOtpInput(true);
+      setResendTimer(30);
+      setOtpStatusMessage(
+        data?.simulated
+          ? 'Verification code ready (check backend logs if email is simulated).'
+          : `6-digit verification code sent to ${cleanEmail}.`
+      );
+    } catch (err) {
+      setErrorMessage(err.message || 'Could not send email verification code.');
+    } finally {
+      setSendingEmailOtp(false);
+    }
+  };
+
+  const handleVerifyEmailOtp = async () => {
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanOtp = emailOtp.replace(/\D/g, '').trim();
+
+    if (!cleanEmail || !EMAIL_REGEX.test(cleanEmail)) {
       setErrorMessage('Please enter a valid email address.');
       return;
     }
-    if (!mobileNumber.trim() || mobileNumber.trim().length !== 10) {
-      setErrorMessage('Please enter a valid 10-digit mobile number.');
+    if (cleanOtp.length !== 6) {
+      setErrorMessage('Please enter the complete 6-digit verification code.');
       return;
     }
-    if (password.length < 6) {
-      setErrorMessage('Password must be at least 6 characters long.');
+
+    setVerifyingEmailOtp(true);
+    setErrorMessage('');
+
+    try {
+      await verifyEmailOtpApi(cleanEmail, cleanOtp);
+      setEmailVerified(true);
+      setShowEmailOtpInput(false);
+      setEmailOtp('');
+      setResendTimer(0);
+      setOtpStatusMessage('Your email address is verified ✓');
+    } catch (err) {
+      setErrorMessage(err.message || 'Invalid or expired verification code.');
+    } finally {
+      setVerifyingEmailOtp(false);
+    }
+  };
+
+  const handleRegister = async () => {
+    const cleanName = name.trim();
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanMobile = mobileNumber.replace(/[\s\-+()]/g, '').replace(/^91(?=\d{10})/, '').trim();
+    const cleanWhatsApp = whatsappNumber.replace(/[\s\-+()]/g, '').replace(/^91(?=\d{10})/, '').trim();
+
+    if (!cleanName || !NAME_REGEX.test(cleanName)) {
+      setErrorMessage('Full name must contain only letters/spaces and be at least 3 characters.');
+      return;
+    }
+    if (!cleanEmail || !EMAIL_REGEX.test(cleanEmail)) {
+      setErrorMessage('Please enter a valid email address.');
+      return;
+    }
+    if (!emailVerified) {
+      setErrorMessage('Please verify your email address with the 6-digit OTP code before creating your account.');
+      return;
+    }
+    if (!cleanMobile || !INDIAN_PHONE_REGEX.test(cleanMobile)) {
+      setErrorMessage('Please enter a valid 10-digit Indian mobile number (starting with 6-9).');
+      return;
+    }
+    if (cleanWhatsApp && !INDIAN_PHONE_REGEX.test(cleanWhatsApp)) {
+      setErrorMessage('WhatsApp number must be a valid 10-digit Indian mobile number (starting with 6-9).');
+      return;
+    }
+    if (!PASSWORD_REGEX.test(password)) {
+      setErrorMessage(
+        'Password must be at least 8 characters and include uppercase, lowercase, number, and special character.'
+      );
       return;
     }
     if (password !== confirmPassword) {
@@ -152,13 +267,14 @@ export default function SignUpScreen({ onNavigateToLogin, onRegisterSuccess }) {
 
     const payload = {
       accountType: selectedAccountType,
-      name: name.trim(),
-      email: email.trim().toLowerCase(),
-      mobileNumber: mobileNumber.trim(),
-      whatsappNumber: whatsappNumber.trim() || mobileNumber.trim(),
+      name: cleanName,
+      email: cleanEmail,
+      mobileNumber: cleanMobile,
+      whatsappNumber: cleanWhatsApp || cleanMobile,
       password,
       gender,
-      referralId: referralId.trim().toUpperCase(),
+      referralId: cleanReferralInput(referralId),
+      emailVerified: true,
       agreeTerms,
     };
 
@@ -281,6 +397,18 @@ export default function SignUpScreen({ onNavigateToLogin, onRegisterSuccess }) {
             <Text style={styles.stepperLabel}>Verify</Text>
           </View>
         </View>
+
+        {Boolean(cleanReferralInput(initialReferralCode)) && (
+          <View style={styles.referralInviteBanner}>
+            <Feather name="gift" size={16} color="#065F46" />
+            <Text style={styles.referralInviteBannerText}>
+              Invited via Referral Link · Sponsor Code:{' '}
+              <Text style={styles.referralInviteBannerCode}>
+                {cleanReferralInput(referralId || initialReferralCode)}
+              </Text>
+            </Text>
+          </View>
+        )}
 
         {/* STEP 1: ACCOUNT TYPE SELECTION */}
         {step === 1 && (
@@ -444,12 +572,17 @@ export default function SignUpScreen({ onNavigateToLogin, onRegisterSuccess }) {
                 </View>
               </View>
 
-              {/* Email Address */}
+              {/* Email Address + Email OTP Verification */}
               <View style={styles.fieldBlock}>
                 <Text style={styles.fieldLabel}>
                   Email Address <Text style={styles.requiredStar}>*</Text>
                 </Text>
-                <View style={styles.inputWrapper}>
+                <View
+                  style={[
+                    styles.inputWrapper,
+                    emailVerified && styles.inputWrapperVerified,
+                  ]}
+                >
                   <Feather name="mail" size={18} color="#232356" style={styles.inputIconLeft} />
                   <TextInput
                     style={styles.formInput}
@@ -457,13 +590,131 @@ export default function SignUpScreen({ onNavigateToLogin, onRegisterSuccess }) {
                     placeholderTextColor="rgba(35, 35, 86, 0.65)"
                     value={email}
                     onChangeText={(text) => {
+                      if (text !== email) {
+                        setEmailVerified(false);
+                        setShowEmailOtpInput(false);
+                        setEmailOtp('');
+                        setOtpStatusMessage('');
+                        setResendTimer(0);
+                      }
                       setEmail(text);
                       setErrorMessage('');
                     }}
                     autoCapitalize="none"
                     keyboardType="email-address"
+                    editable={!verifyingEmailOtp}
                   />
+                  {emailVerified ? (
+                    <View style={styles.emailVerifiedPill}>
+                      <Feather name="check-circle" size={13} color="#065F46" />
+                      <Text style={styles.emailVerifiedPillText}>Verified</Text>
+                    </View>
+                  ) : (
+                    <TouchableOpacity
+                      style={[
+                        styles.emailVerifyBtn,
+                        sendingEmailOtp && styles.otpBtnDisabled,
+                      ]}
+                      onPress={handleSendEmailOtp}
+                      disabled={sendingEmailOtp}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={styles.emailVerifyBtnText}>
+                        {sendingEmailOtp ? 'Sending...' : showEmailOtpInput ? 'Resend' : 'Verify'}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
+
+                {otpStatusMessage ? (
+                  <View style={emailVerified ? styles.otpSuccessHint : styles.otpInfoHint}>
+                    <Feather
+                      name={emailVerified ? 'check-circle' : 'mail'}
+                      size={13}
+                      color={emailVerified ? '#065F46' : '#5321E8'}
+                    />
+                    <Text
+                      style={
+                        emailVerified ? styles.otpSuccessHintText : styles.otpInfoHintText
+                      }
+                    >
+                      {otpStatusMessage}
+                    </Text>
+                  </View>
+                ) : null}
+
+                {showEmailOtpInput && !emailVerified && (
+                  <View style={styles.otpDrawerCard}>
+                    <Text style={styles.otpDrawerTitle}>
+                      Enter 6-digit code sent to{' '}
+                      <Text style={{ fontWeight: '700', color: '#5321E8' }}>
+                        {email.trim().toLowerCase()}
+                      </Text>
+                    </Text>
+
+                    <View style={styles.otpInputRow}>
+                      <TextInput
+                        style={styles.otpInputBox}
+                        placeholder="6-digit OTP"
+                        placeholderTextColor="rgba(35, 35, 86, 0.5)"
+                        value={emailOtp}
+                        onChangeText={(text) => {
+                          setEmailOtp(text.replace(/\D/g, '').slice(0, 6));
+                          setErrorMessage('');
+                        }}
+                        keyboardType="number-pad"
+                        maxLength={6}
+                      />
+                      <TouchableOpacity
+                        style={[
+                          styles.otpSubmitBtn,
+                          (verifyingEmailOtp || emailOtp.length !== 6) &&
+                            styles.otpBtnDisabled,
+                        ]}
+                        onPress={handleVerifyEmailOtp}
+                        disabled={verifyingEmailOtp || emailOtp.length !== 6}
+                        activeOpacity={0.85}
+                      >
+                        <Text style={styles.otpSubmitBtnText}>
+                          {verifyingEmailOtp ? 'Verifying...' : 'Verify Code'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    <View style={styles.otpSecondaryRow}>
+                      <TouchableOpacity
+                        onPress={handleSendEmailOtp}
+                        disabled={resendTimer > 0 || sendingEmailOtp}
+                        style={styles.otpTextActionBtn}
+                        activeOpacity={0.7}
+                      >
+                        <Text
+                          style={[
+                            styles.otpResendText,
+                            (resendTimer > 0 || sendingEmailOtp) && { color: '#94A3B8' },
+                          ]}
+                        >
+                          {sendingEmailOtp
+                            ? 'Sending...'
+                            : resendTimer > 0
+                              ? `Resend in ${resendTimer}s`
+                              : 'Resend Code'}
+                        </Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity
+                        onPress={() => {
+                          setShowEmailOtpInput(false);
+                          setEmailOtp('');
+                        }}
+                        style={styles.otpTextActionBtn}
+                        activeOpacity={0.7}
+                      >
+                        <Text style={styles.otpCancelText}>Cancel</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                )}
               </View>
 
               {/* Mobile Number with Country Code */}
@@ -552,7 +803,7 @@ export default function SignUpScreen({ onNavigateToLogin, onRegisterSuccess }) {
                   <Feather name="lock" size={18} color="#232356" style={styles.inputIconLeft} />
                   <TextInput
                     style={styles.formInput}
-                    placeholder="Min 6 characters"
+                    placeholder="Min 8 chars (A-Z, a-z, 0-9, !@#)"
                     placeholderTextColor="rgba(35, 35, 86, 0.65)"
                     secureTextEntry={!showPassword}
                     value={password}
@@ -616,10 +867,18 @@ export default function SignUpScreen({ onNavigateToLogin, onRegisterSuccess }) {
                   <Feather name="gift" size={18} color="#232356" style={styles.inputIconLeft} />
                   <TextInput
                     style={styles.formInput}
-                    placeholder="Enter inviter member code (if invited)"
+                    placeholder="Enter numeric inviter code (e.g. 725954)"
                     placeholderTextColor="rgba(35, 35, 86, 0.65)"
                     value={referralId}
-                    onChangeText={(text) => setReferralId(text.toUpperCase())}
+                    onChangeText={(text) =>
+                      setReferralId(
+                        text
+                          .trim()
+                          .replace(/\s+/g, '')
+                          .replace(/^(NS|FT-)(?=\d+)/i, '')
+                          .toUpperCase()
+                      )
+                    }
                     autoCapitalize="characters"
                   />
                 </View>
@@ -1156,5 +1415,154 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '500',
     flex: 1,
+  },
+  referralInviteBanner: {
+    width: '100%',
+    maxWidth: 480,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    marginBottom: 14,
+    gap: 8,
+  },
+  referralInviteBannerText: {
+    color: '#065F46',
+    fontSize: 12.5,
+    fontWeight: '500',
+    flex: 1,
+  },
+  referralInviteBannerCode: {
+    fontWeight: '800',
+    color: '#047857',
+  },
+  inputWrapperVerified: {
+    borderColor: '#10B981',
+    backgroundColor: '#F0FDF4',
+  },
+  emailVerifyBtn: {
+    backgroundColor: '#5321E8',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 7,
+    marginLeft: 8,
+  },
+  emailVerifyBtnText: {
+    color: '#FFFFFF',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  emailVerifiedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#D1FAE5',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 7,
+    marginLeft: 8,
+  },
+  emailVerifiedPillText: {
+    color: '#065F46',
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  otpInfoHint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 6,
+    paddingHorizontal: 4,
+  },
+  otpInfoHintText: {
+    color: '#5321E8',
+    fontSize: 12,
+    fontWeight: '500',
+    flex: 1,
+  },
+  otpSuccessHint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 6,
+    paddingHorizontal: 4,
+  },
+  otpSuccessHintText: {
+    color: '#065F46',
+    fontSize: 12,
+    fontWeight: '600',
+    flex: 1,
+  },
+  otpDrawerCard: {
+    marginTop: 8,
+    backgroundColor: '#F5F3FF',
+    borderWidth: 1,
+    borderColor: '#DDD6FE',
+    borderRadius: 10,
+    padding: 12,
+    gap: 10,
+  },
+  otpDrawerTitle: {
+    fontSize: 12.5,
+    color: '#374151',
+    lineHeight: 17,
+  },
+  otpInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  otpInputBox: {
+    flex: 1,
+    height: 44,
+    borderWidth: 1.5,
+    borderColor: '#8B5CF6',
+    borderRadius: 8,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 12,
+    fontSize: 16,
+    fontWeight: '700',
+    letterSpacing: 4,
+    color: '#232356',
+    textAlign: 'center',
+  },
+  otpSubmitBtn: {
+    height: 44,
+    paddingHorizontal: 14,
+    borderRadius: 8,
+    backgroundColor: '#10B981',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  otpSubmitBtnText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  otpBtnDisabled: {
+    opacity: 0.55,
+  },
+  otpSecondaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  otpTextActionBtn: {
+    paddingVertical: 4,
+    paddingHorizontal: 2,
+  },
+  otpResendText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#5321E8',
+  },
+  otpCancelText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#64748B',
   },
 });

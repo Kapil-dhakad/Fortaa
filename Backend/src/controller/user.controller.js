@@ -4,12 +4,14 @@ const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const db = require('../db/db');
 const { sendOtpEmail, sendWelcomeEmail, handleProfileViewNotification, sendPlatformInviteEmail } = require('../services/email.service');
-const { linkSponsorAndDistribute } = require('../services/referral.service');
+const {
+  linkSponsorAndDistribute,
+  normalizeReferralCodeInput,
+  toNumericReferralCode,
+} = require('../services/referral.service');
 
 function normalizeReferralId(val) {
-  if (!val) return null;
-  const trimmed = String(val).trim().toUpperCase();
-  return trimmed || null;
+  return normalizeReferralCodeInput(val);
 }
 const { sendWhatsAppOtp: sendWhatsAppOtpMessage, sendWhatsAppWelcomeMessage, formatPhoneNumber } = require('../services/whatsapp.service');
 
@@ -1212,7 +1214,7 @@ async function sendPlatformInvite(req, res) {
       });
     }
 
-    const referralCode = inviter.member_id || (inviter.id ? `FT-${inviter.id}` : 'FORTAA');
+    const referralCode = toNumericReferralCode(inviter.member_id, inviter.id);
     const rawOrigin = String(req.body?.origin || req.headers.origin || '').trim();
     const safeOrigin = /^https?:\/\/[a-zA-Z0-9.-]+(:\d+)?$/.test(rawOrigin)
       ? rawOrigin

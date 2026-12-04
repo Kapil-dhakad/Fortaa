@@ -1,13 +1,13 @@
 const bcrypt = require('bcryptjs');
 const db = require('../db/db');
+const { generateUniqueNumericMemberId } = require('../services/referral.service');
 
 // In-memory fallback if PostgreSQL connection has not completed or credentials need adjusting
 const memoryUsers = [];
 let memoryIdCounter = 1;
 
 function generateMemberId() {
-  const digits = Math.floor(100000 + Math.random() * 900000);
-  return `NS${digits}`;
+  return String(Math.floor(100000 + Math.random() * 900000));
 }
 
 class UserInstance {
@@ -101,7 +101,10 @@ const userModel = {
   async create(data) {
     const cleanEmail = data.email.toLowerCase().trim();
     const cleanName = data.name.trim();
-    const memberId = data.memberId || generateMemberId();
+    const explicitNumeric = data.memberId ? String(data.memberId).replace(/^(NS|FT-)/i, '').trim() : '';
+    const memberId = explicitNumeric && /^\d{6,10}$/.test(explicitNumeric)
+      ? explicitNumeric
+      : await generateUniqueNumericMemberId(db);
 
     if (db.isConnected()) {
       const queryText = `

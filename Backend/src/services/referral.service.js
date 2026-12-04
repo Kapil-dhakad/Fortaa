@@ -10,32 +10,94 @@ const DEFAULT_LEVEL_RATES = [
 
 const DEFAULT_MIN_WITHDRAWAL = 100;
 
-/**
- * Resolve sponsor user row from a referral code (member_id or FT-<id>).
- */
-async function resolveSponsorByCode(executor, referralCode) {
-  const clean = String(referralCode || '').trim().toUpperCase();
+function formatNumericMemberId(userId) {
+  const num = parseInt(userId, 10);
+  if (num > 0) return String(100000 + num);
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+function toNumericReferralCode(rawCode, fallbackUserId = 0) {
+  const cleaned = String(rawCode || '').trim().replace(/^(NS|FT-)/i, '');
+  if (/^\d{4,12}$/.test(cleaned)) {
+    return cleaned;
+  }
+  return fallbackUserId ? formatNumericMemberId(fallbackUserId) : cleaned || '';
+}
+
+function normalizeReferralCodeInput(rawCode) {
+  let clean = String(rawCode || '').trim();
   if (!clean) return null;
 
+  if (/ref(erral)?(Id)?=/i.test(clean)) {
+    const match = clean.match(/[?&](?:ref|referral|referralId)=([^&#\s]+)/i);
+    if (match?.[1]) {
+      try {
+        clean = decodeURIComponent(match[1]).trim();
+      } catch {
+        clean = match[1].trim();
+      }
+    }
+  }
+
+  return clean.replace(/\s+/g, '').toUpperCase() || null;
+}
+
+async function generateUniqueNumericMemberId(executor = db) {
+  for (let attempt = 0; attempt < 15; attempt += 1) {
+    const digits = attempt < 10
+      ? String(Math.floor(100000 + Math.random() * 900000))
+      : String(Math.floor(10000000 + Math.random() * 90000000));
+
+    if (!db.isDBConnected()) {
+      return digits;
+    }
+
+    const exists = await executor.query(
+      `SELECT 1 FROM users WHERE TRIM(member_id) = $1 LIMIT 1`,
+      [digits]
+    );
+    if (exists.rows.length === 0) {
+      return digits;
+    }
+  }
+  return String(Date.now()).slice(-8);
+}
+
+/**
+ * Resolve sponsor user row from a referral code (numeric member_id, legacy NS/FT- code, or numeric fallback).
+ */
+async function resolveSponsorByCode(executor, referralCode) {
+  const clean = normalizeReferralCodeInput(referralCode);
+  if (!clean) return null;
+
+  const stripped = clean.replace(/^(NS|FT-)/i, '');
+
+  // 1. Exact member_id match or legacy prefix-stripped match (e.g. "725954" matches "725954" or "NS725954")
   const byMember = await executor.query(
-    `SELECT id, member_id, name FROM users WHERE LOWER(TRIM(member_id)) = LOWER(TRIM($1)) LIMIT 1`,
-    [clean]
+    `SELECT id, member_id, name
+     FROM users
+     WHERE LOWER(TRIM(member_id)) = LOWER($1)
+        OR ($2 != '' AND LOWER(REGEXP_REPLACE(TRIM(member_id), '^(NS|FT-)', '', 'i')) = LOWER($2))
+     LIMIT 1`,
+    [clean, stripped]
   );
   if (byMember.rows.length > 0) {
     return byMember.rows[0];
   }
 
-  const ftMatch = clean.match(/^FT-(\d+)$/);
-  if (ftMatch) {
-    const numericId = parseInt(ftMatch[1], 10);
-    if (numericId > 0) {
-      const byId = await executor.query(
-        `SELECT id, member_id, name FROM users WHERE id = $1 LIMIT 1`,
-        [numericId]
-      );
-      if (byId.rows.length > 0) {
-        return byId.rows[0];
-      }
+  // 2. Legacy FT-<id> or deterministic numeric fallback (100000 + id)
+  const ftMatch = clean.match(/^FT-(\d+)$/i);
+  const candidateUserId = ftMatch
+    ? parseInt(ftMatch[1], 10)
+    : (/^\d+$/.test(stripped) && parseInt(stripped, 10) > 100000 ? parseInt(stripped, 10) - 100000 : 0);
+
+  if (candidateUserId > 0) {
+    const byId = await executor.query(
+      `SELECT id, member_id, name FROM users WHERE id = $1 LIMIT 1`,
+      [candidateUserId]
+    );
+    if (byId.rows.length > 0) {
+      return byId.rows[0];
     }
   }
 
@@ -93,7 +155,7 @@ async function linkSponsorAndDistribute(sourceUserId, explicitReferralCode = nul
     await client.query('BEGIN');
 
     const userRes = await client.query(
-      `SELECT id, name, member_id, referral_id, referred_by_user_id
+      `SELECT id, name, avatar_url, member_id, referral_id, referred_by_user_id
        FROM users
        WHERE id = $1
        FOR UPDATE`,
@@ -132,6 +194,7 @@ async function linkSponsorAndDistribute(sourceUserId, explicitReferralCode = nul
 
     const visited = new Set([numericUserId]);
     const distributed = [];
+    const pendingNotifications = [];
     let currentBeneficiaryId = sponsorId;
 
     for (let level = 1; level <= 5; level += 1) {
@@ -193,20 +256,14 @@ async function linkSponsorAndDistribute(sourceUserId, explicitReferralCode = nul
             ]
           );
 
-          try {
-            await client.query(
-              `INSERT INTO notifications (user_id, actor_id, type, message, reference_id, is_read)
-               VALUES ($1, $2, 'referral_reward', $3, $4, FALSE)`,
-              [
-                currentBeneficiaryId,
-                numericUserId,
-                `earned ₹${rewardAmount} Level ${level} referral bonus when ${sourceUser.name || 'a new member'} joined!`,
-                commissionId,
-              ]
-            );
-          } catch (notifErr) {
-            console.warn('[Referral Notification Warning]:', notifErr.message);
-          }
+          pendingNotifications.push({
+            userId: currentBeneficiaryId,
+            actorId: numericUserId,
+            actorName: sourceUser.name || 'New Member',
+            actorAvatar: sourceUser.avatar_url || null,
+            message: `earned ₹${rewardAmount} Level ${level} referral bonus when ${sourceUser.name || 'a new member'} joined!`,
+            refId: commissionId,
+          });
 
           distributed.push({
             level,
@@ -228,6 +285,20 @@ async function linkSponsorAndDistribute(sourceUserId, explicitReferralCode = nul
     }
 
     await client.query('COMMIT');
+
+    // Send notifications outside the financial transaction so notification issues never rollback wallet credits
+    for (const n of pendingNotifications) {
+      try {
+        await db.query(
+          `INSERT INTO notifications (user_id, actor_id, actor_name, actor_avatar, type, message, ref_id, is_read)
+           VALUES ($1, $2, $3, $4, 'referral_reward', $5, $6, FALSE)`,
+          [n.userId, n.actorId, n.actorName, n.actorAvatar, n.message, n.refId]
+        );
+      } catch (notifErr) {
+        console.warn('[Referral Notification Warning]:', notifErr.message);
+      }
+    }
+
     return { distributed, linkedSponsorId: sponsorId };
   } catch (err) {
     await client.query('ROLLBACK');
@@ -241,6 +312,10 @@ async function linkSponsorAndDistribute(sourceUserId, explicitReferralCode = nul
 module.exports = {
   DEFAULT_LEVEL_RATES,
   DEFAULT_MIN_WITHDRAWAL,
+  formatNumericMemberId,
+  toNumericReferralCode,
+  normalizeReferralCodeInput,
+  generateUniqueNumericMemberId,
   resolveSponsorByCode,
   getReferralConfig,
   linkSponsorAndDistribute,
