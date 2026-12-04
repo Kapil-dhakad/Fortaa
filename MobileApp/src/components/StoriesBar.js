@@ -59,17 +59,14 @@ const GRADIENT_PRESETS = [
 ];
 
 function NativeStoryVideo({ uri }) {
-  let player = null;
-  try {
-    player = useVideoPlayer(uri, (p) => {
-      if (p) {
-        p.loop = true;
-        try {
-          p.play();
-        } catch (e) {}
-      }
-    });
-  } catch (err) {}
+  const player = useVideoPlayer(uri || null, (p) => {
+    if (p) {
+      p.loop = true;
+      try {
+        p.play();
+      } catch (e) {}
+    }
+  });
 
   if (!player) return null;
   return (

@@ -87,7 +87,11 @@ export default function App() {
         initialUrl = window.location.href;
       } else {
         try {
-          initialUrl = (await Linking.getInitialURL()) || '';
+          initialUrl =
+            (await Promise.race([
+              Linking.getInitialURL(),
+              new Promise((resolve) => setTimeout(() => resolve(''), 1500)),
+            ])) || '';
         } catch {
           initialUrl = '';
         }

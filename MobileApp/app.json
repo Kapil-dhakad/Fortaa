@@ -6,11 +6,6 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "splash": {
-      "image": "./assets/icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#1E0B4B"
-    },
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
@@ -37,16 +32,6 @@
         {
           "photosPermission": "FORTAA accesses your photos and videos so you can share posts, stories, and profile pictures.",
           "cameraPermission": "FORTAA accesses your camera so you can capture photos and videos to share with your network."
-        }
-      ],
-      [
-        "react-native-google-mobile-ads",
-        {
-          "androidAppId": "ca-app-pub-3940256099942544~3347511713",
-          "iosAppId": "ca-app-pub-3940256099942544~1458002511",
-          "optimizeInitialization": true,
-          "optimizeAdLoading": true,
-          "userTrackingUsageDescription": "FORTAA uses this identifier to deliver relevant business opportunities and sponsored ads."
         }
       ]
     ],

@@ -78,26 +78,21 @@ export default function FeedVideoPlayer({
     cleanUrl = DEFAULT_S3_VIDEO;
   }
 
-  // Initialize expo-video player
-  let player = null;
-  try {
-    player = useVideoPlayer(cleanUrl, (p) => {
-      if (p) {
-        p.loop = true;
-        p.muted = globalFeedMuted;
-        if (isActive) {
-          try {
-            const playPromise = p.play();
-            if (playPromise && typeof playPromise.catch === 'function') {
-              playPromise.catch(() => {});
-            }
-          } catch (e) {}
-        }
+  // Initialize expo-video player unconditionally (Rules of Hooks compliant)
+  const player = useVideoPlayer(cleanUrl, (p) => {
+    if (p) {
+      p.loop = true;
+      p.muted = globalFeedMuted;
+      if (isActive) {
+        try {
+          const playPromise = p.play();
+          if (playPromise && typeof playPromise.catch === 'function') {
+            playPromise.catch(() => {});
+          }
+        } catch (e) {}
       }
-    });
-  } catch (err) {
-    console.warn('[FeedVideoPlayer] useVideoPlayer error:', err);
-  }
+    }
+  });
 
   // Unmount cleanup: pause player safely
   useEffect(() => {

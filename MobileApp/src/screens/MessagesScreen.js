@@ -3,6 +3,7 @@ import {
   StyleSheet,
   Text,
   View,
+  ScrollView,
   FlatList,
   TextInput,
   TouchableOpacity,
