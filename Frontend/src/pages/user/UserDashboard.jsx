@@ -63,8 +63,6 @@ import alexMorganImg from '../../assets/figma/alex_morgan.png';
 import handshakeBusiness from '../../assets/figma/handshake_business.jpg';
 import sidebarMegaphoneImg from '../../assets/dashboard/sidebar_megaphone_3d.png';
 import oppDigitalImg from '../../assets/dashboard/opp_digital_marketing.png';
-import oppLeadershipImg from '../../assets/dashboard/opp_leadership.png';
-import oppWellnessImg from '../../assets/dashboard/opp_wellness.png';
 import bellIconImg from '../../assets/dashboard/bell-icon.png';
 import messageIconImg from '../../assets/dashboard/message-icon.png';
 import searchIconPurple from '../../assets/dashboard/search_icon_purple.png';
@@ -888,11 +886,11 @@ export default function UserDashboard() {
   }, [isUserAuthenticated, navigate]);
 
   const [profile, setProfile] = useState({
-    id: storedUser.id || 13,
-    name: storedUser.name || 'Kapil Dhakad',
-    role: storedUser.designation || 'Gold Leader',
-    memberId: storedUser.memberId || storedUser.member_id || (storedUser.id ? String(100000 + Number(storedUser.id)) : '381517'),
-    company: storedUser.companyBrand || storedUser.businessName || 'Index Technology',
+    id: storedUser.id || null,
+    name: storedUser.name || '',
+    role: storedUser.designation || 'Leader',
+    memberId: storedUser.memberId || storedUser.member_id || (storedUser.id ? String(100000 + Number(storedUser.id)) : ''),
+    company: storedUser.companyBrand || storedUser.businessName || '',
     avatarUrl: storedUser.avatarUrl || null,
     location: storedUser.location || '',
     bio: storedUser.bio || '',
@@ -1145,7 +1143,7 @@ export default function UserDashboard() {
               name: overview.user.name || storedUser.name || 'User',
               role: overview.user.designation || 'Leader',
               memberId: overview.user.member_id || storedUser.memberId || storedUser.member_id || '',
-              company: overview.user.company_brand || overview.user.business_name || 'Index Technology',
+              company: overview.user.company_brand || overview.user.business_name || '',
               avatarUrl: freshAvatar,
               location: overview.user.location || '',
               bio: overview.user.bio || '',
@@ -1555,102 +1553,6 @@ export default function UserDashboard() {
     { label: 'Join Group', icon: qaJoinGroupImg, bgColor: '#F6CEFF' },
     { label: 'Go Live', icon: qaGoLiveImg, bgColor: '#FFE3E3' },
   ];
-
-  // Trainers
-  const trainers = [
-    { name: 'Neha Gupta', role: 'Diamond Leader', network: '1.2 Network', followers: '2K Followers' },
-    { name: 'Amit Verma', role: 'Diamond Leader', network: '1.2 Network', followers: '5K Followers' },
-    { name: 'Vikas Kumar', role: 'Diamond Leader', network: '1.2K Network', followers: '1.1K Followers' },
-  ];
-
-  // Leaders
-  const leaders = [
-    { name: 'Neha Verma', role: 'Business Leader' },
-    { name: 'Anjali Singh', role: 'Silver Leader' },
-    { name: 'Vikram Yadav', role: 'Team Leader' },
-    { name: 'Pooja Verma', role: 'Business Leader' },
-    { name: 'Anjali Singh', role: 'Silver Leader' },
-    { name: 'Vikram Yadav', role: 'Team Leader' },
-    { name: 'Pooja Verma', role: 'Business Leader' },
-  ];
-
-  // Services & Market Place
-  const services = [
-    {
-      title: 'Digital Marketing Specialist',
-      desc: 'Digital Marketing | Graphic Designer | Video Editor | Software Engineer',
-      location: 'Indore, Madhya Pradesh, India',
-      thumb: oppDigitalImg,
-    },
-    {
-      title: 'Team Leader',
-      desc: 'Team Management | Marketing / Training | Reporting | Compose Target',
-      location: 'Rewa, Madhya Pradesh, India',
-      thumb: userAvatarImg,
-    },
-    {
-      title: 'Franchise Partner',
-      desc: 'Franchise Opportunity | Business Set up Support | Marketing Support | Brand Licensing',
-      location: 'France, Paris',
-      thumb: oppLeadershipImg,
-    },
-    {
-      title: 'Wellness Products',
-      desc: 'Health Supplements | Personal Care Products | Herbal Products | Nutrition Products',
-      location: 'Indore, Madhya Pradesh, India',
-      thumb: oppWellnessImg,
-    },
-    {
-      title: 'E - Commerce Business',
-      desc: 'Online Store Setup | Product Listing | Order Management | Payment Integration',
-      location: 'Pune, Maharashtra India',
-      thumb: oppDigitalImg,
-    },
-    {
-      title: 'Training & Development',
-      desc: 'Professional Skills | Leadership | Sales Training | Career Development',
-      location: 'Singapore',
-      thumb: oppLeadershipImg,
-    },
-  ];
-
-  // Upcoming Events
-  const upcomingEvents = [
-    { date: '20', month: 'NOV', title: 'Leadership Summit', type: 'Online' },
-    { date: '20', month: 'NOV', title: 'Industry Networking Meet', type: 'New Delhi' },
-    { date: '20', month: 'NOV', title: 'Business Growth Workshop', type: 'Online' },
-  ];
-
-  // Popular Groups
-  const popularGroups = [
-    { name: 'Success Mindset & Moti...', members: '12.4K members', sub: '3.8K mindset' },
-    { name: 'Network Marketing Tips', members: '5.7K member', sub: '8.6 mindset' },
-    { name: 'Health & Wellness Products', members: '8.2k member', sub: '6.2K mindset' },
-  ];
-
-  // Scroll Opportunities
-  const opportunities = [
-    {
-      title: 'Digital Marketing Specialist',
-      tags: ['Work from Home', 'High Earning'],
-      price: '₹ 25k - 75k / month',
-      image: oppDigitalImg,
-    },
-    {
-      title: 'Leadership Program',
-      isNew: true,
-      tags: ['Build Team', 'Bonus'],
-      price: '₹ 50k - 2L / month',
-      image: oppLeadershipImg,
-    },
-    {
-      title: 'Health & Wellness Specialist',
-      tags: ['High Demand'],
-      price: '₹ 10k - 50k / month',
-      image: oppWellnessImg,
-    },
-  ];
-
 
   return (
     <>
@@ -2146,10 +2048,10 @@ export default function UserDashboard() {
                       );
                       })()}
                       {/* 1st Slot: Trainers (after 5 posts, or every 10 posts starting at 5) */}
-                      {((pIdx + 1) % 10 === 5 || (posts.length <= 5 && pIdx === posts.length - 1)) && (
+                      {trainersList.length > 0 && ((pIdx + 1) % 10 === 5 || (posts.length <= 5 && pIdx === posts.length - 1)) && (
                         <InFeedSuggestedPeople
                           type="trainers"
-                          trainers={trainersList.length ? trainersList : trainers}
+                          trainers={trainersList}
                           leaders={leadersList}
                           followingIds={followingIds}
                           pendingIds={pendingIds}
@@ -2158,10 +2060,10 @@ export default function UserDashboard() {
                         />
                       )}
                       {/* 2nd Slot: Leaders (after 10 posts, or at the end if between 6 and 9 posts) */}
-                      {((pIdx + 1) % 10 === 0 || (posts.length > 5 && posts.length < 10 && pIdx === posts.length - 1) || (posts.length <= 5 && pIdx === posts.length - 1)) && (
+                      {leadersList.length > 0 && ((pIdx + 1) % 10 === 0 || (posts.length > 5 && posts.length < 10 && pIdx === posts.length - 1) || (posts.length <= 5 && pIdx === posts.length - 1)) && (
                         <InFeedSuggestedPeople
                           type="leaders"
-                          trainers={trainersList.length ? trainersList : trainers}
+                          trainers={trainersList}
                           leaders={leadersList}
                           followingIds={followingIds}
                           pendingIds={pendingIds}
@@ -2287,17 +2189,21 @@ export default function UserDashboard() {
                 <img src={navServicesIcon} alt="" style={{ width: 22, height: 22, objectFit: 'contain' }} />
                 <span>Services &amp; Market place</span>
               </h3>
-              <a href="#services" className="ud-side-card-view-all">View All →</a>
+              <a href="/services" className="ud-side-card-view-all" onClick={(e) => { e.preventDefault(); navigate('/services'); }}>View All →</a>
             </div>
             <div className="ud-services-list">
-              {(servicesList.length ? servicesList : services).map((srv, idx) => (
+              {servicesList.length === 0 ? (
+                <div style={{ padding: '14px 8px', fontSize: 13, color: '#6B7280', textAlign: 'center' }}>
+                  No services listed yet.
+                </div>
+              ) : servicesList.map((srv, idx) => (
                 <div key={srv.id || idx} className="ud-service-item">
                   <img src={srv.thumb || srv.thumb_url || oppDigitalImg} alt={srv.title} className="ud-service-thumb" />
                   <div className="ud-service-content">
                     <h4 className="ud-service-name">{srv.title}</h4>
                     <p className="ud-service-desc">{srv.desc || srv.description}</p>
                     <div className="ud-service-meta-row">
-                      <span className="ud-service-loc">📍 {srv.location}</span>
+                      {!!srv.location && <span className="ud-service-loc">📍 {srv.location}</span>}
                       <div className="ud-service-socials">
                         <span>💬</span>
                         <span>📷</span>
@@ -2305,13 +2211,13 @@ export default function UserDashboard() {
                       </div>
                     </div>
                   </div>
-                  <button className="ud-btn-view-details" onClick={() => toast(`Viewing details for ${srv.title}`)}>
+                  <button className="ud-btn-view-details" onClick={() => navigate('/services')}>
                     View Details →
                   </button>
                 </div>
               ))}
             </div>
-            <button className="ud-btn-view-all-wide">View All →</button>
+            <button className="ud-btn-view-all-wide" onClick={() => navigate('/services')}>View All →</button>
           </div>
 
           {/* Google AdSense / Sponsored Sidebar Card */}
@@ -2327,10 +2233,14 @@ export default function UserDashboard() {
           <div className="ud-right-box ud-events-box">
             <div className="ud-side-card-header">
               <h3 className="ud-side-card-title">Upcoming Events</h3>
-              <a href="#events" className="ud-side-card-view-all">View All →</a>
+              <a href="/events" className="ud-side-card-view-all" onClick={(e) => { e.preventDefault(); navigate('/events'); }}>View All →</a>
             </div>
             <div className="ud-events-mini-list">
-              {(eventsList.length ? eventsList : upcomingEvents).map((ev, idx) => (
+              {eventsList.length === 0 ? (
+                <div style={{ padding: '14px 8px', fontSize: 13, color: '#6B7280', textAlign: 'center' }}>
+                  No upcoming events.
+                </div>
+              ) : eventsList.map((ev, idx) => (
                 <div key={ev.id || idx} className="ud-event-mini-item">
                   <div className="ud-event-mini-date">
                     <span className="ev-date-num">{ev.date}</span>
@@ -2340,7 +2250,7 @@ export default function UserDashboard() {
                     <h5 className="ev-mini-name">{ev.title}</h5>
                     <span className="ev-mini-meta">📍 {ev.type} • Join Now →</span>
                   </div>
-                  <button className="ud-btn-view-all-pill" onClick={() => toast.success(`Registered for ${ev.title}!`)}>
+                  <button className="ud-btn-view-all-pill" onClick={() => navigate('/events')}>
                     View All →
                   </button>
                 </div>
@@ -2362,7 +2272,11 @@ export default function UserDashboard() {
               </button>
             </div>
             <div className="ud-groups-list">
-              {(groupsList.length ? groupsList : popularGroups).map((grp, idx) => (
+              {groupsList.length === 0 ? (
+                <div style={{ padding: '14px 8px', fontSize: 13, color: '#6B7280', textAlign: 'center' }}>
+                  No groups found.
+                </div>
+              ) : groupsList.map((grp, idx) => (
                 <div key={grp.id || idx} className="ud-group-item">
                   <div className="ud-group-avatar">👥</div>
                   <div className="ud-group-info">
@@ -2934,11 +2848,11 @@ export default function UserDashboard() {
                   );
                   })()}
                   {/* 1st Slot: Trainers (after 5 posts) */}
-                  {((pIdx + 1) % 10 === 5 || (posts.length <= 5 && pIdx === posts.length - 1)) && (
+                  {trainersList.length > 0 && ((pIdx + 1) % 10 === 5 || (posts.length <= 5 && pIdx === posts.length - 1)) && (
                     <InFeedSuggestedPeople
                       type="trainers"
                       isMobile={true}
-                      trainers={trainersList.length ? trainersList : trainers}
+                      trainers={trainersList}
                       leaders={leadersList}
                       followingIds={followingIds}
                       pendingIds={pendingIds}
@@ -2947,11 +2861,11 @@ export default function UserDashboard() {
                     />
                   )}
                   {/* 2nd Slot: Leaders (after 10 posts, or at the end if between 6 and 9 posts) */}
-                  {((pIdx + 1) % 10 === 0 || (filteredPosts.length > 5 && filteredPosts.length < 10 && pIdx === filteredPosts.length - 1) || (filteredPosts.length <= 5 && pIdx === filteredPosts.length - 1)) && (
+                  {leadersList.length > 0 && ((pIdx + 1) % 10 === 0 || (filteredPosts.length > 5 && filteredPosts.length < 10 && pIdx === filteredPosts.length - 1) || (filteredPosts.length <= 5 && pIdx === filteredPosts.length - 1)) && (
                     <InFeedSuggestedPeople
                       type="leaders"
                       isMobile={true}
-                      trainers={trainersList.length ? trainersList : trainers}
+                      trainers={trainersList}
                       leaders={leadersList}
                       followingIds={followingIds}
                       pendingIds={pendingIds}

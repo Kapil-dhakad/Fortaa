@@ -296,10 +296,12 @@ export default function ServiceProviderProfilePage() {
                       alt={provider?.name || 'Service Provider'}
                       className="spp-avatar-img"
                     />
-                    <span className="spp-avatar-verified-pill">
-                      <FiShield size={11} />
-                      <span>Verified</span>
-                    </span>
+                      {provider?.is_verified && (
+                        <span className="spp-avatar-verified-pill">
+                          <FiShield size={11} />
+                          <span>Verified</span>
+                        </span>
+                      )}
                   </div>
 
                   <div className="spp-floating-info-card">
@@ -308,15 +310,19 @@ export default function ServiceProviderProfilePage() {
                         <h1 className="spp-name">
                           {provider?.name || (loading ? 'Loading...' : 'Service Provider')}
                         </h1>
-                        <span className="spp-verified-circle" title="Verified Provider">
-                          <FiCheck size={11} />
-                        </span>
+                        {provider?.is_verified && (
+                          <span className="spp-verified-circle" title="Verified Provider">
+                            <FiCheck size={11} />
+                          </span>
+                        )}
                       </div>
 
-                      <span className="spp-top-badge">
-                        <FaCrown size={11} />
-                        <span>Top Rated Provider</span>
-                      </span>
+                      {Number(provider?.reviews_count || 0) > 0 && Number(provider?.rating || 0) >= 4.5 && (
+                        <span className="spp-top-badge">
+                          <FaCrown size={11} />
+                          <span>Top Rated Provider</span>
+                        </span>
+                      )}
                       <div className="spp-spec">
                         {provider?.specialization || 'Service Provider'}
                       </div>
@@ -325,7 +331,7 @@ export default function ServiceProviderProfilePage() {
                         <span className="spp-meta-item">
                           <FiStar size={14} color="#F59E0B" />
                           <span>
-                            {provider?.rating ?? '0.0'} ({formatCompactCount(provider?.reviews_count ?? 0)} Reviews)
+                            {Number(provider?.rating ?? 0).toFixed(1)} ({formatCompactCount(provider?.reviews_count ?? 0)} Reviews)
                           </span>
                         </span>
                         <span className="spp-meta-item">
@@ -340,9 +346,7 @@ export default function ServiceProviderProfilePage() {
                         )}
                       </div>
 
-                      <p className="spp-bio">
-                        {provider?.bio || ''}
-                      </p>
+                      {!!provider?.bio && <p className="spp-bio">{provider.bio}</p>}
                     </div>
 
                     <div className="spp-header-actions">
@@ -413,9 +417,7 @@ export default function ServiceProviderProfilePage() {
                       <h3 className="spp-panel-title">About {provider?.name || 'Provider'}</h3>
                     </div>
                     <p className="spp-sidebar-about-text">
-                      A passionate {provider?.specialization || 'Digital Marketing Specialist'} with{' '}
-                      {provider?.experience_years || 5}+ years of experience in helping businesses grow through
-                      innovative strategies and modern tools.
+                      {provider?.bio || 'No bio added yet.'}
                     </p>
                     <button
                       type="button"
@@ -519,23 +521,27 @@ export default function ServiceProviderProfilePage() {
                         </div>
                       </div>
                       <div className="spp-trust-list">
+                        {provider?.is_verified && (
+                          <span className="spp-trust-item">
+                            <span className="spp-trust-dot">
+                              <FiCheck size={9} />
+                            </span>
+                            <span>Verified Profile</span>
+                          </span>
+                        )}
+                        {Number(provider?.reviews_count || 0) > 0 && Number(provider?.rating || 0) >= 4.5 && (
+                          <span className="spp-trust-item">
+                            <span className="spp-trust-dot">
+                              <FiCheck size={9} />
+                            </span>
+                            <span>Top Rated Provider</span>
+                          </span>
+                        )}
                         <span className="spp-trust-item">
                           <span className="spp-trust-dot">
                             <FiCheck size={9} />
                           </span>
-                          <span>Verified Profile</span>
-                        </span>
-                        <span className="spp-trust-item">
-                          <span className="spp-trust-dot">
-                            <FiCheck size={9} />
-                          </span>
-                          <span>Top Rated Provider</span>
-                        </span>
-                        <span className="spp-trust-item">
-                          <span className="spp-trust-dot">
-                            <FiCheck size={9} />
-                          </span>
-                          <span>Trusted by Community</span>
+                          <span>Fortaa Service Member</span>
                         </span>
                       </div>
                     </div>
@@ -724,28 +730,33 @@ export default function ServiceProviderProfilePage() {
                             <div>
                               <h2 className="spp-panel-title">About {provider?.name || 'Provider'}</h2>
                               <p className="spp-panel-sub">
-                                {provider?.specialization || 'Verified Specialist'} •{' '}
-                                {provider?.experience_years || 5}+ Years Experience
+                                {provider?.specialization || 'Service Provider'}
+                                {Number(provider?.experience_years) > 0
+                                  ? ` • ${provider.experience_years}+ Years Experience`
+                                  : ''}
                               </p>
                             </div>
                           </div>
                           <p style={{ margin: 0, fontSize: 13.5, lineHeight: 21, color: '#334155' }}>
-                            {provider?.bio ||
-                              'Helping businesses grow online with result-driven digital marketing strategies. Expertise in SEO, Social Media Marketing, Content Creation and Brand Growth.'}
+                            {provider?.bio || 'No bio added yet.'}
                           </p>
                           <div className="spp-about-highlights">
                             <div className="spp-highlight-box">
                               <strong>Experience</strong>
-                              <span>{provider?.experience_years || 5}+ Years Active</span>
+                              <span>
+                                {Number(provider?.experience_years) > 0
+                                  ? `${provider.experience_years}+ Years Active`
+                                  : 'Not specified'}
+                              </span>
                             </div>
                             <div className="spp-highlight-box">
                               <strong>Location</strong>
-                              <span>{provider?.location || 'Indore, Madhya Pradesh'}</span>
+                              <span>{provider?.location || 'Not specified'}</span>
                             </div>
                             <div className="spp-highlight-box">
                               <strong>Rating</strong>
                               <span>
-                                {provider?.rating || '4.8'} ★ ({formatCompactCount(provider?.reviews_count || 0)} Reviews)
+                                {Number(provider?.rating || 0).toFixed(1)} ★ ({formatCompactCount(provider?.reviews_count || 0)} Reviews)
                               </span>
                             </div>
                           </div>

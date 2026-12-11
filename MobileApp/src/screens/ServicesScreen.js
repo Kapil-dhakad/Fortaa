@@ -99,10 +99,10 @@ export default function ServicesScreen({
     name: user?.name || '',
     specialization: '',
     category: 'Business Services',
-    location: 'Indore, Madhya Pradesh',
+    location: '',
     phone: user?.mobileNumber || '',
     email: user?.email || '',
-    services: [{ title: '', price: '₹2,999' }],
+    services: [{ title: '', price: '' }],
     bio: '',
   });
 
@@ -239,14 +239,14 @@ export default function ServicesScreen({
       const cleanedServices = (provForm.services || [])
         .map((s) => ({
           title: String(s?.title || '').trim(),
-          price: String(s?.price || '₹2,999').trim() || '₹2,999',
+          price: String(s?.price || '').trim(),
         }))
         .filter((s) => s.title.length > 0);
       const created = await registerServiceProviderApi({
         ...provForm,
         services: cleanedServices,
         startingServiceTitle: cleanedServices[0]?.title || '',
-        startingServicePrice: cleanedServices[0]?.price || '₹2,999',
+        startingServicePrice: cleanedServices[0]?.price || '',
         userId: currentUserId,
         avatarUrl: user?.avatarUrl || undefined,
       });
@@ -256,10 +256,10 @@ export default function ServicesScreen({
         name: user?.name || '',
         specialization: '',
         category: 'Business Services',
-        location: 'Indore, Madhya Pradesh',
+        location: '',
         phone: user?.mobileNumber || '',
         email: user?.email || '',
-        services: [{ title: '', price: '₹2,999' }],
+        services: [{ title: '', price: '' }],
         bio: '',
       });
       showNotice('Success 🎉', 'Your Service Provider profile is live!');
@@ -418,10 +418,10 @@ export default function ServicesScreen({
           {item.specialization}
         </Text>
         <Text style={styles.cardStat} numberOfLines={1}>
-          ⭐ {item.rating} ({formatCompact(item.reviews_count)} Reviews)
+          ⭐ {Number(item.rating || 0).toFixed(1)} ({formatCompact(item.reviews_count || 0)} Reviews)
         </Text>
         <Text style={styles.cardStat} numberOfLines={1}>
-          👥 {formatCompact(item.followers_count)} Followers
+          👥 {formatCompact(item.followers_count || 0)} Followers
         </Text>
 
         <View style={styles.cardBtnRow}>
@@ -514,15 +514,21 @@ export default function ServicesScreen({
               <LinearGradient colors={['#2E0362', '#6220FE', '#8B5CF6']} style={styles.provCover} />
               <View style={styles.provProfileCard}>
                 <Image source={{ uri: selectedProv.avatar_url }} style={styles.provAvatar} />
-                <Text style={styles.provName}>{selectedProv.name} ✓</Text>
-                <View style={styles.topRatedPill}>
-                  <Text style={styles.topRatedText}>👑 Top Rated Provider</Text>
-                </View>
+                <Text style={styles.provName}>
+                  {selectedProv.name}
+                  {selectedProv.is_verified ? ' ✓' : ''}
+                </Text>
+                {Number(selectedProv.reviews_count || 0) > 0 && Number(selectedProv.rating || 0) >= 4.5 && (
+                  <View style={styles.topRatedPill}>
+                    <Text style={styles.topRatedText}>👑 Top Rated Provider</Text>
+                  </View>
+                )}
                 <Text style={styles.provSpec}>{selectedProv.specialization}</Text>
                 <Text style={styles.provMeta}>
-                  ⭐ {selectedProv.rating} ({formatCompact(selectedProv.reviews_count)} Reviews) • 👥 {formatCompact(selectedProv.followers_count)} Followers • 📍 {selectedProv.location}
+                  ⭐ {Number(selectedProv.rating || 0).toFixed(1)} ({formatCompact(selectedProv.reviews_count || 0)} Reviews) • 👥 {formatCompact(selectedProv.followers_count || 0)} Followers
+                  {selectedProv.location ? ` • 📍 ${selectedProv.location}` : ''}
                 </Text>
-                <Text style={styles.provBio}>{selectedProv.bio}</Text>
+                {!!selectedProv.bio && <Text style={styles.provBio}>{selectedProv.bio}</Text>}
 
                 <View style={styles.provActionRow}>
                   <TouchableOpacity

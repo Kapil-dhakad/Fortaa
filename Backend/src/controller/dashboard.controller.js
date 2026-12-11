@@ -907,10 +907,7 @@ async function createOpportunity(req, res) {
       ? highlights.map((h) => String(h).trim()).filter(Boolean)
       : typeof highlights === 'string'
         ? highlights.split('\n').map((h) => h.trim()).filter(Boolean)
-        : ['Verified Fortaa community opportunity', 'Direct host connection & mentorship'];
-
-    const defaultCover =
-      'https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=700&auto=format&fit=crop&q=80';
+        : [];
 
     if (!db.isDBConnected()) {
       return res.status(503).json({ success: false, message: 'Database unavailable' });
@@ -935,13 +932,13 @@ async function createOpportunity(req, res) {
         String(location || 'Online').trim(),
         String(eventDate || event_date || 'Upcoming').trim(),
         String(description || '').trim(),
-        String(imageUrl || image_url || defaultCover).trim(),
+        String(imageUrl || image_url || '').trim() || null,
         resolvedHostId,
         String(hostName || host_name || 'Fortaa Leader').trim(),
         String(hostHandle || host_handle || 'fortaa_partner').trim(),
         hostAvatar || host_avatar || null,
-        1,
-        resolvedHighlights,
+        0,
+        resolvedHighlights.length > 0 ? resolvedHighlights : null,
         applyUrl || apply_url || null,
       ]
     );
@@ -1567,32 +1564,27 @@ async function registerServiceProvider(req, res) {
       ? tags.map((t) => String(t).trim()).filter(Boolean)
       : typeof tags === 'string'
         ? tags.split(',').map((t) => t.trim()).filter(Boolean)
-        : [category.split(' ')[0], 'Verified'];
-
-    const defaultPortfolio = [
-      'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=500&auto=format&fit=crop&q=80',
-      'https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=500&auto=format&fit=crop&q=80',
-    ];
+        : [category.split(' ')[0]];
 
     const ins = await db.query(
       `INSERT INTO service_providers (
-        user_id, name, specialization, category, location, rating, reviews_count, followers_count,
+        user_id, name, specialization, category, location, rating, reviews_count, followers_count, following_count,
         bio, avatar_url, tags, is_featured, is_online, is_verified, phone, email, experience_years, portfolio
-      ) VALUES ($1,$2,$3,$4,$5,5.0,1,1,$6,$7,$8,false,true,true,$9,$10,$11,$12)
+      ) VALUES ($1,$2,$3,$4,$5,0.0,0,0,0,$6,$7,$8,false,true,true,$9,$10,$11,$12)
       RETURNING *`,
       [
         resolvedUid,
         String(name).trim(),
         String(specialization).trim(),
         String(category).trim(),
-        String(location).trim(),
-        String(bio).trim() || `Experienced ${String(specialization).trim()} helping Fortaa members grow.`,
+        String(location || '').trim(),
+        String(bio || '').trim(),
         avatarUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(String(name).trim())}&background=6220FE&color=fff&size=300`,
         tagArr,
         phone ? String(phone).trim() : null,
         email ? String(email).trim() : null,
-        parseInt(experienceYears, 10) || 3,
-        defaultPortfolio,
+        parseInt(experienceYears, 10) || 0,
+        null,
       ]
     );
 
@@ -1604,8 +1596,8 @@ async function registerServiceProvider(req, res) {
         [
           provider.id,
           String(startingServiceTitle).trim(),
-          `Professional ${String(startingServiceTitle).trim()} consultation & execution.`,
-          String(startingServicePrice || '₹2,999').trim(),
+          '',
+          String(startingServicePrice || 'Contact for quote').trim(),
         ]
       );
     }

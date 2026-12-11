@@ -247,17 +247,11 @@ async function createOpportunity(req, res) {
     const isNewFlag = cleanBadge.toLowerCase() === 'new';
 
     const resolvedTags = sanitizeStringList(tags, ',', [cleanBadge, resolvedIsFree ? 'Free' : 'Paid']);
-    const resolvedHighlights = sanitizeStringList(highlights, '\n', [
-      'Verified Fortaa community opportunity',
-      'Direct host connection & mentorship',
-    ]);
+    const resolvedHighlights = sanitizeStringList(highlights, '\n', []);
     const resolvedRequirements = sanitizeStringList(requirements, '\n', []);
     const resolvedBenefits = sanitizeStringList(benefits, '\n', []);
     const resolvedGallery = sanitizeStringList(gallery, ',', []);
     const resolvedFaqs = Array.isArray(faqs) ? JSON.stringify(faqs) : null;
-
-    const defaultCover =
-      'https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=700&auto=format&fit=crop&q=80';
 
     const insertRes = await db.query(
       `INSERT INTO opportunities (
@@ -278,16 +272,16 @@ async function createOpportunity(req, res) {
         resolvedIsFree,
         String(location || 'Online').trim().slice(0, 115),
         String(eventDate || event_date || 'Upcoming').trim().slice(0, 75),
-        String(duration || '1 - 3 Months').trim().slice(0, 95),
-        String(eligibility || 'Open to All').trim().slice(0, 115),
+        String(duration || '').trim().slice(0, 95) || null,
+        String(eligibility || '').trim().slice(0, 115) || null,
         String(description || '').trim(),
-        String(imageUrl || image_url || defaultCover).trim(),
+        String(imageUrl || image_url || '').trim() || null,
         resolvedHostId,
         String(hostName || host_name || 'Fortaa Leader').trim().slice(0, 145),
         String(hostHandle || host_handle || 'fortaa_partner').trim().slice(0, 115),
         hostAvatar || host_avatar || null,
-        1,
-        resolvedHighlights,
+        0,
+        resolvedHighlights.length > 0 ? resolvedHighlights : null,
         resolvedRequirements.length > 0 ? resolvedRequirements : null,
         resolvedBenefits.length > 0 ? resolvedBenefits : null,
         resolvedGallery.length > 0 ? resolvedGallery : null,

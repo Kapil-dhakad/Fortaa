@@ -57,13 +57,13 @@ const DEFAULT_PROVIDER_FORM = {
   name: '',
   specialization: '',
   category: 'Business Services',
-  location: 'Indore, Madhya Pradesh',
+  location: '',
   phone: '',
   email: '',
-  experienceYears: '5',
+  experienceYears: '',
   bio: '',
   tags: '',
-  services: [{ title: '', price: '₹2,999' }],
+  services: [{ title: '', price: '' }],
 };
 
 export default function ServicesPage() {
@@ -261,14 +261,14 @@ export default function ServicesPage() {
       const cleanedServices = (providerForm.services || [])
         .map((s) => ({
           title: String(s?.title || '').trim(),
-          price: String(s?.price || '₹2,999').trim() || '₹2,999',
+          price: String(s?.price || '').trim(),
         }))
         .filter((s) => s.title.length > 0);
       const created = await registerServiceProviderApi({
         ...providerForm,
         services: cleanedServices,
         startingServiceTitle: cleanedServices[0]?.title || '',
-        startingServicePrice: cleanedServices[0]?.price || '₹2,999',
+        startingServicePrice: cleanedServices[0]?.price || '',
         userId: currentUserId,
         avatarUrl: storedUser.avatarUrl || undefined,
       });
@@ -278,7 +278,7 @@ export default function ServicesPage() {
         ...DEFAULT_PROVIDER_FORM,
         name: storedUser.name || '',
         email: storedUser.email || '',
-        services: [{ title: '', price: '₹2,999' }],
+        services: [{ title: '', price: '' }],
       });
       toast.success('Welcome! Your Service Provider profile is live 🎉');
     } catch (err) {
@@ -860,7 +860,7 @@ export default function ServicesPage() {
                       onClick={() =>
                         setProviderForm((p) => ({
                           ...p,
-                          services: [...(p.services || []), { title: '', price: '₹2,999' }],
+                          services: [...(p.services || []), { title: '', price: '' }],
                         }))
                       }
                     >

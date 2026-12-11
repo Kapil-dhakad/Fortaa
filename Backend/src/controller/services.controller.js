@@ -82,7 +82,8 @@ async function getServiceProviders(req, res) {
     );
 
     const providers = fullRes.rows || [];
-    const topRated = [...providers]
+    const topRated = providers
+      .filter((p) => Number(p.reviews_count || 0) > 0)
       .sort((a, b) => Number(b.rating) - Number(a.rating) || Number(b.followers_count) - Number(a.followers_count))
       .slice(0, 3);
 
@@ -240,9 +241,9 @@ async function registerServiceProvider(req, res) {
       tags,
       phone,
       email,
-      experienceYears = 3,
+      experienceYears = 0,
       startingServiceTitle,
-      startingServicePrice = '₹2,999',
+      startingServicePrice = '',
       services: servicesList,
     } = req.body || {};
 
@@ -258,32 +259,27 @@ async function registerServiceProvider(req, res) {
       const userCheck = await db.query('SELECT id FROM users WHERE id = $1', [resolvedUid]);
       if (userCheck.rows.length === 0) resolvedUid = null;
     }
-    const tagArr = sanitizeStringList(tags, ',', [String(category).split(' ')[0], 'Verified']);
-
-    const defaultPortfolio = [
-      'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=500&auto=format&fit=crop&q=80',
-      'https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=500&auto=format&fit=crop&q=80',
-    ];
+    const tagArr = sanitizeStringList(tags, ',', [String(category).split(' ')[0]]);
 
     const ins = await db.query(
       `INSERT INTO service_providers (
-        user_id, name, specialization, category, location, rating, reviews_count, followers_count,
+        user_id, name, specialization, category, location, rating, reviews_count, followers_count, following_count,
         bio, avatar_url, tags, is_featured, is_online, is_verified, phone, email, experience_years, portfolio, status
-      ) VALUES ($1,$2,$3,$4,$5,5.0,1,1,$6,$7,$8,false,true,true,$9,$10,$11,$12,'approved')
+      ) VALUES ($1,$2,$3,$4,$5,0.0,0,0,0,$6,$7,$8,false,true,true,$9,$10,$11,$12,'approved')
       RETURNING *`,
       [
         resolvedUid,
         String(name).trim(),
         String(specialization).trim(),
         String(category).trim(),
-        String(location).trim(),
-        String(bio).trim() || `Experienced ${String(specialization).trim()} helping Fortaa members grow.`,
+        String(location || '').trim(),
+        String(bio || '').trim(),
         avatarUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(String(name).trim())}&background=6220FE&color=fff&size=300`,
         tagArr,
         phone ? String(phone).trim() : null,
         email ? String(email).trim() : null,
-        parseInt(experienceYears, 10) || 3,
-        defaultPortfolio,
+        parseInt(experienceYears, 10) || 0,
+        null,
       ]
     );
 
@@ -292,7 +288,7 @@ async function registerServiceProvider(req, res) {
       ? servicesList
           .map((item) => ({
             title: String(item?.title || '').trim(),
-            price: String(item?.price || '₹2,999').trim() || '₹2,999',
+            price: String(item?.price || '').trim(),
             priceUnit: String(item?.priceUnit || '/Project').trim() || '/Project',
             description: String(item?.description || '').trim(),
           }))
@@ -306,7 +302,7 @@ async function registerServiceProvider(req, res) {
     ) {
       requestedServices.push({
         title: String(startingServiceTitle).trim(),
-        price: String(startingServicePrice || '₹2,999').trim() || '₹2,999',
+        price: String(startingServicePrice || '').trim(),
         priceUnit: '/Project',
         description: '',
       });
@@ -321,8 +317,8 @@ async function registerServiceProvider(req, res) {
         [
           provider.id,
           srv.title,
-          srv.description || `Professional ${srv.title} consultation & execution.`,
-          srv.price,
+          srv.description || '',
+          srv.price || 'Contact for quote',
           srv.priceUnit,
         ]
       );
@@ -411,8 +407,8 @@ async function createServiceOffering(req, res) {
       badge = null,
       tagline = null,
       overview = null,
-      deliveryDays = '5–7 Days',
-      revisions = '3 Revisions',
+      deliveryDays = null,
+      revisions = null,
       deliverables = [],
     } = req.body || {};
 
@@ -448,8 +444,8 @@ async function createServiceOffering(req, res) {
         badge ? String(badge).trim() : null,
         tagline ? String(tagline).trim() : null,
         overview ? String(overview).trim() : null,
-        String(deliveryDays || '5–7 Days').trim(),
-        String(revisions || '3 Revisions').trim(),
+        deliveryDays ? String(deliveryDays).trim() : null,
+        revisions ? String(revisions).trim() : null,
         resolvedDeliverables.length > 0 ? resolvedDeliverables : null,
       ]
     );

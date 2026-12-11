@@ -150,7 +150,7 @@ export default function ProfilePage() {
       whatsapp: storedUser.whatsappNumber || '',
       website: storedUser.websiteSocial || '',
       skills: storedUser.skills ? (typeof storedUser.skills === 'string' ? storedUser.skills.split(',').map(s => s.trim()) : storedUser.skills) : [],
-      achievements: ['Top performer', 'Community Star'],
+      achievements: Array.isArray(storedUser.achievements) ? storedUser.achievements : [],
       socialLinks: {
         linkedin: '',
         instagram: '',
@@ -158,8 +158,8 @@ export default function ProfilePage() {
       },
       experience: storedUser.experience || '',
       bio: storedUser.bio || '',
-      company: storedUser.companyBrand || storedUser.businessName || 'Index Technology',
-      userRole: storedUser.designation || storedUser.role || 'Senior Leader',
+      company: storedUser.companyBrand || storedUser.businessName || '',
+      userRole: storedUser.designation || storedUser.role || 'Leader',
       avatarImg: storedUser.avatarUrl || userAvatarImg,
       coverImg: storedUser.coverUrl || storedUser.cover_url || profileCoverPurple,
     };
@@ -358,7 +358,7 @@ export default function ProfilePage() {
           skills: dbProfile.skills
             ? (typeof dbProfile.skills === 'string' ? dbProfile.skills.split(',').map((s) => s.trim()) : dbProfile.skills)
             : (storedUser.skills ? (typeof storedUser.skills === 'string' ? storedUser.skills.split(',').map((s) => s.trim()) : storedUser.skills) : []),
-          achievements: ['Top performer', 'Community Star'],
+          achievements: Array.isArray(dbProfile.achievements) ? dbProfile.achievements : [],
           socialLinks: {
             linkedin: '',
             instagram: '',
@@ -366,8 +366,8 @@ export default function ProfilePage() {
           },
           experience: dbProfile.experience || storedUser.experience || '',
           bio: dbProfile.bio || storedUser.bio || '',
-          company: dbProfile.company_brand || dbProfile.business_name || storedUser.companyBrand || 'Index Technology',
-          userRole: dbProfile.designation || storedUser.designation || 'Senior Leader',
+          company: dbProfile.company_brand || dbProfile.business_name || storedUser.companyBrand || '',
+          userRole: dbProfile.designation || storedUser.designation || 'Leader',
           avatarImg: dbProfile.avatar_url || storedUser.avatarUrl || userAvatarImg,
           coverImg: dbProfile.cover_url || storedUser.coverUrl || storedUser.cover_url || profileCoverPurple,
         };

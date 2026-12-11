@@ -63,86 +63,6 @@ import { resolveLeaderCoverUrl } from '../../utils/leaderCover';
 
 import './LeaderProfilePage.css';
 
-// Preset Leaders catalog for fast fallback lookup matching Figma
-const PRESET_LEADERS = {
-  '1': {
-    id: 1,
-    name: 'Vikram Yadav',
-    username: 'vikramyadav',
-    level: 'Diamond Leader',
-    company: 'Index Technology',
-    location: 'Hyderabad, India',
-    joinedDate: 'Joined Mar 2018',
-    followers: '3.9k',
-    following: '2.1k',
-    posts: '45',
-    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80',
-    quote: 'Success is not a destination, it’s a journey of continuous growth.',
-    bio: 'Motivated and passionate networker with a vision to create financial freedom and help others grow.',
-    experience: '6+ years in Digital Networking',
-    specialization: 'Leadership Development, Team Building, Growth Strategy',
-    language: 'Hindi, English, Telugu',
-    website: 'www.vikramyadav.io',
-  },
-  '2': {
-    id: 2,
-    name: 'Kristin Watson',
-    username: 'kristinwatson',
-    level: 'Silver Leader',
-    company: 'Index Technology',
-    location: 'Delhi, India',
-    joinedDate: 'Joined Sep 2019',
-    followers: '9k',
-    following: '1.4k',
-    posts: '62',
-    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=300&auto=format&fit=crop&q=80',
-    quote: 'Small steps every day lead to big results.',
-    bio: 'Business consultant and mentor committed to empowering teams and building robust network funnels.',
-    experience: '5+ years in Network Marketing',
-    specialization: 'Digital Marketing, Team Coaching, E-commerce',
-    language: 'Hindi, English',
-    website: 'www.kristinwatson.com',
-  },
-  '3': {
-    id: 3,
-    name: 'Arlene McCoy',
-    username: 'arlenemccoy',
-    level: 'Diamond Leader',
-    company: 'Fortaa Global',
-    location: 'Bangalore, India',
-    joinedDate: 'Joined Feb 2017',
-    followers: '12k',
-    following: '3.2k',
-    posts: '110',
-    avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=300&auto=format&fit=crop&q=80',
-    quote: 'Empowering individuals to achieve their greatest financial milestones.',
-    bio: 'Senior network leader helping over 1,000 entrepreneurs launch sustainable online ventures.',
-    experience: '7+ years in Team Leadership',
-    specialization: 'Mentorship, High-Ticket Sales, Direct Marketing',
-    language: 'English, Kannada, Hindi',
-    website: 'www.arlenemccoy.org',
-  },
-  'default': {
-    id: 'rahul',
-    name: 'Rahul sharma',
-    username: 'rahulsharma',
-    level: 'Silver Leader',
-    company: 'Index Technology',
-    location: 'Mumbai, India',
-    joinedDate: 'Joined Jan 2013',
-    followers: '3.9k',
-    following: '2.1k',
-    posts: '45',
-    avatar: userAvatarRahul,
-    quote: 'Success is not a destination, it’s a journey of continuous growth.',
-    bio: 'Motivated and passionate networker with a vision to create financial freedom and help others grow.',
-    experience: '5+ years in Network Marketing',
-    specialization: 'Leadership Development, Team Building, Digital Marketing',
-    language: 'Hindi, English, Marathi',
-    website: 'ww.youtubecom',
-  },
-};
-
 const sanitizeWebsite = (url) => {
   if (!url) return '';
   if (url.includes('Enter your') || url.includes('Business Name') || url.length > 80) return '';
@@ -158,8 +78,8 @@ const getInitialLeaderState = (targetId, fallbackState = null) => {
       username: (fallbackState.name || 'leader').toLowerCase().replace(/\s+/g, ''),
       level: fallbackState.levelTitle || (fallbackState.level ? `${fallbackState.level} Leader` : 'Leader'),
       levelTitle: fallbackState.levelTitle || (fallbackState.level ? `${fallbackState.level} Leader` : 'Leader'),
-      company: fallbackState.company_brand || fallbackState.company || 'Fortaa',
-      location: fallbackState.location || 'India',
+      company: fallbackState.company_brand || fallbackState.company || '',
+      location: fallbackState.location || '',
       followers: fallbackState.followers || '0',
       followersCount: fallbackState.followersCount || 0,
       following: fallbackState.following || '0',
@@ -177,17 +97,14 @@ const getInitialLeaderState = (targetId, fallbackState = null) => {
       joinedDate: fallbackState.created_at ? 'Joined ' + new Date(fallbackState.created_at).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : '',
     };
   }
-  if (targetId && PRESET_LEADERS[targetId]) {
-    return { ...PRESET_LEADERS[targetId], profile_visibility: 'public' };
-  }
   return {
     id: targetId,
     name: 'Leader',
     username: '',
     level: 'Leader',
     levelTitle: 'Leader',
-    company: 'Fortaa',
-    location: 'India',
+    company: '',
+    location: '',
     followers: '0',
     followersCount: 0,
     following: '0',
@@ -715,9 +632,13 @@ export default function LeaderProfilePage() {
                       <h1 className="lp-hero-name">{leader.name}</h1>
                       <div className="lp-hero-rank-pill">
                         <FaMedal className="lp-rank-medal" />
-                        <span className="lp-rank-company">{leader.company || 'Index Technology'}</span>
-                        <span className="lp-rank-divider">|</span>
-                        <span className="lp-rank-level">{leader.level || 'Silver Leader'}</span>
+                        {!!leader.company && (
+                          <>
+                            <span className="lp-rank-company">{leader.company}</span>
+                            <span className="lp-rank-divider">|</span>
+                          </>
+                        )}
+                        <span className="lp-rank-level">{leader.level || 'Leader'}</span>
                       </div>
                     </div>
 

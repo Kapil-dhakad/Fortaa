@@ -116,8 +116,8 @@ export default function OpportunityScreen({
     title: '',
     category: 'Business',
     badge: 'New',
-    location: 'Online',
-    eventDate: '25 Oct 2026',
+    location: '',
+    eventDate: '',
     isFree: true,
     priceAmount: '',
     description: '',
@@ -309,8 +309,8 @@ export default function OpportunityScreen({
         title: '',
         category: 'Business',
         badge: 'New',
-        location: 'Online',
-        eventDate: '25 Oct 2026',
+        location: '',
+        eventDate: '',
         isFree: true,
         priceAmount: '',
         description: '',
@@ -335,16 +335,19 @@ export default function OpportunityScreen({
         style={[styles.card, isList ? styles.cardList : { width: CARD_WIDTH }]}
         onPress={() => openOpportunityDetail(item)}
       >
-        <View style={[styles.coverWrap, isList && styles.coverWrapList]}>
-          <Image
-            source={{
-              uri:
-                item.image_url ||
-                'https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=700&auto=format&fit=crop&q=80',
-            }}
-            style={styles.coverImg}
-            resizeMode="cover"
-          />
+        <View style={[styles.coverWrap, isList && styles.coverWrapList, { backgroundColor: '#2E0362' }]}>
+          {item.image_url ? (
+            <Image
+              source={{ uri: item.image_url }}
+              style={styles.coverImg}
+              resizeMode="cover"
+            />
+          ) : (
+            <LinearGradient
+              colors={['#2E0362', '#5B24FF']}
+              style={styles.coverImg}
+            />
+          )}
           <LinearGradient
             colors={['#4F24FF', '#9F21FE']}
             start={{ x: 0, y: 0 }}
@@ -367,9 +370,11 @@ export default function OpportunityScreen({
           <Text style={styles.cardTitle} numberOfLines={2}>
             {item.title}
           </Text>
-          <Text style={styles.cardDesc} numberOfLines={2}>
-            {item.description || 'Discover proven strategies and network partnerships on Fortaa.'}
-          </Text>
+          {!!item.description && (
+            <Text style={styles.cardDesc} numberOfLines={2}>
+              {item.description}
+            </Text>
+          )}
 
           <View style={styles.metaRow}>
             <View style={styles.metaChip}>

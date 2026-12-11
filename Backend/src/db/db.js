@@ -126,11 +126,11 @@ CREATE TABLE IF NOT EXISTS service_providers (
   name VARCHAR(150) NOT NULL,
   specialization VARCHAR(180) NOT NULL,
   category VARCHAR(100) NOT NULL DEFAULT 'Business Services',
-  location VARCHAR(150) DEFAULT 'Indore, Madhya Pradesh',
-  rating NUMERIC(3, 1) DEFAULT 4.8,
+  location VARCHAR(150),
+  rating NUMERIC(3, 1) DEFAULT 0.0,
   reviews_count INTEGER DEFAULT 0,
   followers_count INTEGER DEFAULT 0,
-  following_count INTEGER DEFAULT 128,
+  following_count INTEGER DEFAULT 0,
   bio TEXT,
   avatar_url TEXT,
   cover_url TEXT,
@@ -140,7 +140,7 @@ CREATE TABLE IF NOT EXISTS service_providers (
   is_verified BOOLEAN DEFAULT TRUE,
   phone VARCHAR(40),
   email VARCHAR(160),
-  experience_years INTEGER DEFAULT 5,
+  experience_years INTEGER DEFAULT 0,
   portfolio TEXT[],
   status VARCHAR(30) DEFAULT 'approved',
   social_links JSONB DEFAULT '{}'::jsonb,
@@ -168,8 +168,8 @@ CREATE TABLE IF NOT EXISTS service_offerings (
   badge VARCHAR(60),
   tagline TEXT,
   overview TEXT,
-  delivery_days VARCHAR(80) DEFAULT '5–7 Days',
-  revisions VARCHAR(80) DEFAULT '3 Revisions',
+  delivery_days VARCHAR(80),
+  revisions VARCHAR(80),
   deliverables TEXT[],
   is_active BOOLEAN DEFAULT TRUE,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
@@ -179,8 +179,8 @@ CREATE TABLE IF NOT EXISTS service_offerings (
 ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS badge VARCHAR(60);
 ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS tagline TEXT;
 ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS overview TEXT;
-ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS delivery_days VARCHAR(80) DEFAULT '5–7 Days';
-ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS revisions VARCHAR(80) DEFAULT '3 Revisions';
+ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS delivery_days VARCHAR(80);
+ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS revisions VARCHAR(80);
 ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS deliverables TEXT[];
 ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT TRUE;
 ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP;

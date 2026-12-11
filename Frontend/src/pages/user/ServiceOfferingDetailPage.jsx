@@ -10,8 +10,6 @@ import {
   FiShare2,
   FiStar,
   FiUsers,
-  FiChevronDown,
-  FiChevronUp,
   FiArrowLeft,
   FiShield,
 } from 'react-icons/fi';
@@ -20,7 +18,6 @@ import UserSidebar from '../../components/layout/UserSidebar';
 import UserMobileBottomNav from '../../components/layout/UserMobileBottomNav';
 import AuthGateModal from '../../components/auth/AuthGateModal';
 import { OfferingGraphic } from '../../components/services/OfferingGraphic';
-import { getServiceDetailSpec } from '../../components/services/serviceOfferingSpecs';
 import {
   fetchServiceProviderDetailApi,
   bookServiceOfferingApi,
@@ -53,9 +50,6 @@ export default function ServiceOfferingDetailPage() {
   const [fetchedProvider, setFetchedProvider] = useState(null);
   const [fetchedServices, setFetchedServices] = useState([]);
   const [loading, setLoading] = useState(!location.state?.service);
-
-  const [selectedPkgId, setSelectedPkgId] = useState('starter');
-  const [openFaqIdx, setOpenFaqIdx] = useState(0);
 
   // Booking Modal State
   const [bookingOpen, setBookingOpen] = useState(false);
@@ -101,8 +95,7 @@ export default function ServiceOfferingDetailPage() {
     allServices[0] ||
     null;
 
-  const spec = getServiceDetailSpec(service);
-  const selectedPkg = spec.packages.find((p) => p.id === selectedPkgId) || spec.packages[0];
+  const deliverables = Array.isArray(service?.deliverables) ? service.deliverables : [];
 
   const handleShareService = async () => {
     const url = window.location.href;
@@ -126,21 +119,17 @@ export default function ServiceOfferingDetailPage() {
     }
     setBookingSubmitting(true);
     try {
-      const packageNote = `[Package: ${selectedPkg.name} • ${selectedPkg.price} ${selectedPkg.unit}]`;
-      const combinedNotes = bookingForm.notes.trim()
-        ? `${packageNote} ${bookingForm.notes.trim()}`
-        : packageNote;
+      const priceLabel = `${service?.price || 'Contact for quote'} ${service?.price ? service?.price_unit || '/Project' : ''}`.trim();
       await bookServiceOfferingApi({
         providerId: provider?.id || Number(providerId),
         offeringId: service?.id || Number(offeringId),
         serviceTitle: service?.title || 'Service Booking',
         userId: currentUserId,
-        packageTier: selectedPkg.name,
-        quotedPrice: `${selectedPkg.price} ${selectedPkg.unit}`,
+        quotedPrice: priceLabel,
         ...bookingForm,
-        notes: combinedNotes,
+        notes: bookingForm.notes.trim(),
       });
-      toast.success(`Booking requested for "${service?.title}" (${selectedPkg.name})!`);
+      toast.success(`Booking requested for "${service?.title}"!`);
       setBookingOpen(false);
       setBookingForm((prev) => ({ ...prev, preferredDate: '', notes: '' }));
     } catch (err) {
@@ -208,24 +197,30 @@ export default function ServiceOfferingDetailPage() {
                   </div>
 
                   <div className="sod-hero-copy">
-                    <span className="sod-hero-badge">{spec.badge}</span>
+                    {!!service?.badge && <span className="sod-hero-badge">{service.badge}</span>}
                     <h1 className="sod-hero-title">
                       {service?.title || (loading ? 'Loading Service...' : 'Service Details')}
                     </h1>
-                    <p className="sod-hero-sub">{spec.tagline}</p>
+                    {!!(service?.tagline || service?.description) && (
+                      <p className="sod-hero-sub">{service.tagline || service.description}</p>
+                    )}
 
                     <div className="sod-hero-meta-strip">
-                      <span className="sod-meta-chip">
-                        <FiClock size={13} />
-                        <span>Delivery: {spec.deliveryDays}</span>
-                      </span>
-                      <span className="sod-meta-chip">
-                        <FiRefreshCw size={13} />
-                        <span>{spec.revisions}</span>
-                      </span>
+                      {!!service?.delivery_days && (
+                        <span className="sod-meta-chip">
+                          <FiClock size={13} />
+                          <span>Delivery: {service.delivery_days}</span>
+                        </span>
+                      )}
+                      {!!service?.revisions && (
+                        <span className="sod-meta-chip">
+                          <FiRefreshCw size={13} />
+                          <span>{service.revisions}</span>
+                        </span>
+                      )}
                       <span className="sod-meta-chip">
                         <FiShield size={13} />
-                        <span>FORTAA Verified Service</span>
+                        <span>FORTAA Service</span>
                       </span>
                     </div>
                   </div>
@@ -249,133 +244,56 @@ export default function ServiceOfferingDetailPage() {
                   {/* OVERVIEW + DELIVERABLES */}
                   <section className="sod-panel-card">
                     <h2 className="sod-section-title">About This Service</h2>
-                    <p className="sod-overview-text">{spec.overview}</p>
+                    <p className="sod-overview-text">
+                      {service?.overview || service?.description || 'No description provided by the service provider yet.'}
+                    </p>
 
-                    <h3 className="sod-sub-heading">What You Will Receive (Key Deliverables)</h3>
-                    <div className="sod-deliverables-grid">
-                      {spec.deliverables.map((item, idx) => (
-                        <div key={idx} className="sod-deliverable-item">
-                          <span className="sod-check-circle">
-                            <FiCheck size={12} />
-                          </span>
-                          <span>{item}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-
-                  {/* PACKAGES / PRICING TIERS */}
-                  <section className="sod-panel-card">
-                    <div className="sod-panel-head">
-                      <div>
-                        <h2 className="sod-section-title">Choose Your Package</h2>
-                        <p className="sod-section-sub">Select a plan tailored to your project stage</p>
-                      </div>
-                    </div>
-
-                    <div className="sod-packages-grid">
-                      {spec.packages.map((pkg) => {
-                        const isSelected = pkg.id === selectedPkgId;
-                        return (
-                          <div
-                            key={pkg.id}
-                            className={`sod-package-card ${isSelected ? 'selected' : ''}`}
-                            onClick={() => setSelectedPkgId(pkg.id)}
-                          >
-                            {pkg.popular && <span className="sod-popular-tag">Most Popular</span>}
-                            <div className="sod-pkg-name">{pkg.name}</div>
-                            <div className="sod-pkg-price">
-                              {pkg.price} <span>{pkg.unit}</span>
+                    {deliverables.length > 0 && (
+                      <>
+                        <h3 className="sod-sub-heading">Key Deliverables</h3>
+                        <div className="sod-deliverables-grid">
+                          {deliverables.map((item, idx) => (
+                            <div key={idx} className="sod-deliverable-item">
+                              <span className="sod-check-circle">
+                                <FiCheck size={12} />
+                              </span>
+                              <span>{item}</span>
                             </div>
-                            <div className="sod-pkg-meta">
-                              <span>{pkg.delivery}</span> • <span>{pkg.revisions}</span>
-                            </div>
-                            <ul className="sod-pkg-list">
-                              {pkg.highlights.map((hl, i) => (
-                                <li key={i}>
-                                  <FiCheck size={13} color="#7000F8" />
-                                  <span>{hl}</span>
-                                </li>
-                              ))}
-                            </ul>
-                            <button
-                              type="button"
-                              className={`sod-pkg-select-btn ${isSelected ? 'active' : ''}`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedPkgId(pkg.id);
-                                setBookingOpen(true);
-                              }}
-                            >
-                              {isSelected ? 'Book Selected Plan ➜' : 'Select & Book ➜'}
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </section>
-
-                  {/* 4-STEP PROCESS TIMELINE */}
-                  <section className="sod-panel-card">
-                    <h2 className="sod-section-title">Execution Process &amp; Workflow</h2>
-                    <div className="sod-steps-grid">
-                      {spec.steps.map((st, idx) => (
-                        <div key={idx} className="sod-step-card">
-                          <div className="sod-step-num">0{idx + 1}</div>
-                          <h3 className="sod-step-title">{st.title}</h3>
-                          <p className="sod-step-desc">{st.desc}</p>
+                          ))}
                         </div>
-                      ))}
-                    </div>
-                  </section>
-
-                  {/* FAQ ACCORDION */}
-                  <section className="sod-panel-card">
-                    <h2 className="sod-section-title">Frequently Asked Questions</h2>
-                    <div className="sod-faq-list">
-                      {spec.faqs.map((faq, idx) => {
-                        const isOpen = openFaqIdx === idx;
-                        return (
-                          <div key={idx} className="sod-faq-item">
-                            <button
-                              type="button"
-                              className="sod-faq-q"
-                              onClick={() => setOpenFaqIdx(isOpen ? -1 : idx)}
-                            >
-                              <span>{faq.q}</span>
-                              {isOpen ? <FiChevronUp size={16} /> : <FiChevronDown size={16} />}
-                            </button>
-                            {isOpen && <div className="sod-faq-a">{faq.a}</div>}
-                          </div>
-                        );
-                      })}
-                    </div>
+                      </>
+                    )}
                   </section>
                 </main>
 
                 {/* RIGHT SIDEBAR */}
                 <aside className="sod-right-col">
-                  {/* STICKY PACKAGE SUMMARY */}
+                  {/* SERVICE PRICING SUMMARY */}
                   <div className="sod-panel-card sod-summary-card">
                     <div className="sod-summary-top">
-                      <span className="sod-summary-label">Selected Plan</span>
-                      <span className="sod-summary-tier">{selectedPkg.name}</span>
+                      <span className="sod-summary-label">Service Price</span>
+                      <span className="sod-summary-tier">{service?.title || 'Package'}</span>
                     </div>
                     <div className="sod-summary-price">
-                      {selectedPkg.price} <span>{selectedPkg.unit}</span>
+                      {service?.price || 'Contact for quote'}{' '}
+                      <span>{service?.price ? service?.price_unit || '/Project' : ''}</span>
                     </div>
                     <div className="sod-summary-rows">
-                      <div>
-                        <FiClock size={14} color="#7000F8" />
-                        <span>Turnaround: {selectedPkg.delivery}</span>
-                      </div>
-                      <div>
-                        <FiRefreshCw size={14} color="#7000F8" />
-                        <span>{selectedPkg.revisions}</span>
-                      </div>
+                      {!!service?.delivery_days && (
+                        <div>
+                          <FiClock size={14} color="#7000F8" />
+                          <span>Turnaround: {service.delivery_days}</span>
+                        </div>
+                      )}
+                      {!!service?.revisions && (
+                        <div>
+                          <FiRefreshCw size={14} color="#7000F8" />
+                          <span>{service.revisions}</span>
+                        </div>
+                      )}
                       <div>
                         <FiShield size={14} color="#7000F8" />
-                        <span>Direct FORTAA Provider Support</span>
+                        <span>Direct Provider Inquiry</span>
                       </div>
                     </div>
                     <button

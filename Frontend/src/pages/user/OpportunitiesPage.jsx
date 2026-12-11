@@ -79,8 +79,8 @@ const DEFAULT_CREATE_FORM = {
   title: '',
   category: 'Business',
   badge: 'New',
-  location: 'Online',
-  eventDate: '25 Oct 2026',
+  location: '',
+  eventDate: '',
   isFree: true,
   priceAmount: '',
   description: '',
@@ -519,13 +519,15 @@ export default function OpportunitiesPage() {
                             className={`opp-card ${viewMode === 'list' ? 'list-item' : ''}`}
                             onClick={() => handleOpenOpportunity(item)}
                           >
-                            <div className="opp-card-banner">
-                              <img
-                                src={item.image_url || 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=700&auto=format&fit=crop&q=80'}
-                                alt={item.title}
-                                className="opp-card-banner-img"
-                                loading="lazy"
-                              />
+                            <div className="opp-card-banner" style={{ background: 'linear-gradient(135deg, #2E0362 0%, #5B24FF 100%)' }}>
+                              {item.image_url && (
+                                <img
+                                  src={item.image_url}
+                                  alt={item.title}
+                                  className="opp-card-banner-img"
+                                  loading="lazy"
+                                />
+                              )}
                               <span className="opp-card-cat-pill">{item.category || 'Business'}</span>
                               <span className={`opp-card-status-badge ${badgeInfo.cls}`}>
                                 <span>{badgeInfo.icon}</span>
@@ -537,10 +539,9 @@ export default function OpportunitiesPage() {
                               <h3 className="opp-card-title" title={item.title}>
                                 {item.title}
                               </h3>
-                              <p className="opp-card-desc">
-                                {item.description ||
-                                  'Explore this curated Fortaa growth opportunity tailored for ambitious leaders and entrepreneurs.'}
-                              </p>
+                              {!!item.description && (
+                                <p className="opp-card-desc">{item.description}</p>
+                              )}
 
                               <div className="opp-card-meta-row">
                                 <span className="opp-meta-chip">
