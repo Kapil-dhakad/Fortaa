@@ -28,7 +28,8 @@ import bellIconImg from '../../assets/dashboard/bell-icon.png';
 const NAV_ITEMS = [
   { label: 'Home', icon: navHomeIcon, path: '/dashboard' },
   { label: 'My Profile', icon: navProfileIcon, path: '/profile' },
-  // { label: 'Services', icon: navServicesIcon },
+  { label: 'Opportunities', path: '/opportunities', isOpportunities: true },
+  { label: 'Services', icon: navServicesIcon, path: '/services' },
   // { label: 'Market Place', icon: navMarketplaceIcon },
   // { label: 'Companies', icon: navCompaniesIcon },
   // { label: 'Products', icon: navProductsIcon },
@@ -114,6 +115,12 @@ export default function UserSidebar({
                   <FiHeadphones size={20} color="#FFFFFF" />
                 ) : item.isReferEarn ? (
                   <FiGift size={20} color="#FFFFFF" />
+                ) : item.isOpportunities ? (
+                  <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="12" r="9" />
+                    <circle cx="12" cy="12" r="5" />
+                    <circle cx="12" cy="12" r="1.5" fill="#FFFFFF" />
+                  </svg>
                 ) : (
                   <img src={item.icon} alt={item.label} className={`ud-nav-icon-img ${item.label === 'Services' ? 'ud-nav-icon-white' : ''}`} />
                 )}

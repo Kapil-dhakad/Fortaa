@@ -1680,6 +1680,8 @@ export default function UserDashboard() {
             onTabChange={(tab) => {
               setActiveTab(tab);
               if (tab === 'My Profile') navigate('/profile');
+              if (tab === 'Opportunities') navigate('/opportunities');
+              if (tab === 'Services') navigate('/services');
               if (tab === 'Messages') navigate('/messages');
               if (tab === 'Leaders') navigate('/leaders');
               if (tab === 'Following') navigate('/following');

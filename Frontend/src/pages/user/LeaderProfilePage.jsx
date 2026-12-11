@@ -59,6 +59,7 @@ import { FiShare2, FiLock, FiEdit2 } from 'react-icons/fi';
 
 // Assets
 import userAvatarRahul from '../../assets/dashboard/user_avatar_rahul.png';
+import { resolveLeaderCoverUrl } from '../../utils/leaderCover';
 
 import './LeaderProfilePage.css';
 
@@ -165,6 +166,7 @@ const getInitialLeaderState = (targetId, fallbackState = null) => {
       followingCount: fallbackState.followingCount || 0,
       posts: fallbackState.posts || '0',
       avatar: fallbackAvatar,
+      coverUrl: resolveLeaderCoverUrl(fallbackState),
       quote: fallbackState.quote || fallbackState.bio || '',
       bio: fallbackState.bio || '',
       experience: fallbackState.experience || '',
@@ -384,7 +386,12 @@ export default function LeaderProfilePage() {
               specialization: fetched.skills || '',
               company: fetched.company_brand || fetched.business_name || 'Fortaa',
               avatar: cleanAv,
-              coverUrl: fetched.cover_url || null,
+              coverUrl:
+                fetched.cover_url ||
+                location.state?.leader?.coverUrl ||
+                location.state?.leader?.cover ||
+                location.state?.leader?.cover_url ||
+                resolveLeaderCoverUrl(fetched),
               quote: fetched.bio || '',
               level: fetched.designation || 'Leader',
               levelTitle: fetched.designation || 'Leader',
@@ -659,8 +666,19 @@ export default function LeaderProfilePage() {
             {/* TOP ROW: Hero Profile Banner (left) + Let's Grow Together (right, Frame 320: 316x179px) */}
             <div className="lp-top-row-banner">
               
-              {/* HERO PROFILE BANNER (Modern Gradient Mesh) */}
-              <section className="lp-hero-banner">
+              {/* HERO PROFILE BANNER (Modern Gradient Mesh + User Cover Match) */}
+              <section
+                className="lp-hero-banner"
+                style={
+                  leader.coverUrl
+                    ? {
+                        backgroundImage: `linear-gradient(135deg, rgba(22, 4, 56, 0.72), rgba(66, 1, 145, 0.72)), url(${leader.coverUrl})`,
+                        backgroundSize: 'cover',
+                        backgroundPosition: 'center',
+                      }
+                    : {}
+                }
+              >
                 <div className="lp-hero-inner">
                   {/* Avatar with Badge & Camera */}
                   <div className="lp-hero-avatar-wrap">

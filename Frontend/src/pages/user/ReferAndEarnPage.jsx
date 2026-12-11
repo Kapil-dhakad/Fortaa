@@ -27,7 +27,6 @@ import {
   fetchReferralOverview,
   fetchReferralTree,
   fetchReferralTransactions,
-  fetchRecentReferralBonuses,
   submitWithdrawalRequest,
 } from '../../services/referral.service';
 import { sendPlatformInvite } from '../../services/user.service';
@@ -85,12 +84,6 @@ function formatDate(value) {
   }
 }
 
-function maskName(name) {
-  const clean = String(name || 'Leader').trim();
-  if (clean.length <= 3) return clean;
-  return `${clean.slice(0, 3)}***${clean.slice(-2)}`;
-}
-
 export default function ReferAndEarnPage() {
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -111,7 +104,9 @@ export default function ReferAndEarnPage() {
     totalEarned: 0,
     totalWithdrawn: 0,
     pendingWithdrawal: 0,
-    minWithdrawal: 100,
+    minWithdrawal: 200,
+    withdrawalMultiple: 200,
+    processingFeePercent: 5,
     totalNetworkCount: 0,
     invitedBy: null,
     levels: [
@@ -126,7 +121,6 @@ export default function ReferAndEarnPage() {
   const [members, setMembers] = useState([]);
   const [transactions, setTransactions] = useState([]);
   const [payouts, setPayouts] = useState([]);
-  const [recentBonuses, setRecentBonuses] = useState([]);
 
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
@@ -152,17 +146,15 @@ export default function ReferAndEarnPage() {
   const refreshReferralData = useCallback(async () => {
     setLoading(true);
     try {
-      const [ov, tree, txData, bonuses] = await Promise.all([
+      const [ov, tree, txData] = await Promise.all([
         fetchReferralOverview(uid),
         fetchReferralTree(uid, 'all'),
         fetchReferralTransactions(uid),
-        fetchRecentReferralBonuses(),
       ]);
       setOverview(ov);
       setMembers(tree);
       setTransactions(txData.transactions);
       setPayouts(txData.payouts);
-      setRecentBonuses(bonuses);
     } catch (err) {
       toast.error(err.message || 'Unable to load Refer & Earn data');
     } finally {
@@ -176,15 +168,13 @@ export default function ReferAndEarnPage() {
       fetchReferralOverview(uid),
       fetchReferralTree(uid, 'all'),
       fetchReferralTransactions(uid),
-      fetchRecentReferralBonuses(),
     ])
-      .then(([ov, tree, txData, bonuses]) => {
+      .then(([ov, tree, txData]) => {
         if (cancelled) return;
         setOverview(ov);
         setMembers(tree);
         setTransactions(txData.transactions);
         setPayouts(txData.payouts);
-        setRecentBonuses(bonuses);
       })
       .catch((err) => {
         if (!cancelled) {
@@ -214,9 +204,13 @@ export default function ReferAndEarnPage() {
     ? `${linkOrigin}/signup?ref=${encodeURIComponent(referralCode)}`
     : `${linkOrigin}/signup`;
 
+  const minWithdrawAmt = Math.max(200, Number(overview.minWithdrawal || 200));
+  const withdrawStep = Number(overview.withdrawalMultiple || 200);
+  const feePercent = Number(overview.processingFeePercent ?? 5);
+
   const progressPct =
-    overview.minWithdrawal > 0
-      ? Math.min(100, Math.round((Number(overview.walletBalance || 0) / Number(overview.minWithdrawal)) * 100))
+    minWithdrawAmt > 0
+      ? Math.min(100, Math.round((Number(overview.walletBalance || 0) / minWithdrawAmt) * 100))
       : 100;
 
   const shareMessage = `Join my team on Fortaa! Register with my invite link and start growing together: ${referralLink}`;
@@ -288,11 +282,9 @@ export default function ReferAndEarnPage() {
 
   const handleOpenWithdrawModal = () => {
     setWithdrawError('');
-    setWithdrawAmount(
-      Number(overview.walletBalance) >= Number(overview.minWithdrawal)
-        ? String(Math.floor(Number(overview.walletBalance)))
-        : String(overview.minWithdrawal)
-    );
+    const bal = Number(overview.walletBalance || 0);
+    const maxMultiple = Math.floor(bal / withdrawStep) * withdrawStep;
+    setWithdrawAmount(maxMultiple >= minWithdrawAmt ? String(maxMultiple) : String(minWithdrawAmt));
     setWithdrawModalOpen(true);
   };
 
@@ -305,8 +297,14 @@ export default function ReferAndEarnPage() {
       setWithdrawError('Please enter a valid amount.');
       return;
     }
-    if (amt < Number(overview.minWithdrawal)) {
-      setWithdrawError(`Minimum withdrawal is ₹${overview.minWithdrawal}.`);
+    if (amt < minWithdrawAmt) {
+      setWithdrawError(`Minimum withdrawal is ₹${minWithdrawAmt} (in multiples of ₹${withdrawStep}).`);
+      return;
+    }
+    if (Math.round(amt * 100) % (withdrawStep * 100) !== 0) {
+      setWithdrawError(
+        `Withdrawal amount must be a multiple of ₹${withdrawStep} (e.g. ₹200, ₹400, ₹600).`
+      );
       return;
     }
     if (amt > Number(overview.walletBalance)) {
@@ -494,41 +492,6 @@ export default function ReferAndEarnPage() {
                     Commission credits strictly from Level 1 to Level 5 (Level 6+ = ₹0)
                   </div>
                 </div>
-
-                {/* Right Column: Live Bonuses & Rules Tip */}
-                <div className="ref-rule-cards-col">
-                  {/* All Refer & Earn Bonus Ribbon Card */}
-                  <div className="ref-bonus-ticker-card">
-                    <div className="ref-bonus-ribbon">All Refer &amp; Earn Bonus</div>
-                    {recentBonuses.length > 0 ? (
-                      <div className="ref-ticker-list">
-                        {recentBonuses.slice(0, 4).map((b) => (
-                          <div key={b.id} className="ref-ticker-row">
-                            {b.beneficiaryAvatar ? (
-                              <img src={b.beneficiaryAvatar} alt="" className="ref-ticker-avatar" />
-                            ) : (
-                              <span className="ref-ticker-avatar-fallback">
-                                {(b.beneficiaryName || 'F').charAt(0).toUpperCase()}
-                              </span>
-                            )}
-                            <span>
-                              <strong>{maskName(b.beneficiaryName)}</strong> received{' '}
-                              <strong className="ref-gold">₹{b.amount}</strong> Level {b.level} bonus from{' '}
-                              {maskName(b.sourceName)}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="ref-ticker-row">
-                        <span className="ref-ticker-avatar-fallback"><FiGift size={14} /></span>
-                        <span>
-                          Share your Fortaa link below to earn <strong className="ref-gold">₹10</strong> on every direct signup + 5-level bonuses!
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                </div>
               </div>
             )}
 
@@ -546,7 +509,9 @@ export default function ReferAndEarnPage() {
 
                   <div className="ref-progress-wrap">
                     <div className="ref-progress-meta">
-                      <span>Minimum Payout Threshold: ₹{overview.minWithdrawal}</span>
+                      <span>
+                        Min Payout: ₹{minWithdrawAmt} (₹{withdrawStep} multiples) · {feePercent}% Fee
+                      </span>
                       <span>Total Earned: ₹{Number(overview.totalEarned || 0).toFixed(0)}</span>
                     </div>
                     <div className="ref-progress-track">
@@ -603,25 +568,30 @@ export default function ReferAndEarnPage() {
                     )
                   ) : payouts.length > 0 ? (
                     <div className="ref-ledger-list">
-                      {payouts.map((p) => (
-                        <div key={p.id} className="ref-ledger-row">
-                          <div className="ref-ledger-info">
-                            <strong>
-                              {p.method === 'upi'
-                                ? `UPI: ${p.upi_id}`
-                                : `Bank: ${p.account_holder} (••••${String(p.bank_account || '').slice(-4)})`}
-                            </strong>
-                            <span>
-                              Requested {formatDate(p.created_at)}
-                              {p.admin_note ? ` · Note: ${p.admin_note}` : ''}
-                            </span>
+                      {payouts.map((p) => {
+                        const pFee = Number(p.processing_fee || 0);
+                        const pNet = Number(p.net_amount ?? p.amount ?? 0);
+                        return (
+                          <div key={p.id} className="ref-ledger-row">
+                            <div className="ref-ledger-info">
+                              <strong>
+                                {p.method === 'upi'
+                                  ? `UPI: ${p.upi_id}`
+                                  : `Bank: ${p.account_holder} (••••${String(p.bank_account || '').slice(-4)})`}
+                              </strong>
+                              <span>
+                                Requested {formatDate(p.created_at)}
+                                {pFee > 0 ? ` · Fee (${p.fee_percent || 5}%): ₹${pFee.toFixed(2)} · Net: ₹${pNet.toFixed(2)}` : ''}
+                                {p.admin_note ? ` · Note: ${p.admin_note}` : ''}
+                              </span>
+                            </div>
+                            <div className="ref-payout-right">
+                              <span className={`ref-status-pill ${p.status}`}>{p.status}</span>
+                              <strong style={{ color: '#FDE047' }}>₹{Number(p.amount).toFixed(2)}</strong>
+                            </div>
                           </div>
-                          <div className="ref-payout-right">
-                            <span className={`ref-status-pill ${p.status}`}>{p.status}</span>
-                            <strong style={{ color: '#FDE047' }}>₹{Number(p.amount).toFixed(2)}</strong>
-                          </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   ) : (
                     <div className="ref-empty-dark">No withdrawal requests yet.</div>
@@ -893,7 +863,9 @@ export default function ReferAndEarnPage() {
             <div className="ref-modal-header">
               <div>
                 <h3>Withdraw Wallet Balance</h3>
-                <p>Available: ₹{Number(overview.walletBalance || 0).toFixed(2)} · Min: ₹{overview.minWithdrawal}</p>
+                <p>
+                  Available: ₹{Number(overview.walletBalance || 0).toFixed(2)} · Min: ₹{minWithdrawAmt} (₹{withdrawStep} multiples)
+                </p>
               </div>
               <button
                 type="button"
@@ -924,31 +896,65 @@ export default function ReferAndEarnPage() {
               </div>
 
               <div className="ref-modal-field">
-                <label>Amount (₹)</label>
+                <label>Amount (Multiples of ₹{withdrawStep})</label>
                 <input
                   type="number"
-                  min={overview.minWithdrawal}
-                  step="1"
+                  min={minWithdrawAmt}
+                  step={withdrawStep}
                   value={withdrawAmount}
                   onChange={(e) => setWithdrawAmount(e.target.value)}
-                  placeholder={`Min ₹${overview.minWithdrawal}`}
+                  placeholder={`e.g. ${withdrawStep}, ${withdrawStep * 2}, ${withdrawStep * 3}`}
                   required
                 />
                 <div className="ref-quick-amts">
-                  {[100, 250, 500].map((preset) => (
+                  {[200, 400, 600, 1000].map((preset) => (
                     <button key={preset} type="button" onClick={() => setWithdrawAmount(String(preset))}>
                       ₹{preset}
                     </button>
                   ))}
-                  {Number(overview.walletBalance) > 0 && (
+                  {Math.floor(Number(overview.walletBalance || 0) / withdrawStep) * withdrawStep >= minWithdrawAmt && (
                     <button
                       type="button"
-                      onClick={() => setWithdrawAmount(String(Math.floor(Number(overview.walletBalance))))}
+                      onClick={() =>
+                        setWithdrawAmount(
+                          String(Math.floor(Number(overview.walletBalance || 0) / withdrawStep) * withdrawStep)
+                        )
+                      }
                     >
                       Max
                     </button>
                   )}
                 </div>
+                {(() => {
+                  const previewAmt = Number(withdrawAmount || 0);
+                  if (!previewAmt || isNaN(previewAmt) || previewAmt <= 0) return null;
+                  const isValidMultiple =
+                    previewAmt >= minWithdrawAmt &&
+                    Math.round(previewAmt * 100) % (withdrawStep * 100) === 0;
+                  const fee = Math.round(previewAmt * (feePercent / 100) * 100) / 100;
+                  const net = Math.round((previewAmt - fee) * 100) / 100;
+                  return (
+                    <div className="ref-fee-breakdown-box">
+                      {!isValidMultiple && (
+                        <div className="ref-fee-warning">
+                          Only multiples of ₹{withdrawStep} allowed (₹200, ₹400, ₹600...)
+                        </div>
+                      )}
+                      <div className="ref-fee-row">
+                        <span>Withdrawal Amount</span>
+                        <strong>₹{previewAmt.toFixed(2)}</strong>
+                      </div>
+                      <div className="ref-fee-row fee">
+                        <span>Processing Fee ({feePercent}%)</span>
+                        <strong>-₹{fee.toFixed(2)}</strong>
+                      </div>
+                      <div className="ref-fee-row net">
+                        <span>Net Payout You Receive</span>
+                        <strong>₹{net.toFixed(2)}</strong>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               {withdrawMethod === 'upi' ? (

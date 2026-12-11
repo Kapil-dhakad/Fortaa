@@ -407,6 +407,143 @@ async function getAdminPlatformStats(req, res) {
   }
 }
 
+// ─── Admin Opportunities & Services Moderation ───
+async function getAdminOpportunities(req, res) {
+  try {
+    if (!db.isDBConnected()) {
+      return res.status(200).json({ success: true, opportunities: [] });
+    }
+    const result = await db.query(
+      `SELECT o.*,
+              (SELECT COUNT(*)::int FROM opportunity_applications oa WHERE oa.opportunity_id = o.id) AS applications_count
+       FROM opportunities o
+       ORDER BY o.created_at DESC, o.id DESC
+       LIMIT 100`
+    );
+    return res.status(200).json({ success: true, opportunities: result.rows || [] });
+  } catch (error) {
+    console.error('getAdminOpportunities error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load opportunities' });
+  }
+}
+
+async function updateAdminOpportunityStatus(req, res) {
+  try {
+    const oppId = parseInt(req.params.id, 10);
+    const { status, isFeatured, badge } = req.body || {};
+    const validStatuses = ['approved', 'pending', 'rejected', 'closed'];
+    if (!Number.isFinite(oppId) || oppId <= 0) {
+      return res.status(400).json({ success: false, message: 'Invalid opportunity ID' });
+    }
+    if (status && !validStatuses.includes(status)) {
+      return res.status(400).json({ success: false, message: 'Invalid status' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+
+    const existing = await db.query('SELECT * FROM opportunities WHERE id = $1', [oppId]);
+    if (existing.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Opportunity not found' });
+    }
+    const row = existing.rows[0];
+    const upd = await db.query(
+      `UPDATE opportunities
+       SET status = $1,
+           is_featured = $2,
+           badge = $3,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $4
+       RETURNING *`,
+      [
+        status || row.status || 'approved',
+        typeof isFeatured === 'boolean' ? isFeatured : Boolean(row.is_featured),
+        badge ? String(badge).trim() : row.badge,
+        oppId,
+      ]
+    );
+    return res.status(200).json({ success: true, opportunity: upd.rows[0] });
+  } catch (error) {
+    console.error('updateAdminOpportunityStatus error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to update opportunity moderation' });
+  }
+}
+
+async function getAdminServiceProviders(req, res) {
+  try {
+    if (!db.isDBConnected()) {
+      return res.status(200).json({ success: true, providers: [], recentBookings: [] });
+    }
+    const [providersRes, bookingsRes] = await Promise.all([
+      db.query(
+        `SELECT sp.*,
+                (SELECT COUNT(*)::int FROM service_offerings so WHERE so.provider_id = sp.id) AS offerings_count,
+                (SELECT COUNT(*)::int FROM service_bookings sb WHERE sb.provider_id = sp.id) AS bookings_count
+         FROM service_providers sp
+         ORDER BY sp.is_featured DESC, sp.created_at DESC
+         LIMIT 100`
+      ),
+      db.query(
+        `SELECT sb.*, sp.name AS provider_name
+         FROM service_bookings sb
+         JOIN service_providers sp ON sp.id = sb.provider_id
+         ORDER BY sb.created_at DESC
+         LIMIT 50`
+      ),
+    ]);
+    return res.status(200).json({
+      success: true,
+      providers: providersRes.rows || [],
+      recentBookings: bookingsRes.rows || [],
+    });
+  } catch (error) {
+    console.error('getAdminServiceProviders error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load service providers' });
+  }
+}
+
+async function updateAdminServiceProviderStatus(req, res) {
+  try {
+    const providerId = parseInt(req.params.id, 10);
+    const { status, isFeatured, isVerified } = req.body || {};
+    const validStatuses = ['approved', 'pending', 'suspended'];
+    if (!Number.isFinite(providerId) || providerId <= 0) {
+      return res.status(400).json({ success: false, message: 'Invalid provider ID' });
+    }
+    if (status && !validStatuses.includes(status)) {
+      return res.status(400).json({ success: false, message: 'Invalid provider status' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+
+    const existing = await db.query('SELECT * FROM service_providers WHERE id = $1', [providerId]);
+    if (existing.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Service provider not found' });
+    }
+    const row = existing.rows[0];
+    const upd = await db.query(
+      `UPDATE service_providers
+       SET status = $1,
+           is_featured = $2,
+           is_verified = $3,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $4
+       RETURNING *`,
+      [
+        status || row.status || 'approved',
+        typeof isFeatured === 'boolean' ? isFeatured : Boolean(row.is_featured),
+        typeof isVerified === 'boolean' ? isVerified : Boolean(row.is_verified),
+        providerId,
+      ]
+    );
+    return res.status(200).json({ success: true, provider: upd.rows[0] });
+  } catch (error) {
+    console.error('updateAdminServiceProviderStatus error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to update provider status' });
+  }
+}
+
 module.exports = {
   adminLogin,
   getAdminDashboardStats,
@@ -416,4 +553,8 @@ module.exports = {
   getAdminLatestCompanies,
   getAdminRecentEvents,
   getAdminPlatformStats,
+  getAdminOpportunities,
+  updateAdminOpportunityStatus,
+  getAdminServiceProviders,
+  updateAdminServiceProviderStatus,
 };

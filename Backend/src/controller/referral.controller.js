@@ -4,6 +4,9 @@ const {
   getReferralConfig,
   DEFAULT_LEVEL_RATES,
   DEFAULT_MIN_WITHDRAWAL,
+  DEFAULT_WITHDRAWAL_MULTIPLE,
+  DEFAULT_PROCESSING_FEE_PERCENT,
+  calculateWithdrawalBreakdown,
   formatNumericMemberId,
   toNumericReferralCode,
 } = require('../services/referral.service');
@@ -74,7 +77,7 @@ async function getReferralOverview(req, res) {
       return res.status(401).json({ success: false, message: 'Authentication required' });
     }
 
-    const { levels, minWithdrawal } = await getReferralConfig();
+    const { levels, minWithdrawal, withdrawalMultiple, processingFeePercent } = await getReferralConfig();
 
     if (!db.isDBConnected()) {
       const fallbackCode = formatNumericMemberId(userId);
@@ -87,6 +90,8 @@ async function getReferralOverview(req, res) {
         totalWithdrawn: 0,
         pendingWithdrawal: 0,
         minWithdrawal,
+        withdrawalMultiple,
+        processingFeePercent,
         totalNetworkCount: 0,
         invitedBy: null,
         levels: levels.map((cfg) => ({
@@ -184,6 +189,8 @@ async function getReferralOverview(req, res) {
       totalWithdrawn: Number(payoutStats.total_withdrawn || 0),
       pendingWithdrawal: Number(payoutStats.pending_withdrawal || 0),
       minWithdrawal,
+      withdrawalMultiple,
+      processingFeePercent,
       totalNetworkCount,
         invitedBy: user.sponsor_id
           ? {
@@ -302,7 +309,11 @@ async function getReferralTransactions(req, res) {
         [userId]
       ),
       db.query(
-        `SELECT id, amount::float8 AS amount, method, upi_id, account_holder,
+        `SELECT id, amount::float8 AS amount,
+                COALESCE(fee_percent, 0)::float8 AS fee_percent,
+                COALESCE(processing_fee, 0)::float8 AS processing_fee,
+                COALESCE(net_amount, amount)::float8 AS net_amount,
+                method, upi_id, account_holder,
                 bank_account, ifsc_code, status, admin_note, created_at, processed_at
          FROM payout_requests
          WHERE user_id = $1
@@ -365,8 +376,10 @@ async function requestWithdrawal(req, res) {
   try {
     await client.query('BEGIN');
 
-    const { minWithdrawal } = await getReferralConfig(client);
-    const minAmt = Number(minWithdrawal || DEFAULT_MIN_WITHDRAWAL);
+    const { minWithdrawal, withdrawalMultiple, processingFeePercent } = await getReferralConfig(client);
+    const stepAmt = Number(withdrawalMultiple || DEFAULT_WITHDRAWAL_MULTIPLE);
+    const minAmt = Math.max(DEFAULT_MIN_WITHDRAWAL, Number(minWithdrawal || DEFAULT_MIN_WITHDRAWAL));
+    const feePct = Number(processingFeePercent ?? DEFAULT_PROCESSING_FEE_PERCENT);
 
     const userRes = await client.query(
       `SELECT id, name, COALESCE(wallet_balance, 0)::float8 AS wallet_balance
@@ -387,7 +400,15 @@ async function requestWithdrawal(req, res) {
       await client.query('ROLLBACK');
       return res.status(400).json({
         success: false,
-        message: `Minimum withdrawal amount is ₹${minAmt}.`,
+        message: `Minimum withdrawal amount is ₹${minAmt} (in multiples of ₹${stepAmt}).`,
+      });
+    }
+
+    if (Math.round(amount * 100) % (stepAmt * 100) !== 0) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({
+        success: false,
+        message: `Withdrawal amount must be in multiples of ₹${stepAmt} (e.g. ₹${stepAmt}, ₹${stepAmt * 2}, ₹${stepAmt * 3}).`,
       });
     }
 
@@ -399,6 +420,8 @@ async function requestWithdrawal(req, res) {
       });
     }
 
+    const { feePercent, processingFee, netAmount } = calculateWithdrawalBreakdown(amount, feePct);
+
     const updRes = await client.query(
       `UPDATE users
        SET wallet_balance = COALESCE(wallet_balance, 0) - $1
@@ -409,12 +432,18 @@ async function requestWithdrawal(req, res) {
     const newBalance = Number(updRes.rows[0]?.wallet_balance || 0);
 
     const payoutRes = await client.query(
-      `INSERT INTO payout_requests (user_id, amount, method, upi_id, account_holder, bank_account, ifsc_code, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending')
+      `INSERT INTO payout_requests (
+         user_id, amount, fee_percent, processing_fee, net_amount,
+         method, upi_id, account_holder, bank_account, ifsc_code, status
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pending')
        RETURNING *`,
       [
         userId,
         amount,
+        feePercent,
+        processingFee,
+        netAmount,
         method,
         method === 'upi' ? upiId : null,
         method === 'bank' ? accountHolder : null,
@@ -434,7 +463,7 @@ async function requestWithdrawal(req, res) {
         amount,
         newBalance,
         payout.id,
-        `Withdrawal request to ${destLabel}`,
+        `Withdrawal request to ${destLabel} (${feePercent}% fee: ₹${processingFee.toFixed(2)}, Net payout: ₹${netAmount.toFixed(2)})`,
       ]
     );
 
@@ -442,8 +471,11 @@ async function requestWithdrawal(req, res) {
 
     return res.status(201).json({
       success: true,
-      message: `Withdrawal request for ₹${amount} submitted successfully!`,
+      message: `Withdrawal request for ₹${amount} submitted! ${feePercent}% processing fee (₹${processingFee.toFixed(2)}) deducted — Net payout: ₹${netAmount.toFixed(2)}.`,
       walletBalance: newBalance,
+      feePercent,
+      processingFee,
+      netAmount,
       payout,
     });
   } catch (err) {
@@ -469,13 +501,22 @@ async function getAdminReferralSummary(req, res) {
           totalUsersWithSponsor: 0,
           pendingPayoutCount: 0,
           pendingPayoutAmount: 0,
+          minWithdrawal: DEFAULT_MIN_WITHDRAWAL,
+          withdrawalMultiple: DEFAULT_WITHDRAWAL_MULTIPLE,
+          processingFeePercent: DEFAULT_PROCESSING_FEE_PERCENT,
         },
         levels: DEFAULT_LEVEL_RATES,
         payouts: [],
       });
     }
 
-    const [{ levels, minWithdrawal }, commRes, sponsoredRes, payoutStatsRes, payoutsRes] =
+    const [
+      { levels, minWithdrawal, withdrawalMultiple, processingFeePercent },
+      commRes,
+      sponsoredRes,
+      payoutStatsRes,
+      payoutsRes,
+    ] =
       await Promise.all([
         getReferralConfig(),
         db.query(
@@ -490,7 +531,11 @@ async function getAdminReferralSummary(req, res) {
            FROM payout_requests`
         ),
         db.query(
-          `SELECT p.id, p.user_id, p.amount::float8 AS amount, p.method, p.upi_id,
+          `SELECT p.id, p.user_id, p.amount::float8 AS amount,
+                  COALESCE(p.fee_percent, 0)::float8 AS fee_percent,
+                  COALESCE(p.processing_fee, 0)::float8 AS processing_fee,
+                  COALESCE(p.net_amount, p.amount)::float8 AS net_amount,
+                  p.method, p.upi_id,
                   p.account_holder, p.bank_account, p.ifsc_code, p.status,
                   p.admin_note, p.created_at, p.processed_at,
                   u.name AS user_name, u.email AS user_email, u.member_id AS user_member_id,
@@ -510,6 +555,8 @@ async function getAdminReferralSummary(req, res) {
         pendingPayoutCount: Number(payoutStatsRes.rows[0]?.pending_count || 0),
         pendingPayoutAmount: Number(payoutStatsRes.rows[0]?.pending_amount || 0),
         minWithdrawal,
+        withdrawalMultiple,
+        processingFeePercent,
       },
       levels,
       payouts: payoutsRes.rows,
@@ -601,12 +648,15 @@ async function updateAdminPayoutStatus(req, res) {
     await client.query('COMMIT');
 
     try {
+      const feeAmt = Number(payout.processing_fee || 0);
+      const netAmt = Number(payout.net_amount ?? payout.amount ?? 0);
+      const netDetails = feeAmt > 0 ? ` (Net payout: ₹${netAmt} after ₹${feeAmt} fee)` : '';
       const statusMsg =
         nextStatus === 'paid'
-          ? `Your withdrawal of ₹${payout.amount} has been paid!`
+          ? `Your withdrawal of ₹${payout.amount}${netDetails} has been paid!`
           : nextStatus === 'rejected'
           ? `Your withdrawal request of ₹${payout.amount} was rejected and refunded to your wallet.`
-          : `Your withdrawal request of ₹${payout.amount} has been approved.`;
+          : `Your withdrawal request of ₹${payout.amount}${netDetails} has been approved.`;
       await db.query(
         `INSERT INTO notifications (user_id, actor_id, actor_name, type, message, ref_id, is_read)
          VALUES ($1, NULL, 'Fortaa Wallet', 'payout_update', $2, $3, FALSE)`,
@@ -644,7 +694,15 @@ async function updateAdminReferralConfig(req, res) {
   }
 
   const levels = Array.isArray(req.body?.levels) ? req.body.levels : [];
-  const minWithdrawal = Math.max(1, Number(req.body?.minWithdrawal || DEFAULT_MIN_WITHDRAWAL));
+  const rawMin = Number(req.body?.minWithdrawal || DEFAULT_MIN_WITHDRAWAL);
+  const minWithdrawal = Math.max(DEFAULT_MIN_WITHDRAWAL, isNaN(rawMin) ? DEFAULT_MIN_WITHDRAWAL : rawMin);
+
+  if (minWithdrawal % DEFAULT_WITHDRAWAL_MULTIPLE !== 0) {
+    return res.status(400).json({
+      success: false,
+      message: `Minimum withdrawal must be a multiple of ₹${DEFAULT_WITHDRAWAL_MULTIPLE} (min ₹${DEFAULT_MIN_WITHDRAWAL}).`,
+    });
+  }
 
   if (levels.length === 0) {
     return res.status(400).json({ success: false, message: 'Levels array is required' });

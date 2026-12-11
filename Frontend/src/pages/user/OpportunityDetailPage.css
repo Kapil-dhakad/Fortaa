@@ -1,0 +1,1014 @@
+/* ==========================================================================
+   FORTAA OPPORTUNITY DETAIL PAGE - DESKTOP & MOBILE RESPONSIVE
+   Matches Figma Design (#F5FDFF bg, #2E0362 shell, #232356 text)
+   ========================================================================== */
+
+.oppd-page-root {
+  height: 100vh;
+  min-height: 100vh;
+  background: #F5FDFF;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  color: #232356;
+}
+
+.oppd-main-wrapper {
+  display: flex;
+  width: 100%;
+  height: calc(100vh - 51px);
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.oppd-content-scroll {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  box-sizing: border-box;
+  scroll-behavior: smooth;
+  background: #F5FDFF;
+}
+
+.oppd-body-wrapper {
+  display: flex;
+  gap: 18px;
+  padding: 14px 18px 80px 18px;
+  box-sizing: border-box;
+  max-width: 1275px;
+  margin: 0 auto;
+  width: 100%;
+}
+
+/* ==========================================================================
+   MAIN LEFT / CENTER COLUMN (~900px Desktop)
+   ========================================================================== */
+
+.oppd-main-column {
+  flex: 1;
+  min-width: 0;
+  max-width: 905px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.oppd-back-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.oppd-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 7px;
+  border: 1px solid #D9DCEB;
+  background: #FFFFFF;
+  color: #232356;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.oppd-back-btn:hover {
+  border-color: #6220FE;
+  color: #6220FE;
+}
+
+/* ── HERO BANNER CARD (Digital profile: 897px x 216px) ── */
+.oppd-hero-card {
+  width: 100%;
+  min-height: 216px;
+  border-radius: 10px;
+  padding: 20px 22px;
+  box-sizing: border-box;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  background:
+    linear-gradient(95deg, rgba(2, 10, 42, 0.92) 0%, rgba(4, 24, 72, 0.84) 55%, rgba(2, 8, 28, 0.88) 100%),
+    url('../../assets/dashboard/opp_detail_hero_bg.png') center / cover no-repeat;
+  box-shadow: 0 10px 24px rgba(10, 20, 60, 0.2);
+}
+
+.oppd-hero-thumb-wrap {
+  position: relative;
+  width: 152px;
+  height: 142px;
+  border-radius: 10px;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1.5px solid rgba(255, 255, 255, 0.25);
+  background: #0F172A;
+}
+
+.oppd-hero-thumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.oppd-hero-thumb-badge {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  background: #4F24FF;
+  color: #FFFFFF;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.oppd-hero-center {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 2;
+}
+
+.oppd-hero-top-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.oppd-hero-title {
+  margin: 0;
+  font-size: 27px;
+  font-weight: 700;
+  line-height: 32px;
+  color: #FFFFFF;
+}
+
+.oppd-hero-org-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 10px 3px 5px;
+  background: #541C98;
+  border: 0.5px solid rgba(255, 255, 255, 0.85);
+  border-radius: 5px;
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 500;
+  align-self: flex-start;
+}
+
+.oppd-org-medal {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: linear-gradient(73.3deg, #9E04C3 46.54%, #5A2CE4 88.46%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 9px;
+}
+
+.oppd-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.oppd-hero-action-btn {
+  height: 35px;
+  padding: 0 13px;
+  border-radius: 5px;
+  border: none;
+  background: #FFFFFF;
+  color: #232356;
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+
+.oppd-hero-action-btn:hover {
+  transform: translateY(-1px);
+  background: #F4F0FF;
+}
+
+.oppd-hero-action-btn.saved {
+  background: #EDE9FE;
+  color: #5B21B6;
+}
+
+.oppd-hero-tagline {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 500;
+  line-height: 21px;
+  color: rgba(255, 255, 255, 0.94);
+}
+
+.oppd-hero-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  color: #FFFFFF;
+  font-size: 15px;
+  font-weight: 500;
+  margin-top: 2px;
+}
+
+.oppd-hero-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.oppd-hero-tags-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.oppd-hero-tag {
+  height: 32px;
+  padding: 0 14px;
+  background: rgba(96, 98, 164, 0.86);
+  border: 1px solid #CCC7D9;
+  border-radius: 5px;
+  color: #FFFFFF;
+  font-size: 13.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ── STATS + JOIN CTA ROW ── */
+.oppd-stats-cta-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.oppd-stats-cards-group {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.oppd-stat-pill {
+  background: #FFFFFF;
+  border: 1px solid #E5E7F2;
+  border-radius: 9px;
+  padding: 9px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-shadow: 0 2px 8px rgba(35, 35, 86, 0.03);
+}
+
+.oppd-stat-icon-box {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.oppd-stat-val {
+  font-size: 15px;
+  font-weight: 700;
+  color: #232356;
+  line-height: 18px;
+}
+
+.oppd-stat-lbl {
+  font-size: 11px;
+  color: #64748B;
+  font-weight: 500;
+}
+
+.oppd-join-cta-btn {
+  height: 52px;
+  padding: 0 22px;
+  border-radius: 9px;
+  border: 1px solid #8B17F8;
+  background: linear-gradient(270deg, #9F21FE 0%, #4F24FF 100%);
+  color: #FFFFFF;
+  font-size: 15px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 6px 16px rgba(98, 32, 254, 0.28);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.oppd-join-cta-btn:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(98, 32, 254, 0.38);
+}
+
+.oppd-join-cta-btn.joined {
+  background: linear-gradient(270deg, #16A34A 0%, #15803D 100%);
+  border-color: #15803D;
+}
+
+/* ── SECTION TABS ── */
+.oppd-tabs-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+}
+
+.oppd-tabs-row::-webkit-scrollbar {
+  display: none;
+}
+
+.oppd-section-tab {
+  min-width: 96px;
+  height: 36px;
+  padding: 0 18px;
+  border-radius: 7px;
+  border: 1px solid #D5D9E8;
+  background: #FFFFFF;
+  color: #232356;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.oppd-section-tab:hover {
+  border-color: #6220FE;
+  color: #6220FE;
+}
+
+.oppd-section-tab.active {
+  background: linear-gradient(270deg, #8B17F8 0%, #5B24FF 100%);
+  border-color: #6220FE;
+  color: #FFFFFF;
+  box-shadow: 0 3px 10px rgba(98, 32, 254, 0.22);
+}
+
+/* ── LOWER 2-COLUMN SPLIT (Overview Left ~615px + Leader/Share Right ~275px) ── */
+.oppd-lower-grid {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.oppd-overview-col {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Frame 147 Overview Card */
+.oppd-overview-card {
+  background: #FFFFFF;
+  border: 1px solid #D9D9D9;
+  border-radius: 10px;
+  padding: 16px 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-sizing: border-box;
+}
+
+.oppd-overview-heading {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 26px;
+  color: #232356;
+}
+
+.oppd-subheading-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.oppd-subheading-text {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: #232356;
+}
+
+.oppd-overview-para {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 23px;
+  color: #232356;
+}
+
+/* 5 Feature Tiles Grid (Frame 49-53) */
+.oppd-features-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.oppd-feature-tile {
+  background: #F1F3FF;
+  border-radius: 6px;
+  padding: 12px 6px;
+  min-height: 104px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.oppd-feature-tile-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.oppd-feature-tile-lbl {
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 15px;
+  color: #232356;
+}
+
+/* 2-Column Checklist */
+.oppd-checklist-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  margin-top: 4px;
+}
+
+.oppd-check-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 18px;
+  color: #232356;
+}
+
+.oppd-check-badge {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #16A34A;
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* Bottom Quote Banner */
+.oppd-quote-banner {
+  border-radius: 10px;
+  padding: 14px 18px;
+  background: linear-gradient(90deg, #E2F8FF 0%, #B4F8DC 55%, #7BE7C4 100%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border: 1px solid #C6EFE5;
+}
+
+.oppd-quote-badge {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.85);
+  border: 2px solid #C4B5FD;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 16px;
+  color: #6220FE;
+  flex-shrink: 0;
+}
+
+.oppd-quote-text {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 500;
+  font-style: italic;
+  color: #232356;
+  line-height: 20px;
+}
+
+.oppd-quote-author {
+  display: block;
+  margin-top: 2px;
+  font-style: normal;
+  font-weight: 600;
+  font-size: 13.5px;
+}
+
+/* ── Tab Specific Panels (Details, Requirements, Benefits, Gallery, FAQS) ── */
+.oppd-info-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.oppd-info-row {
+  padding: 11px 14px;
+  border-radius: 8px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.oppd-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.oppd-gallery-img {
+  width: 100%;
+  height: 150px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
+.oppd-faq-item {
+  border: 1px solid #E5E7F2;
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: #FAFBFD;
+}
+
+.oppd-faq-q {
+  margin: 0 0 4px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #232356;
+}
+
+.oppd-faq-a {
+  margin: 0;
+  font-size: 13.5px;
+  color: #475569;
+  line-height: 19px;
+}
+
+/* ── MIDDLE SUB-COLUMN (Opportunity Leader + Share + Already Joined) ── */
+.oppd-mid-col {
+  width: 274px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.oppd-box-card {
+  background: #FFFFFF;
+  border: 1px solid #D9D9D9;
+  border-radius: 10px;
+  padding: 14px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.oppd-box-header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #232356;
+}
+
+.oppd-leader-profile-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.oppd-leader-avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #EDE9FE;
+  flex-shrink: 0;
+}
+
+.oppd-leader-name {
+  font-size: 16px;
+  font-weight: 700;
+  color: #232356;
+}
+
+.oppd-leader-role {
+  font-size: 12px;
+  color: #475569;
+}
+
+.oppd-leader-loc {
+  font-size: 11.5px;
+  color: #232356;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 2px;
+}
+
+.oppd-leader-bio {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 17px;
+  color: #475569;
+  font-style: italic;
+}
+
+.oppd-leader-btns {
+  display: flex;
+  gap: 8px;
+}
+
+.oppd-btn-connect {
+  flex: 1;
+  height: 36px;
+  border-radius: 6px;
+  border: none;
+  background: #6220FE;
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.oppd-btn-follow {
+  flex: 1;
+  height: 36px;
+  border-radius: 6px;
+  border: 1px solid #D5D9E8;
+  background: #FFFFFF;
+  color: #232356;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.oppd-btn-follow.following {
+  border-color: #16A34A;
+  color: #16A34A;
+  background: #F0FDF4;
+}
+
+/* Share Icons Row */
+.oppd-share-icons-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.oppd-share-item-btn {
+  border: none;
+  background: #F8FAFC;
+  border-radius: 8px;
+  padding: 8px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: background 0.14s ease;
+}
+
+.oppd-share-item-btn:hover {
+  background: #F1ECFF;
+}
+
+.oppd-share-circle {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+  font-size: 14px;
+}
+
+.oppd-share-lbl {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: #232356;
+}
+
+/* Already Joined Stacked Avatars */
+.oppd-joined-sub {
+  margin: 0;
+  font-size: 12px;
+  color: #475569;
+}
+
+.oppd-avatars-stack {
+  display: flex;
+  align-items: center;
+}
+
+.oppd-stack-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #FFFFFF;
+  margin-left: -8px;
+}
+
+.oppd-stack-avatar:first-child {
+  margin-left: 0;
+}
+
+.oppd-stack-more {
+  margin-left: -6px;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 16px;
+  background: #EEF2FF;
+  border: 2px solid #FFFFFF;
+  color: #232356;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* ==========================================================================
+   RIGHT SIDEBAR (325px Desktop)
+   ========================================================================== */
+
+.oppd-sidebar-right {
+  width: 325px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.oppd-detail-table {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.oppd-detail-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid #F1F5F9;
+}
+
+.oppd-detail-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.oppd-detail-key {
+  color: #475569;
+  font-weight: 500;
+}
+
+.oppd-detail-val {
+  color: #232356;
+  font-weight: 600;
+}
+
+/* Related Opportunities */
+.oppd-related-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.oppd-related-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid #EAE9F4;
+  background: #FCFDFE;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.oppd-related-card:hover {
+  border-color: #6220FE;
+  background: #F7F4FF;
+}
+
+.oppd-related-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 7px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.oppd-related-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.oppd-related-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.oppd-related-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #232356;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.oppd-related-badge {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #FFFFFF;
+  padding: 2px 6px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.oppd-related-meta {
+  font-size: 10.5px;
+  color: #64748B;
+}
+
+/* More Opportunities CTA Card */
+.oppd-more-cta-card {
+  border-radius: 10px;
+  padding: 20px 18px;
+  background: linear-gradient(135deg, #541C98 0%, #7C1FE8 55%, #9B25FA 100%);
+  color: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: 0 10px 24px rgba(98, 32, 254, 0.25);
+}
+
+.oppd-more-cta-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 25px;
+}
+
+.oppd-more-cta-sub {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.oppd-more-cta-btn {
+  margin-top: 4px;
+  height: 36px;
+  border-radius: 6px;
+  border: none;
+  background: #FFFFFF;
+  color: #6220FE;
+  font-size: 13px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+/* ==========================================================================
+   RESPONSIVE BREAKPOINTS
+   ========================================================================== */
+
+@media (max-width: 1180px) {
+  .oppd-sidebar-right {
+    display: none;
+  }
+  .oppd-main-column {
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 900px) {
+  .oppd-lower-grid {
+    flex-direction: column;
+  }
+  .oppd-mid-col {
+    width: 100%;
+  }
+  .oppd-features-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .oppd-stats-cards-group {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .oppd-page-root {
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+  }
+  .oppd-main-wrapper {
+    height: auto;
+    overflow: visible;
+  }
+  .oppd-content-scroll {
+    height: auto;
+    overflow: visible;
+  }
+  .oppd-body-wrapper {
+    padding: 12px 12px 86px 12px;
+  }
+  .oppd-hero-card {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 16px;
+  }
+  .oppd-hero-thumb-wrap {
+    width: 100%;
+    height: 160px;
+  }
+  .oppd-hero-top-row {
+    flex-direction: column;
+    gap: 10px;
+  }
+  .oppd-hero-title {
+    font-size: 22px;
+    line-height: 27px;
+  }
+  .oppd-features-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .oppd-checklist-grid {
+    grid-template-columns: 1fr;
+  }
+  .oppd-join-cta-btn {
+    width: 100%;
+  }
+}

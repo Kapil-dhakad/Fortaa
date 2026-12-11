@@ -1,14 +1,29 @@
 const db = require('../db/db');
 
 const DEFAULT_LEVEL_RATES = [
-  { level: 1, amount: 10, label: 'Direct Invite (Level 1)', is_active: true, min_withdrawal: 100 },
-  { level: 2, amount: 5, label: '2nd Level Network', is_active: true, min_withdrawal: 100 },
-  { level: 3, amount: 3, label: '3rd Level Network', is_active: true, min_withdrawal: 100 },
-  { level: 4, amount: 1, label: '4th Level Network', is_active: true, min_withdrawal: 100 },
-  { level: 5, amount: 1, label: '5th Level Network', is_active: true, min_withdrawal: 100 },
+  { level: 1, amount: 10, label: 'Direct Invite (Level 1)', is_active: true, min_withdrawal: 200 },
+  { level: 2, amount: 5, label: '2nd Level Network', is_active: true, min_withdrawal: 200 },
+  { level: 3, amount: 3, label: '3rd Level Network', is_active: true, min_withdrawal: 200 },
+  { level: 4, amount: 1, label: '4th Level Network', is_active: true, min_withdrawal: 200 },
+  { level: 5, amount: 1, label: '5th Level Network', is_active: true, min_withdrawal: 200 },
 ];
 
-const DEFAULT_MIN_WITHDRAWAL = 100;
+const DEFAULT_MIN_WITHDRAWAL = 200;
+const DEFAULT_WITHDRAWAL_MULTIPLE = 200;
+const DEFAULT_PROCESSING_FEE_PERCENT = 5;
+
+function calculateWithdrawalBreakdown(amount, feePercent = DEFAULT_PROCESSING_FEE_PERCENT) {
+  const requestedAmount = Math.round(Number(amount || 0) * 100) / 100;
+  const pct = Math.max(0, Number(feePercent || 0));
+  const processingFee = Math.round(requestedAmount * (pct / 100) * 100) / 100;
+  const netAmount = Math.round((requestedAmount - processingFee) * 100) / 100;
+  return {
+    requestedAmount,
+    feePercent: pct,
+    processingFee,
+    netAmount,
+  };
+}
 
 function formatNumericMemberId(userId) {
   const num = parseInt(userId, 10);
@@ -112,6 +127,8 @@ async function getReferralConfig(executor = db) {
     return {
       levels: DEFAULT_LEVEL_RATES,
       minWithdrawal: DEFAULT_MIN_WITHDRAWAL,
+      withdrawalMultiple: DEFAULT_WITHDRAWAL_MULTIPLE,
+      processingFeePercent: DEFAULT_PROCESSING_FEE_PERCENT,
     };
   }
 
@@ -125,8 +142,15 @@ async function getReferralConfig(executor = db) {
     return {
       levels: DEFAULT_LEVEL_RATES,
       minWithdrawal: DEFAULT_MIN_WITHDRAWAL,
+      withdrawalMultiple: DEFAULT_WITHDRAWAL_MULTIPLE,
+      processingFeePercent: DEFAULT_PROCESSING_FEE_PERCENT,
     };
   }
+
+  const minWithdrawal = Math.max(
+    DEFAULT_MIN_WITHDRAWAL,
+    Number(res.rows[0]?.min_withdrawal || DEFAULT_MIN_WITHDRAWAL)
+  );
 
   return {
     levels: res.rows.map((r) => ({
@@ -134,9 +158,11 @@ async function getReferralConfig(executor = db) {
       amount: Number(r.amount),
       label: r.label,
       is_active: Boolean(r.is_active),
-      min_withdrawal: Number(r.min_withdrawal || DEFAULT_MIN_WITHDRAWAL),
+      min_withdrawal: minWithdrawal,
     })),
-    minWithdrawal: Number(res.rows[0]?.min_withdrawal || DEFAULT_MIN_WITHDRAWAL),
+    minWithdrawal,
+    withdrawalMultiple: DEFAULT_WITHDRAWAL_MULTIPLE,
+    processingFeePercent: DEFAULT_PROCESSING_FEE_PERCENT,
   };
 }
 
@@ -312,6 +338,9 @@ async function linkSponsorAndDistribute(sourceUserId, explicitReferralCode = nul
 module.exports = {
   DEFAULT_LEVEL_RATES,
   DEFAULT_MIN_WITHDRAWAL,
+  DEFAULT_WITHDRAWAL_MULTIPLE,
+  DEFAULT_PROCESSING_FEE_PERCENT,
+  calculateWithdrawalBreakdown,
   formatNumericMemberId,
   toNumericReferralCode,
   normalizeReferralCodeInput,

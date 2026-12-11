@@ -15,6 +15,11 @@ const MessagesPage = lazy(() => import('./pages/user/MessagesPage'));
 const FollowingPage = lazy(() => import('./pages/user/FollowingPage'));
 const LeadersPage = lazy(() => import('./pages/user/LeadersPage'));
 const LeaderProfilePage = lazy(() => import('./pages/user/LeaderProfilePage'));
+const OpportunitiesPage = lazy(() => import('./pages/user/OpportunitiesPage'));
+const OpportunityDetailPage = lazy(() => import('./pages/user/OpportunityDetailPage'));
+const ServicesPage = lazy(() => import('./pages/user/ServicesPage'));
+const ServiceProviderProfilePage = lazy(() => import('./pages/user/ServiceProviderProfilePage'));
+const ServiceOfferingDetailPage = lazy(() => import('./pages/user/ServiceOfferingDetailPage'));
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
 const AdminUserDashboard = lazy(() => import('./pages/admin/AdminUserDashboard'));
 const AdminLoginPage = lazy(() => import('./pages/admin/AdminLoginPage'));
@@ -201,6 +206,12 @@ export default function App() {
           <Route path="/refer-and-earn" element={<ProtectedRoute><ReferAndEarnPage /></ProtectedRoute>} />
           <Route path="/invite" element={<Navigate to="/refer-and-earn" replace />} />
           <Route path="/groups" element={<GroupsPage />} />
+          <Route path="/opportunities" element={<OpportunitiesPage />} />
+          <Route path="/opportunities/:id" element={<OpportunityDetailPage />} />
+          <Route path="/opportunity" element={<Navigate to="/opportunities" replace />} />
+          <Route path="/services" element={<ServicesPage />} />
+          <Route path="/services/provider/:id" element={<ServiceProviderProfilePage />} />
+          <Route path="/services/offering/:providerId/:offeringId" element={<ServiceOfferingDetailPage />} />
           <Route path="/dashboard" element={<UserDashboard />} />
           <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
           <Route path="/dashboard/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />

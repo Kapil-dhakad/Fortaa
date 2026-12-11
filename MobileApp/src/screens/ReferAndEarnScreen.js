@@ -6,7 +6,6 @@ import {
   ScrollView,
   TouchableOpacity,
   TextInput,
-  Image,
   Alert,
   Share,
   Modal,
@@ -23,7 +22,6 @@ import {
   getReferralOverviewApi,
   getReferralTreeApi,
   getReferralTransactionsApi,
-  getReferralLeaderboardApi,
   requestWithdrawalApi,
   sendPlatformInviteApi,
 } from '../services/api';
@@ -88,12 +86,6 @@ function formatDate(dateStr) {
   }
 }
 
-function maskName(name) {
-  const clean = String(name || 'Leader').trim();
-  if (clean.length <= 3) return clean;
-  return `${clean.slice(0, 3)}***${clean.slice(-2)}`;
-}
-
 async function openExternalUrl(url, fallbackText) {
   try {
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -143,7 +135,9 @@ export default function ReferAndEarnScreen({
     totalEarned: 0,
     totalWithdrawn: 0,
     pendingWithdrawal: 0,
-    minWithdrawal: 100,
+    minWithdrawal: 200,
+    withdrawalMultiple: 200,
+    processingFeePercent: 5,
     totalNetworkCount: 0,
     invitedBy: null,
     levels: [
@@ -158,7 +152,6 @@ export default function ReferAndEarnScreen({
   const [members, setMembers] = useState([]);
   const [transactions, setTransactions] = useState([]);
   const [payouts, setPayouts] = useState([]);
-  const [recentBonuses, setRecentBonuses] = useState([]);
 
   // Email Invite Modal state
   const [emailModalVisible, setEmailModalVisible] = useState(false);
@@ -168,7 +161,7 @@ export default function ReferAndEarnScreen({
   // Withdraw Modal state
   const [withdrawModalVisible, setWithdrawModalVisible] = useState(false);
   const [withdrawMethod, setWithdrawMethod] = useState('upi');
-  const [withdrawAmount, setWithdrawAmount] = useState('100');
+  const [withdrawAmount, setWithdrawAmount] = useState('200');
   const [upiId, setUpiId] = useState('');
   const [accountHolder, setAccountHolder] = useState(user?.name || '');
   const [bankAccount, setBankAccount] = useState('');
@@ -184,17 +177,15 @@ export default function ReferAndEarnScreen({
     }
     try {
       const token = await getAuthToken();
-      const [ov, tree, txData, lbData] = await Promise.all([
+      const [ov, tree, txData] = await Promise.all([
         getReferralOverviewApi(userId, token),
         getReferralTreeApi(userId, 'all', token),
         getReferralTransactionsApi(userId, token),
-        getReferralLeaderboardApi(token),
       ]);
       setOverview(ov);
       setMembers(tree);
       setTransactions(txData.transactions);
       setPayouts(txData.payouts);
-      setRecentBonuses(lbData.recentBonuses || []);
     } catch (err) {
       console.warn('ReferAndEarnScreen load error:', err.message);
     } finally {
@@ -265,10 +256,14 @@ export default function ReferAndEarnScreen({
     }
   };
 
+  const minAmt = Math.max(200, Number(overview.minWithdrawal || 200));
+  const withdrawStep = Number(overview.withdrawalMultiple || 200);
+  const feePercent = Number(overview.processingFeePercent ?? 5);
+
   const handleOpenWithdraw = () => {
     const bal = Number(overview.walletBalance || 0);
-    const min = Number(overview.minWithdrawal || 100);
-    setWithdrawAmount(bal >= min ? String(Math.floor(bal)) : String(min));
+    const maxMultiple = Math.floor(bal / withdrawStep) * withdrawStep;
+    setWithdrawAmount(maxMultiple >= minAmt ? String(maxMultiple) : String(minAmt));
     setWithdrawModalVisible(true);
   };
 
@@ -278,8 +273,15 @@ export default function ReferAndEarnScreen({
       notifyUser('Invalid Amount', 'Please enter a valid withdrawal amount.');
       return;
     }
-    if (amt < Number(overview.minWithdrawal)) {
-      notifyUser('Minimum Limit', `Minimum withdrawal amount is ₹${overview.minWithdrawal}.`);
+    if (amt < minAmt) {
+      notifyUser('Minimum Limit', `Minimum withdrawal amount is ₹${minAmt} (in multiples of ₹${withdrawStep}).`);
+      return;
+    }
+    if (Math.round(amt * 100) % (withdrawStep * 100) !== 0) {
+      notifyUser(
+        'Invalid Multiple',
+        `Withdrawal amount must be in multiples of ₹${withdrawStep} (e.g. ₹200, ₹400, ₹600).`
+      );
       return;
     }
     if (amt > Number(overview.walletBalance)) {
@@ -337,7 +339,6 @@ export default function ReferAndEarnScreen({
   const safePage = Math.min(referralPage, totalPages);
   const pagedReferrals = scopedReferrals.slice((safePage - 1) * pageSize, safePage * pageSize);
 
-  const minAmt = Number(overview.minWithdrawal || 100);
   const progressPct = minAmt > 0 ? Math.min(100, Math.round((Number(overview.walletBalance || 0) / minAmt) * 100)) : 100;
 
   return (
@@ -493,42 +494,6 @@ export default function ReferAndEarnScreen({
                 </Text>
               </View>
             </LinearGradient>
-
-            {/* "All Refer & Earn Bonus" Ribbon Feed */}
-            <View style={styles.bonusTickerCard}>
-              <View style={styles.ribbonWrap}>
-                <LinearGradient colors={['#DC2626', '#9E04C3']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={styles.ribbonPill}>
-                  <Text style={styles.ribbonText}>All Refer &amp; Earn Bonus</Text>
-                </LinearGradient>
-              </View>
-
-              {recentBonuses.length > 0 ? (
-                recentBonuses.slice(0, 4).map((b) => (
-                  <View key={b.id} style={styles.tickerRow}>
-                    {b.beneficiaryAvatar ? (
-                      <Image source={{ uri: b.beneficiaryAvatar }} style={styles.tickerAvatar} />
-                    ) : (
-                      <View style={styles.tickerAvatarFallback}>
-                        <Text style={styles.tickerAvatarText}>{(b.beneficiaryName || 'F').charAt(0).toUpperCase()}</Text>
-                      </View>
-                    )}
-                    <Text style={styles.tickerText} numberOfLines={2}>
-                      <Text style={styles.tickerUser}>{maskName(b.beneficiaryName)} </Text>
-                      received <Text style={styles.goldHighlight}>₹{b.amount}</Text> Level {b.level} bonus from {maskName(b.sourceName)}
-                    </Text>
-                  </View>
-                ))
-              ) : (
-                <View style={styles.tickerRow}>
-                  <View style={styles.tickerAvatarFallback}>
-                    <Feather name="gift" size={14} color="#FFFFFF" />
-                  </View>
-                  <Text style={styles.tickerText}>
-                    Share your Fortaa link below to earn <Text style={styles.goldHighlight}>₹10</Text> on every direct signup + 5-level bonuses!
-                  </Text>
-                </View>
-              )}
-            </View>
           </>
         )}
 
@@ -549,7 +514,7 @@ export default function ReferAndEarnScreen({
                 <View style={[styles.walletProgressFill, { width: `${progressPct}%` }]} />
               </View>
               <Text style={styles.walletHint}>
-                Min Withdrawal: ₹{minAmt} · Total Earned: ₹{Number(overview.totalEarned || 0).toFixed(0)} · Paid: ₹{Number(overview.totalWithdrawn || 0).toFixed(0)}
+                Min: ₹{minAmt} (₹{withdrawStep} multiples) · {feePercent}% Fee · Earned: ₹{Number(overview.totalEarned || 0).toFixed(0)} · Paid: ₹{Number(overview.totalWithdrawn || 0).toFixed(0)}
               </Text>
               <TouchableOpacity style={styles.withdrawBtn} onPress={handleOpenWithdraw} activeOpacity={0.85}>
                 <Feather name="arrow-up-right" size={16} color="#420191" />
@@ -601,19 +566,24 @@ export default function ReferAndEarnScreen({
                   <Text style={styles.darkEmpty}>No wallet entries yet. Start inviting friends below!</Text>
                 )
               ) : payouts.length > 0 ? (
-                payouts.map((p) => (
-                  <View key={p.id} style={styles.darkListRow}>
-                    <View style={{ flex: 1, paddingRight: 8 }}>
-                      <Text style={styles.darkRowTitle}>
-                        {p.method === 'upi' ? `UPI: ${p.upi_id}` : `Bank ••••${String(p.bank_account || '').slice(-4)}`}
-                      </Text>
-                      <Text style={styles.darkRowSub}>
-                        {String(p.status).toUpperCase()} · {formatDate(p.created_at)}
-                      </Text>
+                payouts.map((p) => {
+                  const pFee = Number(p.processing_fee || 0);
+                  const pNet = Number(p.net_amount ?? p.amount ?? 0);
+                  return (
+                    <View key={p.id} style={styles.darkListRow}>
+                      <View style={{ flex: 1, paddingRight: 8 }}>
+                        <Text style={styles.darkRowTitle}>
+                          {p.method === 'upi' ? `UPI: ${p.upi_id}` : `Bank ••••${String(p.bank_account || '').slice(-4)}`}
+                        </Text>
+                        <Text style={styles.darkRowSub}>
+                          {String(p.status).toUpperCase()} · {formatDate(p.created_at)}
+                          {pFee > 0 ? ` · Fee (${p.fee_percent || 5}%): ₹${pFee.toFixed(0)} · Net: ₹${pNet.toFixed(0)}` : ''}
+                        </Text>
+                      </View>
+                      <Text style={[styles.darkAmt, { color: '#FDE047' }]}>₹{Number(p.amount).toFixed(0)}</Text>
                     </View>
-                    <Text style={[styles.darkAmt, { color: '#FDE047' }]}>₹{Number(p.amount).toFixed(0)}</Text>
-                  </View>
-                ))
+                  );
+                })
               ) : (
                 <Text style={styles.darkEmpty}>No withdrawal requests yet.</Text>
               )}
@@ -902,7 +872,7 @@ export default function ReferAndEarnScreen({
               </TouchableOpacity>
             </View>
             <Text style={styles.modalSub}>
-              Available: ₹{Number(overview.walletBalance || 0).toFixed(2)} · Min: ₹{minAmt}
+              Available: ₹{Number(overview.walletBalance || 0).toFixed(2)} · Min: ₹{minAmt} (₹{withdrawStep} multiples)
             </Text>
 
             <View style={styles.methodRow}>
@@ -926,11 +896,66 @@ export default function ReferAndEarnScreen({
 
             <TextInput
               style={styles.modalInput}
-              placeholder={`Amount (min ₹${minAmt})`}
+              placeholder={`Amount (multiples of ₹${withdrawStep}, e.g. 200, 400)`}
               keyboardType="numeric"
               value={withdrawAmount}
               onChangeText={setWithdrawAmount}
             />
+
+            <View style={styles.quickAmtsRow}>
+              {[200, 400, 600, 1000].map((preset) => (
+                <TouchableOpacity
+                  key={preset}
+                  style={styles.quickAmtChip}
+                  onPress={() => setWithdrawAmount(String(preset))}
+                >
+                  <Text style={styles.quickAmtText}>₹{preset}</Text>
+                </TouchableOpacity>
+              ))}
+              {Math.floor(Number(overview.walletBalance || 0) / withdrawStep) * withdrawStep >= minAmt && (
+                <TouchableOpacity
+                  style={styles.quickAmtChip}
+                  onPress={() =>
+                    setWithdrawAmount(
+                      String(Math.floor(Number(overview.walletBalance || 0) / withdrawStep) * withdrawStep)
+                    )
+                  }
+                >
+                  <Text style={styles.quickAmtText}>Max</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+
+            {(() => {
+              const previewAmt = Number(withdrawAmount || 0);
+              if (!previewAmt || isNaN(previewAmt) || previewAmt <= 0) return null;
+              const isValidMultiple =
+                previewAmt >= minAmt &&
+                Math.round(previewAmt * 100) % (withdrawStep * 100) === 0;
+              const fee = Math.round(previewAmt * (feePercent / 100) * 100) / 100;
+              const net = Math.round((previewAmt - fee) * 100) / 100;
+              return (
+                <View style={styles.feeBreakdownBox}>
+                  {!isValidMultiple && (
+                    <Text style={styles.feeWarningText}>
+                      Only multiples of ₹{withdrawStep} allowed (₹200, ₹400, ₹600...)
+                    </Text>
+                  )}
+                  <View style={styles.feeBreakdownRow}>
+                    <Text style={styles.feeRowLabel}>Withdrawal Amount</Text>
+                    <Text style={styles.feeRowVal}>₹{previewAmt.toFixed(2)}</Text>
+                  </View>
+                  <View style={styles.feeBreakdownRow}>
+                    <Text style={styles.feeRowLabel}>Processing Fee ({feePercent}%)</Text>
+                    <Text style={styles.feeRowDeduct}>-₹{fee.toFixed(2)}</Text>
+                  </View>
+                  <View style={[styles.feeBreakdownRow, styles.feeBreakdownNetRow]}>
+                    <Text style={styles.feeNetLabel}>Net Payout You Receive</Text>
+                    <Text style={styles.feeNetVal}>₹{net.toFixed(2)}</Text>
+                  </View>
+                </View>
+              );
+            })()}
 
             {withdrawMethod === 'upi' ? (
               <TextInput
@@ -1530,6 +1555,57 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#1E293B',
   },
+  quickAmtsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+  },
+  quickAmtChip: {
+    borderWidth: 1,
+    borderColor: '#DDD6FE',
+    backgroundColor: '#F5F3FF',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  quickAmtText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#5A2CE4',
+  },
+  feeBreakdownBox: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 10,
+    padding: 10,
+    gap: 5,
+  },
+  feeWarningText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#B45309',
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  feeBreakdownRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  feeRowLabel: { fontSize: 12.5, color: '#475569' },
+  feeRowVal: { fontSize: 12.5, fontWeight: '700', color: '#1E293B' },
+  feeRowDeduct: { fontSize: 12.5, fontWeight: '700', color: '#B91C1C' },
+  feeBreakdownNetRow: {
+    borderTopWidth: 1,
+    borderTopColor: '#CBD5E1',
+    paddingTop: 5,
+    marginTop: 2,
+  },
+  feeNetLabel: { fontSize: 13, fontWeight: '800', color: '#1E1B4B' },
+  feeNetVal: { fontSize: 14.5, fontWeight: '800', color: '#059669' },
   modalSubmitBtn: {
     backgroundColor: '#5321E8',
     borderRadius: 11,

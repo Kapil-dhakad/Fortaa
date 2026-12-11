@@ -119,6 +119,156 @@ CREATE TABLE IF NOT EXISTS services (
   created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Service Providers Table (Services Marketplace)
+CREATE TABLE IF NOT EXISTS service_providers (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  name VARCHAR(150) NOT NULL,
+  specialization VARCHAR(180) NOT NULL,
+  category VARCHAR(100) NOT NULL DEFAULT 'Business Services',
+  location VARCHAR(150) DEFAULT 'Indore, Madhya Pradesh',
+  rating NUMERIC(3, 1) DEFAULT 4.8,
+  reviews_count INTEGER DEFAULT 0,
+  followers_count INTEGER DEFAULT 0,
+  following_count INTEGER DEFAULT 128,
+  bio TEXT,
+  avatar_url TEXT,
+  cover_url TEXT,
+  tags TEXT[],
+  is_featured BOOLEAN DEFAULT FALSE,
+  is_online BOOLEAN DEFAULT TRUE,
+  is_verified BOOLEAN DEFAULT TRUE,
+  phone VARCHAR(40),
+  email VARCHAR(160),
+  experience_years INTEGER DEFAULT 5,
+  portfolio TEXT[],
+  status VARCHAR(30) DEFAULT 'approved',
+  social_links JSONB DEFAULT '{}'::jsonb,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+ALTER TABLE service_providers ADD COLUMN IF NOT EXISTS status VARCHAR(30) DEFAULT 'approved';
+ALTER TABLE service_providers ADD COLUMN IF NOT EXISTS social_links JSONB DEFAULT '{}'::jsonb;
+ALTER TABLE service_providers ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP;
+
+CREATE INDEX IF NOT EXISTS idx_service_providers_category ON service_providers(category);
+CREATE INDEX IF NOT EXISTS idx_service_providers_rating ON service_providers(rating DESC);
+CREATE INDEX IF NOT EXISTS idx_service_providers_status ON service_providers(status);
+
+-- Service Offerings (Packages offered by each Service Provider)
+CREATE TABLE IF NOT EXISTS service_offerings (
+  id SERIAL PRIMARY KEY,
+  provider_id INTEGER NOT NULL REFERENCES service_providers(id) ON DELETE CASCADE,
+  title VARCHAR(180) NOT NULL,
+  description TEXT,
+  price VARCHAR(80) NOT NULL,
+  price_unit VARCHAR(40) DEFAULT '/Project',
+  icon_key VARCHAR(40) DEFAULT 'briefcase',
+  badge VARCHAR(60),
+  tagline TEXT,
+  overview TEXT,
+  delivery_days VARCHAR(80) DEFAULT '5–7 Days',
+  revisions VARCHAR(80) DEFAULT '3 Revisions',
+  deliverables TEXT[],
+  is_active BOOLEAN DEFAULT TRUE,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS badge VARCHAR(60);
+ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS tagline TEXT;
+ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS overview TEXT;
+ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS delivery_days VARCHAR(80) DEFAULT '5–7 Days';
+ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS revisions VARCHAR(80) DEFAULT '3 Revisions';
+ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS deliverables TEXT[];
+ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT TRUE;
+ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP;
+
+CREATE INDEX IF NOT EXISTS idx_service_offerings_provider ON service_offerings(provider_id);
+
+-- Service Bookings Table
+CREATE TABLE IF NOT EXISTS service_bookings (
+  id SERIAL PRIMARY KEY,
+  provider_id INTEGER NOT NULL REFERENCES service_providers(id) ON DELETE CASCADE,
+  offering_id INTEGER REFERENCES service_offerings(id) ON DELETE SET NULL,
+  service_title VARCHAR(200) NOT NULL,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  customer_name VARCHAR(150) NOT NULL,
+  customer_phone VARCHAR(40),
+  customer_email VARCHAR(160),
+  preferred_date VARCHAR(80),
+  package_tier VARCHAR(60) DEFAULT 'Starter',
+  quoted_price VARCHAR(60),
+  notes TEXT,
+  status VARCHAR(40) DEFAULT 'Pending',
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+ALTER TABLE service_bookings ADD COLUMN IF NOT EXISTS package_tier VARCHAR(60) DEFAULT 'Starter';
+ALTER TABLE service_bookings ADD COLUMN IF NOT EXISTS quoted_price VARCHAR(60);
+ALTER TABLE service_bookings ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP;
+
+CREATE INDEX IF NOT EXISTS idx_service_bookings_provider ON service_bookings(provider_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_service_bookings_user ON service_bookings(user_id, created_at DESC);
+
+-- Service Reviews Table
+CREATE TABLE IF NOT EXISTS service_reviews (
+  id SERIAL PRIMARY KEY,
+  provider_id INTEGER NOT NULL REFERENCES service_providers(id) ON DELETE CASCADE,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  reviewer_name VARCHAR(150) NOT NULL,
+  reviewer_avatar TEXT,
+  rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  comment TEXT NOT NULL,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_service_reviews_provider ON service_reviews(provider_id, created_at DESC);
+
+-- Service Provider Follows Table
+CREATE TABLE IF NOT EXISTS service_provider_follows (
+  id SERIAL PRIMARY KEY,
+  provider_id INTEGER NOT NULL REFERENCES service_providers(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(provider_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_service_follow_user ON service_provider_follows(user_id);
+
+-- Isolated Service Marketplace Conversations (100% separate from social messages)
+CREATE TABLE IF NOT EXISTS service_conversations (
+  id SERIAL PRIMARY KEY,
+  provider_id INTEGER NOT NULL REFERENCES service_providers(id) ON DELETE CASCADE,
+  provider_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  client_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  service_title VARCHAR(180),
+  last_message TEXT,
+  last_message_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(provider_id, client_user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_srv_conv_client ON service_conversations(client_user_id, last_message_at DESC);
+CREATE INDEX IF NOT EXISTS idx_srv_conv_provider ON service_conversations(provider_id, last_message_at DESC);
+CREATE INDEX IF NOT EXISTS idx_srv_conv_prov_user ON service_conversations(provider_user_id, last_message_at DESC);
+
+-- Isolated Service Chat Messages
+CREATE TABLE IF NOT EXISTS service_chat_messages (
+  id SERIAL PRIMARY KEY,
+  conversation_id INTEGER NOT NULL REFERENCES service_conversations(id) ON DELETE CASCADE,
+  sender_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  sender_role VARCHAR(20) NOT NULL DEFAULT 'client',
+  text TEXT NOT NULL,
+  is_read BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_srv_chat_msg_conv ON service_chat_messages(conversation_id, created_at ASC, id ASC);
+CREATE INDEX IF NOT EXISTS idx_srv_chat_msg_unread ON service_chat_messages(conversation_id, is_read);
+
 -- Upcoming Events Table
 CREATE TABLE IF NOT EXISTS events (
   id SERIAL PRIMARY KEY,
@@ -168,8 +318,96 @@ CREATE TABLE IF NOT EXISTS opportunities (
   tags TEXT[],
   price VARCHAR(100) NOT NULL,
   image_url TEXT,
+  category VARCHAR(80) DEFAULT 'Business',
+  badge VARCHAR(40) DEFAULT 'New',
+  description TEXT,
+  location VARCHAR(120) DEFAULT 'Online',
+  event_date VARCHAR(80) DEFAULT 'Upcoming',
+  price_amount NUMERIC(12, 2) DEFAULT 0,
+  is_free BOOLEAN DEFAULT TRUE,
+  host_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  host_name VARCHAR(150),
+  host_handle VARCHAR(120),
+  host_avatar TEXT,
+  interested_count INTEGER DEFAULT 0,
+  views_count INTEGER DEFAULT 0,
+  highlights TEXT[],
+  apply_url TEXT,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS category VARCHAR(80) DEFAULT 'Business';
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS badge VARCHAR(40) DEFAULT 'New';
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS description TEXT;
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS location VARCHAR(120) DEFAULT 'Online';
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS event_date VARCHAR(80) DEFAULT 'Upcoming';
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS price_amount NUMERIC(12, 2) DEFAULT 0;
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS is_free BOOLEAN DEFAULT TRUE;
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS host_id INTEGER REFERENCES users(id) ON DELETE SET NULL;
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS host_name VARCHAR(150);
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS host_handle VARCHAR(120);
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS host_avatar TEXT;
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS interested_count INTEGER DEFAULT 0;
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS views_count INTEGER DEFAULT 0;
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS highlights TEXT[];
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS apply_url TEXT;
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS status VARCHAR(30) DEFAULT 'approved';
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS duration VARCHAR(100) DEFAULT '1 - 3 Months';
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS eligibility VARCHAR(120) DEFAULT 'Open to All';
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS requirements TEXT[];
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS benefits TEXT[];
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS gallery TEXT[];
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS faqs JSONB;
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS is_featured BOOLEAN DEFAULT FALSE;
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS deadline TIMESTAMP WITH TIME ZONE;
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP;
+
+CREATE INDEX IF NOT EXISTS idx_opportunities_category ON opportunities(category);
+CREATE INDEX IF NOT EXISTS idx_opportunities_status_cat ON opportunities(status, category);
+CREATE INDEX IF NOT EXISTS idx_opportunities_interested ON opportunities(interested_count DESC);
+CREATE INDEX IF NOT EXISTS idx_opportunities_created ON opportunities(created_at DESC);
+
+-- Opportunity Interests Table
+CREATE TABLE IF NOT EXISTS opportunity_interests (
+  id SERIAL PRIMARY KEY,
+  opportunity_id INTEGER NOT NULL REFERENCES opportunities(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  note TEXT,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(opportunity_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_opp_interests_user ON opportunity_interests(user_id);
+CREATE INDEX IF NOT EXISTS idx_opp_interests_opp ON opportunity_interests(opportunity_id);
+
+-- Opportunity Bookmarks Table
+CREATE TABLE IF NOT EXISTS opportunity_bookmarks (
+  id SERIAL PRIMARY KEY,
+  opportunity_id INTEGER NOT NULL REFERENCES opportunities(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(opportunity_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_opp_bookmarks_user ON opportunity_bookmarks(user_id);
+
+-- Opportunity Applications Table
+CREATE TABLE IF NOT EXISTS opportunity_applications (
+  id SERIAL PRIMARY KEY,
+  opportunity_id INTEGER NOT NULL REFERENCES opportunities(id) ON DELETE CASCADE,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  applicant_name VARCHAR(150) NOT NULL,
+  applicant_phone VARCHAR(40),
+  applicant_email VARCHAR(160),
+  pitch_note TEXT,
+  resume_url TEXT,
+  status VARCHAR(30) DEFAULT 'Pending',
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_opp_apps_opp ON opportunity_applications(opportunity_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_opp_apps_user ON opportunity_applications(user_id, created_at DESC);
 
 -- Follows Table (Instagram-style follow relationship)
 CREATE TABLE IF NOT EXISTS follows (
@@ -397,7 +635,7 @@ CREATE TABLE IF NOT EXISTS referral_level_config (
   amount NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
   label VARCHAR(100) NOT NULL,
   is_active BOOLEAN DEFAULT TRUE,
-  min_withdrawal NUMERIC(10, 2) DEFAULT 100.00,
+  min_withdrawal NUMERIC(10, 2) DEFAULT 200.00,
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -437,6 +675,9 @@ CREATE TABLE IF NOT EXISTS payout_requests (
   id SERIAL PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   amount NUMERIC(10, 2) NOT NULL,
+  fee_percent NUMERIC(5, 2) DEFAULT 5.00,
+  processing_fee NUMERIC(10, 2) DEFAULT 0.00,
+  net_amount NUMERIC(10, 2),
   method VARCHAR(30) DEFAULT 'upi',
   upi_id VARCHAR(150),
   account_holder VARCHAR(150),
@@ -447,6 +688,10 @@ CREATE TABLE IF NOT EXISTS payout_requests (
   created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
   processed_at TIMESTAMP WITH TIME ZONE
 );
+
+ALTER TABLE payout_requests ADD COLUMN IF NOT EXISTS fee_percent NUMERIC(5, 2) DEFAULT 5.00;
+ALTER TABLE payout_requests ADD COLUMN IF NOT EXISTS processing_fee NUMERIC(10, 2) DEFAULT 0.00;
+ALTER TABLE payout_requests ADD COLUMN IF NOT EXISTS net_amount NUMERIC(10, 2);
 
 CREATE INDEX IF NOT EXISTS idx_payout_requests_user ON payout_requests(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_payout_requests_status ON payout_requests(status, created_at DESC);
@@ -539,21 +784,7 @@ async function seedDashboardData(client) {
       console.log('✅ [PostgreSQL] Seeded initial trainers.');
     }
 
-    // 3. Seed Services
-    const serviceCount = await client.query('SELECT COUNT(*) FROM services');
-    if (parseInt(serviceCount.rows[0].count, 10) === 0) {
-      await client.query(`
-        INSERT INTO services (title, description, location)
-        VALUES 
-        ('Digital Marketing Specialist', 'Digital Marketing | Graphic Designer | Video Editor | Software Engineer', 'Indore, Madhya Pradesh, India'),
-        ('Team Leader', 'Team Management | Marketing / Training | Reporting | Compose Target', 'Rewa, Madhya Pradesh, India'),
-        ('Franchise Partner', 'Franchise Opportunity | Business Set up Support | Marketing Support | Brand Licensing', 'France, Paris'),
-        ('Wellness Products', 'Health Supplements | Personal Care Products | Herbal Products | Nutrition Products', 'Indore, Madhya Pradesh, India'),
-        ('E - Commerce Business', 'Online Store Setup | Product Listing | Order Management | Payment Integration', 'Pune, Maharashtra India'),
-        ('Training & Development', 'Professional Skills | Leadership | Sales Training | Career Development', 'Singapore')
-      `);
-      console.log('✅ [PostgreSQL] Seeded initial services.');
-    }
+    // 3. Services & Service Providers seeding disabled - only real user-registered providers and services will be stored and displayed.
 
     // 4. Seed Events
     const eventCount = await client.query('SELECT COUNT(*) FROM events');
@@ -581,18 +812,7 @@ async function seedDashboardData(client) {
       console.log('✅ [PostgreSQL] Seeded initial groups.');
     }
 
-    // 6. Seed Opportunities
-    const oppCount = await client.query('SELECT COUNT(*) FROM opportunities');
-    if (parseInt(oppCount.rows[0].count, 10) === 0) {
-      await client.query(`
-        INSERT INTO opportunities (title, is_new, tags, price)
-        VALUES 
-        ('Digital Marketing Specialist', false, ARRAY['Work from Home', 'High Earning'], '₹ 25k - 75k / month'),
-        ('Leadership Program', true, ARRAY['Build Team', 'Bonus'], '₹ 50k - 2L / month'),
-        ('Health & Wellness Specialist', false, ARRAY['High Demand'], '₹ 10k - 50k / month')
-      `);
-      console.log('✅ [PostgreSQL] Seeded initial opportunities.');
-    }
+    // 6. Opportunities seeding disabled - only real user-created opportunities will be stored and displayed.
 
     // 7. Seed Admin User (Matching .env credentials or default)
     const adminEmail = (process.env.ADMIN_EMAIL || 'admin@fortaa.com').toLowerCase().trim();
@@ -618,12 +838,18 @@ async function seedDashboardData(client) {
     await client.query(`
       INSERT INTO referral_level_config (level, amount, label, is_active, min_withdrawal)
       VALUES
-        (1, 10.00, 'Direct Invite (Level 1)', true, 100.00),
-        (2, 5.00,  '2nd Level Network',       true, 100.00),
-        (3, 3.00,  '3rd Level Network',       true, 100.00),
-        (4, 1.00,  '4th Level Network',       true, 100.00),
-        (5, 1.00,  '5th Level Network',       true, 100.00)
+        (1, 10.00, 'Direct Invite (Level 1)', true, 200.00),
+        (2, 5.00,  '2nd Level Network',       true, 200.00),
+        (3, 3.00,  '3rd Level Network',       true, 200.00),
+        (4, 1.00,  '4th Level Network',       true, 200.00),
+        (5, 1.00,  '5th Level Network',       true, 200.00)
       ON CONFLICT (level) DO NOTHING;
+    `);
+
+    await client.query(`
+      UPDATE referral_level_config
+      SET min_withdrawal = 200.00, updated_at = NOW()
+      WHERE min_withdrawal < 200.00;
     `);
 
     // 9. Convert legacy NS/FT- referral codes to numbers-only & backfill missing numeric member_id / sponsors

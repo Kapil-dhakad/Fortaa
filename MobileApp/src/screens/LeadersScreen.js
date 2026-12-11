@@ -17,6 +17,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { getLeadersApi, toggleFollowApi } from '../services/api';
 import UserHeader from '../components/UserHeader';
 import LeaderProfileModal from '../components/LeaderProfileModal';
+import { resolveLeaderCoverUrl } from '../utils/leaderCover';
 
 const { width } = Dimensions.get('window');
 // 2 columns with 10px screen padding on sides and 8px gap between cards
@@ -30,15 +31,6 @@ const CATEGORY_TABS = [
   { id: 'gold', label: 'Gold', icon: '🏆' },
   { id: 'silver', label: 'Silver', icon: '🥈' },
   { id: 'bronze', label: 'Bronze', icon: '🥉' },
-];
-
-const SCENIC_BANNERS = [
-  'https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=600&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=600&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?w=600&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1519681393784-d120267933ba?w=600&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=600&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1432405972618-c60b0225b8f9?w=600&auto=format&fit=crop&q=80',
 ];
 
 const getLeaderTierInfo = (u) => {
@@ -275,10 +267,7 @@ export default function LeadersScreen({
         ? (item.avatar_url.startsWith('http') ? item.avatar_url : `https://fortaa.com${item.avatar_url}`)
         : defaultAvatar;
 
-    const coverBanner =
-      item.cover_url && item.cover_url.startsWith('http')
-        ? item.cover_url
-        : SCENIC_BANNERS[index % SCENIC_BANNERS.length];
+    const coverBanner = resolveLeaderCoverUrl(item, index);
 
     const roleName = item.designation || item.role || item.accountTypeName || tier.label;
     const company = item.company_brand || item.companyBrand || '';
@@ -286,7 +275,7 @@ export default function LeadersScreen({
     return (
       <TouchableOpacity
         style={styles.leadCard}
-        onPress={() => setSelectedLeader(item)}
+        onPress={() => setSelectedLeader({ ...item, cover_url: coverBanner, cover: coverBanner })}
         activeOpacity={0.92}
       >
         {/* Banner with Scenic Image & Overlay */}

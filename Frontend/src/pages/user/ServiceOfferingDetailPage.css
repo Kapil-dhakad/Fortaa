@@ -1,0 +1,702 @@
+/* ==========================================================================
+   FORTAA SERVICE OFFERING DETAIL PAGE - DESKTOP & MOBILE RESPONSIVE
+   ========================================================================== */
+
+.sod-page-root {
+  height: 100vh;
+  min-height: 100vh;
+  background: #F5F7FD;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  color: #140744;
+}
+
+.sod-main-wrapper {
+  display: flex;
+  width: 100%;
+  height: calc(100vh - 51px);
+  overflow: hidden;
+}
+
+.sod-scroll-container {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: #F5F7FD;
+}
+
+.sod-body-wrapper {
+  max-width: 1275px;
+  margin: 0 auto;
+  padding: 16px 18px 80px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-sizing: border-box;
+}
+
+/* ── HERO CARD ── */
+.sod-hero-card {
+  border-radius: 15px;
+  padding: 18px 22px 22px;
+  background:
+    linear-gradient(125deg, rgba(46, 3, 98, 0.94) 0%, rgba(112, 0, 248, 0.9) 100%),
+    url('../../assets/dashboard/service_provider_banner.png') center / cover no-repeat;
+  color: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  box-shadow: 0 10px 28px rgba(46, 3, 98, 0.18);
+}
+
+.sod-hero-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.sod-breadcrumb-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  font-size: 12.5px;
+}
+
+.sod-breadcrumb-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sod-crumb-sep {
+  opacity: 0.7;
+}
+
+.sod-crumb-current {
+  font-weight: 600;
+  color: #FFFFFF;
+}
+
+.sod-share-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  background: rgba(255, 255, 255, 0.15);
+  color: #FFFFFF;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sod-hero-content {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.sod-hero-icon-tile {
+  width: 82px;
+  height: 84px;
+  border-radius: 14px;
+  background: #F4F0FF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 8px 20px rgba(20, 7, 68, 0.25);
+}
+
+.sod-hero-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.sod-hero-badge {
+  align-self: flex-start;
+  background: rgba(255, 255, 255, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  padding: 3px 11px;
+  border-radius: 14px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.sod-hero-title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 31px;
+  color: #FFFFFF;
+}
+
+.sod-hero-sub {
+  margin: 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: rgba(255, 255, 255, 0.92);
+  max-width: 660px;
+}
+
+.sod-hero-meta-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.sod-meta-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sod-hero-cta-box {
+  background: #FFFFFF;
+  color: #140744;
+  border-radius: 12px;
+  padding: 14px 18px;
+  min-width: 196px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+  box-shadow: 0 8px 22px rgba(20, 7, 68, 0.22);
+}
+
+.sod-hero-price-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #655C80;
+}
+
+.sod-hero-price-val {
+  font-size: 22px;
+  font-weight: 800;
+  color: #140744;
+}
+
+.sod-hero-price-val span {
+  font-size: 13px;
+  font-weight: 600;
+  color: #655C80;
+}
+
+.sod-primary-btn {
+  height: 38px;
+  padding: 0 18px;
+  border-radius: 9px;
+  border: none;
+  background: #7000F8;
+  color: #FFFFFF;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sod-primary-btn:hover {
+  background: #5B00CA;
+}
+
+.sod-outline-btn {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 9px;
+  border: 1.4px solid #7000F8;
+  background: #FFFFFF;
+  color: #7000F8;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* ── MAIN SPLIT ── */
+.sod-content-split {
+  display: grid;
+  grid-template-columns: minmax(0, 2.25fr) minmax(300px, 1fr);
+  gap: 16px;
+  align-items: flex-start;
+}
+
+.sod-left-col,
+.sod-right-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sod-panel-card {
+  background: #FFFFFF;
+  border: 1.5px solid #E8E0F7;
+  border-radius: 15px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  box-sizing: border-box;
+}
+
+.sod-section-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #140744;
+}
+
+.sod-section-sub {
+  margin: 3px 0 0;
+  font-size: 13px;
+  color: #655C80;
+}
+
+.sod-sub-heading {
+  margin: 4px 0 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #140744;
+}
+
+.sod-overview-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 21px;
+  color: #140744;
+  opacity: 0.9;
+}
+
+.sod-deliverables-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+
+.sod-deliverable-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #FCFAFF;
+  border: 1px solid #E8E0F7;
+  font-size: 13px;
+  font-weight: 500;
+  color: #140744;
+}
+
+.sod-check-circle {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #7000F8;
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* ── PACKAGES ── */
+.sod-packages-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.sod-package-card {
+  position: relative;
+  border: 1.5px solid #E8E0F7;
+  border-radius: 12px;
+  padding: 15px 14px;
+  background: #FCFAFF;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.sod-package-card.selected {
+  border-color: #7000F8;
+  background: #FFFFFF;
+  box-shadow: 0 8px 20px rgba(112, 0, 248, 0.12);
+}
+
+.sod-popular-tag {
+  align-self: flex-start;
+  background: #7000F8;
+  color: #FFFFFF;
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 10px;
+}
+
+.sod-pkg-name {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #140744;
+}
+
+.sod-pkg-price {
+  font-size: 20px;
+  font-weight: 800;
+  color: #140744;
+}
+
+.sod-pkg-price span {
+  font-size: 12px;
+  font-weight: 600;
+  color: #655C80;
+}
+
+.sod-pkg-meta {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #655C80;
+}
+
+.sod-pkg-list {
+  margin: 4px 0 6px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+
+.sod-pkg-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 12px;
+  color: #140744;
+  line-height: 16px;
+}
+
+.sod-pkg-select-btn {
+  height: 32px;
+  border-radius: 8px;
+  border: 1.2px solid #7000F8;
+  background: #FFFFFF;
+  color: #7000F8;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sod-pkg-select-btn.active {
+  background: #7000F8;
+  color: #FFFFFF;
+}
+
+/* ── WORKFLOW STEPS ── */
+.sod-steps-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 11px;
+}
+
+.sod-step-card {
+  border: 1px solid #E8E0F7;
+  border-radius: 11px;
+  padding: 13px;
+  background: #FCFAFF;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sod-step-num {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #F1EAFF;
+  color: #7000F8;
+  font-size: 12px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sod-step-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #140744;
+}
+
+.sod-step-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 17px;
+  color: #655C80;
+}
+
+/* ── FAQ ── */
+.sod-faq-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sod-faq-item {
+  border: 1px solid #E8E0F7;
+  border-radius: 10px;
+  background: #FCFAFF;
+  overflow: hidden;
+}
+
+.sod-faq-q {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #140744;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sod-faq-a {
+  padding: 0 14px 12px;
+  font-size: 13px;
+  line-height: 19px;
+  color: #655C80;
+}
+
+/* ── RIGHT SIDEBAR ── */
+.sod-summary-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sod-summary-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #655C80;
+}
+
+.sod-summary-tier {
+  font-size: 12px;
+  font-weight: 700;
+  color: #7000F8;
+  background: #F1EAFF;
+  padding: 3px 10px;
+  border-radius: 10px;
+}
+
+.sod-summary-price {
+  font-size: 26px;
+  font-weight: 800;
+  color: #140744;
+}
+
+.sod-summary-price span {
+  font-size: 13px;
+  font-weight: 600;
+  color: #655C80;
+}
+
+.sod-summary-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  color: #140744;
+}
+
+.sod-summary-rows > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sod-sidebar-title {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 700;
+  color: #140744;
+}
+
+.sod-provider-mini {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sod-provider-avatar {
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  object-fit: cover;
+  object-position: top;
+  flex-shrink: 0;
+}
+
+.sod-provider-name {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #140744;
+}
+
+.sod-provider-spec {
+  font-size: 12px;
+  color: #655C80;
+}
+
+.sod-provider-stats {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  margin-top: 3px;
+}
+
+.sod-link-full-btn {
+  border: none;
+  background: #F4F0FF;
+  color: #7000F8;
+  font-size: 12.5px;
+  font-weight: 600;
+  height: 34px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.sod-other-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sod-other-item {
+  width: 100%;
+  border: 1px solid #E8E0F7;
+  background: #FCFAFF;
+  border-radius: 10px;
+  padding: 9px 11px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.14s ease;
+}
+
+.sod-other-item:hover {
+  border-color: #7000F8;
+}
+
+.sod-other-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  background: #F1EAFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sod-other-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sod-other-text strong {
+  font-size: 13px;
+  color: #140744;
+}
+
+.sod-other-text small {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #7000F8;
+}
+
+/* ── RESPONSIVE ── */
+@media (max-width: 1080px) {
+  .sod-content-split {
+    grid-template-columns: 1fr;
+  }
+  .sod-packages-grid {
+    grid-template-columns: 1fr;
+  }
+  .sod-steps-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 768px) {
+  .sod-page-root {
+    height: auto;
+    min-height: 100vh;
+    overflow: visible;
+  }
+  .sod-main-wrapper,
+  .sod-scroll-container {
+    height: auto;
+    overflow: visible;
+  }
+  .sod-body-wrapper {
+    padding: 12px 12px 86px;
+  }
+  .sod-hero-content {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .sod-hero-cta-box {
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .sod-deliverables-grid,
+  .sod-steps-grid {
+    grid-template-columns: 1fr;
+  }
+}

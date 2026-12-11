@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   StyleSheet,
   Text,
@@ -111,7 +112,7 @@ function FeedPostImage({ uri, style }) {
 }
 
 // ─── INSTAGRAM-STYLE POST CARD COMPONENT ───
-function DashboardPostCard({
+const DashboardPostCard = React.memo(function DashboardPostCard({
   post,
   user,
   leadersMap = {},
@@ -490,7 +491,7 @@ function DashboardPostCard({
       </View>
     </View>
   );
-}
+});
 
 export default function DashboardScreen({
   user,
@@ -621,11 +622,16 @@ export default function DashboardScreen({
   // Active Video in Screen Viewport
   const [activeVideoId, setActiveVideoId] = useState(null);
   const [isStoryViewerOpen, setIsStoryViewerOpen] = useState(false);
-  const postLayoutsRef = useRef({});
 
-  const handlePostLayout = (postId, layout) => {
-    postLayoutsRef.current[postId] = layout;
-  };
+  const viewabilityConfigRef = useRef({ itemVisiblePercentThreshold: 55 });
+  const onViewableItemsChangedRef = useRef(({ viewableItems }) => {
+    const firstVideo = (viewableItems || []).find(
+      (v) => v?.item && (v.item.video_url || v.item.media_type === 'video')
+    );
+    setActiveVideoId(firstVideo?.item?.id ?? null);
+  });
+
+  const handlePostLayout = useCallback(() => {}, []);
 
   // Pause feed videos when story viewer modal is open or when leaving Dashboard
   useEffect(() => {
@@ -782,22 +788,69 @@ export default function DashboardScreen({
     }
   };
 
-  // Load real posts, trainers, leaders, follow states, and active ads config from backend
+  const feedCacheKey = `@fortaa_cached_feed_${user?.id || 'guest'}`;
+
+  // Hydrate cached feed immediately on mount for instant startup render (stale-while-revalidate)
+  useEffect(() => {
+    let active = true;
+    AsyncStorage.getItem(feedCacheKey)
+      .then((raw) => {
+        if (!active || !raw) return;
+        try {
+          const cached = JSON.parse(raw);
+          if (Array.isArray(cached?.posts) && cached.posts.length > 0) {
+            setPosts((prev) => (prev.length === 0 ? cached.posts : prev));
+            if (cached.leadersMap) setLeadersMap((prev) => (Object.keys(prev).length === 0 ? cached.leadersMap : prev));
+            if (Array.isArray(cached.trainersList)) setTrainersList((prev) => (prev.length === 0 ? cached.trainersList : prev));
+            if (Array.isArray(cached.leadersList)) setLeadersList((prev) => (prev.length === 0 ? cached.leadersList : prev));
+            if (cached.adBundle?.config) setAdBundle((prev) => (prev.config ? prev : cached.adBundle));
+            setLoading(false);
+          }
+        } catch {
+          // Ignore corrupted cache
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [feedCacheKey]);
+
+  // Load real posts immediately without blocking on secondary metadata (leaders, trainers, ads)
   const loadPosts = async () => {
-    try {
-      const [data, leaders, trainers, followData, adsRes] = await Promise.all([
-        fetchPostsApi({ userId: user?.id, filter: 'all' }).catch(() => []),
-        getLeadersApi(user?.id).catch(() => []),
-        fetchTrainersApi().catch(() => []),
-        fetchFollowingIdsApi(user?.id).catch(() => ({ followingIds: [], pendingIds: [] })),
-        getPublicAdConfigApi().catch(() => null),
-      ]);
+    const postsPromise = fetchPostsApi({ userId: user?.id, filter: 'all' })
+      .then((data) => {
+        const list = Array.isArray(data) ? data : [];
+        setPosts(list);
+        const topPost = list[0];
+        if (topPost && (topPost.video_url || topPost.media_type === 'video')) {
+          setActiveVideoId(topPost.id);
+        } else {
+          setActiveVideoId(null);
+        }
+        setLoading(false);
+        setRefreshing(false);
+        return list;
+      })
+      .catch(() => {
+        setLoading(false);
+        setRefreshing(false);
+        return [];
+      });
+
+    const metaPromise = Promise.all([
+      getLeadersApi(user?.id).catch(() => []),
+      fetchTrainersApi().catch(() => []),
+      fetchFollowingIdsApi(user?.id).catch(() => ({ followingIds: [], pendingIds: [] })),
+      getPublicAdConfigApi().catch(() => null),
+    ]).then(([leaders, trainers, followData, adsRes]) => {
       if (adsRes?.config) {
         setAdBundle(adsRes);
       }
       const lMap = {};
       const nextFollowing = new Set((followData?.followingIds || []).map(Number));
       const nextPending = new Set((followData?.pendingIds || []).map(Number));
+      let nextLeadersList = [];
 
       if (Array.isArray(leaders)) {
         leaders.forEach((l) => {
@@ -812,9 +865,8 @@ export default function DashboardScreen({
             nextPending.add(Number(l.id));
           }
         });
-        setLeadersList(
-          leaders.filter((l) => !user?.id || String(l.id) !== String(user.id))
-        );
+        nextLeadersList = leaders.filter((l) => !user?.id || String(l.id) !== String(user.id));
+        setLeadersList(nextLeadersList);
       }
       if (Array.isArray(trainers)) {
         setTrainersList(trainers);
@@ -822,13 +874,22 @@ export default function DashboardScreen({
       setFollowingIds(nextFollowing);
       setPendingIds(nextPending);
       setLeadersMap(lMap);
-      setPosts(data || []);
-      // Auto-set the first post as active video only if the top visible post is a video
-      const topPost = (data || [])[0];
-      if (topPost && (topPost.video_url || topPost.media_type === 'video')) {
-        setActiveVideoId(topPost.id);
-      } else {
-        setActiveVideoId(null);
+      return { lMap, trainers: Array.isArray(trainers) ? trainers : [], nextLeadersList, adsRes };
+    });
+
+    try {
+      const [latestPosts, meta] = await Promise.all([postsPromise, metaPromise]);
+      if (latestPosts.length > 0) {
+        AsyncStorage.setItem(
+          feedCacheKey,
+          JSON.stringify({
+            posts: latestPosts.slice(0, 15),
+            leadersMap: meta.lMap,
+            trainersList: meta.trainers.slice(0, 10),
+            leadersList: meta.nextLeadersList.slice(0, 15),
+            adBundle: meta.adsRes || null,
+          })
+        ).catch(() => {});
       }
     } catch (err) {
       console.warn('Failed to load posts:', err);
@@ -1002,17 +1063,155 @@ export default function DashboardScreen({
     return `${Math.floor(days / 7)}w`;
   };
 
-  const filteredPosts = posts.filter((p) => {
-    if (!searchQuery.trim()) return true;
+  const filteredPosts = useMemo(() => {
+    if (!searchQuery.trim()) return posts;
     const q = searchQuery.toLowerCase();
-    return (
-      (p.content || '').toLowerCase().includes(q) ||
-      (p.author_name || '').toLowerCase().includes(q) ||
-      (p.tags || '').toLowerCase().includes(q)
+    return posts.filter(
+      (p) =>
+        (p.content || '').toLowerCase().includes(q) ||
+        (p.author_name || '').toLowerCase().includes(q) ||
+        (p.tags || '').toLowerCase().includes(q)
     );
-  });
+  }, [posts, searchQuery]);
 
   const userInitial = (user?.name || 'Y')[0].toUpperCase();
+
+  const renderFeedHeader = () => (
+    <>
+      {/* 2. Real Instagram-like Story Bar */}
+      <StoriesBar
+        user={user}
+        onStoryModalOpenChange={setIsStoryViewerOpen}
+        onNavigateTab={onNavigateTab}
+        onAuthorPress={(author) => {
+          if (author?.id && Number(author.id) === Number(user?.id)) {
+            if (onNavigateToProfile) onNavigateToProfile();
+          } else if (author?.id) {
+            setSelectedLeader(author);
+          }
+        }}
+      />
+
+      {/* 3. Create Post Trigger Widget (Matching Web Mobile Screenshot) */}
+      <View style={styles.createPostCard}>
+        <TouchableOpacity
+          style={styles.createPostInputRow}
+          onPress={handleQuickOpenTextPost}
+          activeOpacity={0.8}
+        >
+          {user?.avatarUrl || user?.avatar_url ? (
+            <Image
+              source={{ uri: user.avatarUrl || user.avatar_url }}
+              style={styles.createPostAvatarImg}
+            />
+          ) : (
+            <LinearGradient colors={['#DC3AEE', '#5321E8']} style={styles.createPostAvatarCircle}>
+              <Text style={styles.createPostAvatarText}>{userInitial}</Text>
+            </LinearGradient>
+          )}
+          <View style={styles.fakeInput}>
+            <Text style={styles.fakeInputPlaceholder}>
+              Share your thoughts, success, opportunity or updates...
+            </Text>
+          </View>
+        </TouchableOpacity>
+
+        <View style={styles.createPostActionsRow}>
+          <View style={styles.mediaPillsRow}>
+            <TouchableOpacity
+              style={styles.mediaPill}
+              onPress={handleQuickPickPhoto}
+              activeOpacity={0.7}
+            >
+              <Feather name="image" size={14} color="#334155" />
+              <Text style={styles.mediaPillText}>Photo</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.mediaPill}
+              onPress={handleQuickPickVideo}
+              activeOpacity={0.7}
+            >
+              <Feather name="video" size={14} color="#334155" />
+              <Text style={styles.mediaPillText}>Video</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.mediaPill}
+              onPress={handleQuickOpenPoll}
+              activeOpacity={0.7}
+            >
+              <Feather name="bar-chart-2" size={14} color="#334155" />
+              <Text style={styles.mediaPillText}>Poll</Text>
+            </TouchableOpacity>
+          </View>
+
+          <TouchableOpacity
+            style={styles.btnPost}
+            onPress={handleQuickOpenTextPost}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.btnPostText}>Post</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* 3.5 Refer & Earn Promo Banner */}
+      {onNavigateToRefer && (
+        <TouchableOpacity
+          activeOpacity={0.9}
+          onPress={onNavigateToRefer}
+          style={styles.referBannerWrap}
+        >
+          <LinearGradient
+            colors={['#420191', '#5A2CE4', '#9E04C3']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.referBannerCard}
+          >
+            <View style={styles.referBannerLeft}>
+              <View style={styles.referIconCircle}>
+                <Feather name="gift" size={18} color="#FFFFFF" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.referBannerTitle}>Refer &amp; Earn</Text>
+                <Text style={styles.referBannerSub}>Invite friends · ₹10 + 5-level bonus</Text>
+              </View>
+            </View>
+            <View style={styles.referBannerBtn}>
+              <Text style={styles.referBannerBtnText}>Invite ›</Text>
+            </View>
+          </LinearGradient>
+        </TouchableOpacity>
+      )}
+    </>
+  );
+
+  const renderFeedEmpty = () => {
+    if (loading) {
+      return (
+        <View style={styles.loadingBox}>
+          <ActivityIndicator size="large" color="#5321E8" />
+          <Text style={styles.loadingText}>Loading network updates...</Text>
+        </View>
+      );
+    }
+    return (
+      <View style={styles.emptyFeed}>
+        <Feather name="rss" size={48} color="#C4B5FD" />
+        <Text style={styles.emptyFeedTitle}>No posts yet</Text>
+        <Text style={styles.emptyFeedSub}>
+          Be the first to share an update with the Fortaa network!
+        </Text>
+        <TouchableOpacity
+          style={styles.emptyCreateBtn}
+          onPress={() => setCreatePostVisible(true)}
+        >
+          <Text style={styles.emptyCreateBtnText}>+ Create Post</Text>
+        </TouchableOpacity>
+      </View>
+    );
+  };
 
   return (
     <View style={styles.container}>
@@ -1029,68 +1228,20 @@ export default function DashboardScreen({
         onLogout={onLogout}
       />
 
-      <ScrollView
+      <FlatList
+        data={filteredPosts}
+        keyExtractor={(item, idx) => String(item?.id ?? idx)}
         contentContainerStyle={styles.feedContent}
         showsVerticalScrollIndicator={false}
-        scrollEventThrottle={120}
-        onScroll={(e) => {
-          const scrollY = e.nativeEvent.contentOffset.y;
-          const viewportHeight = e.nativeEvent.layoutMeasurement?.height || 600;
-          const viewportCenter = scrollY + viewportHeight / 2;
-
-          const videoPosts = filteredPosts.filter(
-            (p) => p.video_url || p.media_type === 'video'
-          );
-
-          if (videoPosts.length === 0) {
-            if (activeVideoId !== null) setActiveVideoId(null);
-            return;
-          }
-
-          let bestPostId = null;
-          let minDistance = Infinity;
-
-          videoPosts.forEach((p) => {
-            const layout = postLayoutsRef.current[p.id];
-            if (layout && layout.height > 0) {
-              const postTop = layout.y;
-              const postBottom = layout.y + layout.height;
-              // Check if video post strictly overlaps with current screen viewport
-              const isVisible =
-                postBottom > scrollY + 80 && postTop < scrollY + viewportHeight - 80;
-              if (isVisible) {
-                const postCenter = postTop + layout.height / 2;
-                const dist = Math.abs(postCenter - viewportCenter);
-                if (dist < minDistance) {
-                  minDistance = dist;
-                  bestPostId = p.id;
-                }
-              }
-            }
-          });
-
-          // Fallback if layout measurements haven't registered yet
-          if (!bestPostId) {
-            const postIndex = Math.max(0, Math.floor((scrollY + 100) / 460));
-            if (
-              filteredPosts[postIndex] &&
-              (filteredPosts[postIndex].video_url || filteredPosts[postIndex].media_type === 'video')
-            ) {
-              bestPostId = filteredPosts[postIndex].id;
-            } else if (
-              scrollY < 120 &&
-              filteredPosts[0] &&
-              (filteredPosts[0].video_url || filteredPosts[0].media_type === 'video')
-            ) {
-              bestPostId = filteredPosts[0].id;
-            }
-          }
-
-          // If photo is in viewport or no video visible, pause all videos (bestPostId = null)
-          if (bestPostId !== activeVideoId) {
-            setActiveVideoId(bestPostId || null);
-          }
-        }}
+        initialNumToRender={4}
+        maxToRenderPerBatch={4}
+        windowSize={5}
+        updateCellsBatchingPeriod={40}
+        removeClippedSubviews={Platform.OS === 'android'}
+        viewabilityConfig={viewabilityConfigRef.current}
+        onViewableItemsChanged={onViewableItemsChangedRef.current}
+        ListHeaderComponent={renderFeedHeader}
+        ListEmptyComponent={renderFeedEmpty}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -1101,204 +1252,74 @@ export default function DashboardScreen({
             tintColor="#5321E8"
           />
         }
-      >
-        {/* 2. Real Instagram-like Story Bar */}
-        <StoriesBar
-          user={user}
-          onStoryModalOpenChange={setIsStoryViewerOpen}
-          onNavigateTab={onNavigateTab}
-          onAuthorPress={(author) => {
-            if (author?.id && Number(author.id) === Number(user?.id)) {
-              if (onNavigateToProfile) onNavigateToProfile();
-            } else if (author?.id) {
-              setSelectedLeader(author);
-            }
-          }}
-        />
+        renderItem={({ item: post, index: pIdx }) => (
+          <>
+            <DashboardPostCard
+              post={post}
+              user={user}
+              leadersMap={leadersMap}
+              isFollowing={followingIds.has(post.user_id) || followingIds.has(Number(post.user_id))}
+              onToggleLike={handleToggleLike}
+              onToggleFollow={handleToggleFollow}
+              onOpenLikers={handleOpenLikers}
+              onOpenComments={handleOpenComments}
+              onSharePost={handleSharePost}
+              onActionMenu={setActionMenuPost}
+              onVote={handleVote}
+              timeAgo={timeAgo}
+              onPressAuthor={(author) => setSelectedLeader(author)}
+              isVideoActive={!isStoryViewerOpen && activeVideoId === post.id}
+              onPostLayout={handlePostLayout}
+            />
 
-        {/* 3. Create Post Trigger Widget (Matching Web Mobile Screenshot) */}
-        <View style={styles.createPostCard}>
-          <TouchableOpacity
-            style={styles.createPostInputRow}
-            onPress={handleQuickOpenTextPost}
-            activeOpacity={0.8}
-          >
-            {user?.avatarUrl || user?.avatar_url ? (
-              <Image
-                source={{ uri: user.avatarUrl || user.avatar_url }}
-                style={styles.createPostAvatarImg}
+            {/* 1st Slot: Trainers (after 5 posts, or at end if <= 5 posts) */}
+            {((pIdx + 1) % 10 === 5 ||
+              (filteredPosts.length <= 5 && pIdx === filteredPosts.length - 1)) && (
+              <InFeedSuggestedPeople
+                type="trainers"
+                trainers={trainersList}
+                leaders={leadersList}
+                followingIds={followingIds}
+                pendingIds={pendingIds}
+                currentUserId={user?.id}
+                onToggleFollow={handleTogglePersonFollow}
+                onPressProfile={handleOpenSuggestedProfile}
+                onViewAll={() => onNavigateTab && onNavigateTab('network')}
               />
-            ) : (
-              <LinearGradient colors={['#DC3AEE', '#5321E8']} style={styles.createPostAvatarCircle}>
-                <Text style={styles.createPostAvatarText}>{userInitial}</Text>
-              </LinearGradient>
             )}
-            <View style={styles.fakeInput}>
-              <Text style={styles.fakeInputPlaceholder}>
-                Share your thoughts, success, opportunity or updates...
-              </Text>
-            </View>
-          </TouchableOpacity>
 
-          <View style={styles.createPostActionsRow}>
-            <View style={styles.mediaPillsRow}>
-              <TouchableOpacity
-                style={styles.mediaPill}
-                onPress={handleQuickPickPhoto}
-                activeOpacity={0.7}
-              >
-                <Feather name="image" size={14} color="#334155" />
-                <Text style={styles.mediaPillText}>Photo</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.mediaPill}
-                onPress={handleQuickPickVideo}
-                activeOpacity={0.7}
-              >
-                <Feather name="video" size={14} color="#334155" />
-                <Text style={styles.mediaPillText}>Video</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.mediaPill}
-                onPress={handleQuickOpenPoll}
-                activeOpacity={0.7}
-              >
-                <Feather name="bar-chart-2" size={14} color="#334155" />
-                <Text style={styles.mediaPillText}>Poll</Text>
-              </TouchableOpacity>
-            </View>
-
-            <TouchableOpacity
-              style={styles.btnPost}
-              onPress={handleQuickOpenTextPost}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.btnPostText}>Post</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        {/* 3.5 Refer & Earn Promo Banner */}
-        {onNavigateToRefer && (
-          <TouchableOpacity
-            activeOpacity={0.9}
-            onPress={onNavigateToRefer}
-            style={styles.referBannerWrap}
-          >
-            <LinearGradient
-              colors={['#420191', '#5A2CE4', '#9E04C3']}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 0 }}
-              style={styles.referBannerCard}
-            >
-              <View style={styles.referBannerLeft}>
-                <View style={styles.referIconCircle}>
-                  <Feather name="gift" size={18} color="#FFFFFF" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.referBannerTitle}>Refer &amp; Earn</Text>
-                  <Text style={styles.referBannerSub}>Invite friends · ₹10 + 5-level bonus</Text>
-                </View>
-              </View>
-              <View style={styles.referBannerBtn}>
-                <Text style={styles.referBannerBtnText}>Invite ›</Text>
-              </View>
-            </LinearGradient>
-          </TouchableOpacity>
-        )}
-
-        {/* 4. Real Feed Posts */}
-        {loading ? (
-          <View style={styles.loadingBox}>
-            <ActivityIndicator size="large" color="#5321E8" />
-            <Text style={styles.loadingText}>Loading network updates...</Text>
-          </View>
-        ) : filteredPosts.length === 0 ? (
-          <View style={styles.emptyFeed}>
-            <Feather name="rss" size={48} color="#C4B5FD" />
-            <Text style={styles.emptyFeedTitle}>No posts yet</Text>
-            <Text style={styles.emptyFeedSub}>
-              Be the first to share an update with the Fortaa network!
-            </Text>
-            <TouchableOpacity
-              style={styles.emptyCreateBtn}
-              onPress={() => setCreatePostVisible(true)}
-            >
-              <Text style={styles.emptyCreateBtnText}>+ Create Post</Text>
-            </TouchableOpacity>
-          </View>
-        ) : (
-          filteredPosts.map((post, pIdx) => (
-            <React.Fragment key={post.id}>
-              <DashboardPostCard
-                post={post}
-                user={user}
-                leadersMap={leadersMap}
-                isFollowing={followingIds.has(post.user_id) || followingIds.has(Number(post.user_id))}
-                onToggleLike={handleToggleLike}
-                onToggleFollow={handleToggleFollow}
-                onOpenLikers={handleOpenLikers}
-                onOpenComments={handleOpenComments}
-                onSharePost={handleSharePost}
-                onActionMenu={setActionMenuPost}
-                onVote={handleVote}
-                timeAgo={timeAgo}
-                onPressAuthor={(author) => setSelectedLeader(author)}
-                isVideoActive={!isStoryViewerOpen && activeVideoId === post.id}
-                onPostLayout={handlePostLayout}
+            {/* 2nd Slot: Leaders (after 10 posts, or at end if < 10 posts) */}
+            {((pIdx + 1) % 10 === 0 ||
+              (filteredPosts.length > 5 &&
+                filteredPosts.length < 10 &&
+                pIdx === filteredPosts.length - 1) ||
+              (filteredPosts.length <= 5 && pIdx === filteredPosts.length - 1)) && (
+              <InFeedSuggestedPeople
+                type="leaders"
+                trainers={trainersList}
+                leaders={leadersList}
+                followingIds={followingIds}
+                pendingIds={pendingIds}
+                currentUserId={user?.id}
+                onToggleFollow={handleTogglePersonFollow}
+                onPressProfile={handleOpenSuggestedProfile}
+                onViewAll={() => onNavigateTab && onNavigateTab('network')}
               />
+            )}
 
-              {/* 1st Slot: Trainers (after 5 posts, or at end if <= 5 posts) */}
-              {((pIdx + 1) % 10 === 5 ||
-                (filteredPosts.length <= 5 && pIdx === filteredPosts.length - 1)) && (
-                <InFeedSuggestedPeople
-                  type="trainers"
-                  trainers={trainersList}
-                  leaders={leadersList}
-                  followingIds={followingIds}
-                  pendingIds={pendingIds}
-                  currentUserId={user?.id}
-                  onToggleFollow={handleTogglePersonFollow}
-                  onPressProfile={handleOpenSuggestedProfile}
-                  onViewAll={() => onNavigateTab && onNavigateTab('network')}
-                />
-              )}
-
-              {/* 2nd Slot: Leaders (after 10 posts, or at end if < 10 posts) */}
-              {((pIdx + 1) % 10 === 0 ||
-                (filteredPosts.length > 5 &&
-                  filteredPosts.length < 10 &&
-                  pIdx === filteredPosts.length - 1) ||
-                (filteredPosts.length <= 5 && pIdx === filteredPosts.length - 1)) && (
-                <InFeedSuggestedPeople
-                  type="leaders"
-                  trainers={trainersList}
-                  leaders={leadersList}
-                  followingIds={followingIds}
-                  pendingIds={pendingIds}
-                  currentUserId={user?.id}
-                  onToggleFollow={handleTogglePersonFollow}
-                  onPressProfile={handleOpenSuggestedProfile}
-                  onViewAll={() => onNavigateTab && onNavigateTab('network')}
-                />
-              )}
-
-              {/* 3rd Slot: Google AdMob Native / Sponsored In-Feed Card */}
-              {shouldRenderFeedAd(pIdx, filteredPosts.length, adBundle.config?.feedAdInterval) && (
-                <FeedGoogleAdCard
-                  config={adBundle.config}
-                  campaigns={adBundle.campaigns}
-                  slotIndex={Math.floor((pIdx + 1) / Math.max(2, Number(adBundle.config?.feedAdInterval) || 6))}
-                  currentUserId={user?.id}
-                  onNavigateTab={onNavigateTab}
-                />
-              )}
-            </React.Fragment>
-          ))
+            {/* 3rd Slot: Google AdMob Native / Sponsored In-Feed Card */}
+            {shouldRenderFeedAd(pIdx, filteredPosts.length, adBundle.config?.feedAdInterval) && (
+              <FeedGoogleAdCard
+                config={adBundle.config}
+                campaigns={adBundle.campaigns}
+                slotIndex={Math.floor((pIdx + 1) / Math.max(2, Number(adBundle.config?.feedAdInterval) || 6))}
+                currentUserId={user?.id}
+                onNavigateTab={onNavigateTab}
+              />
+            )}
+          </>
         )}
-      </ScrollView>
+      />
 
       {/* ─── REAL INSTAGRAM / WEB STYLE POST LIKERS BOTTOM SHEET MODAL ─── */}
       <Modal

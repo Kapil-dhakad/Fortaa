@@ -37,6 +37,7 @@ export default function MenuBottomSheet({
     { key: 'home', label: 'Home', icon: 'home', iconFamily: 'Feather' },
     { key: 'profile', label: 'My Profile', icon: 'user', iconFamily: 'Feather' },
     { key: 'leaders', label: 'Leaders', icon: 'users', iconFamily: 'Feather' },
+    { key: 'services', label: 'Services', icon: 'briefcase', iconFamily: 'Feather' },
     { key: 'notifications', label: 'Notifications', icon: 'bell', iconFamily: 'Feather' },
     { key: 'promotions', label: 'Promotions', icon: 'tag', iconFamily: 'Feather' },
     { key: 'refer', label: 'Refer & Earn', icon: 'gift', iconFamily: 'Feather' },

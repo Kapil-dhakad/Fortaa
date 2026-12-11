@@ -16,21 +16,31 @@ import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-c
 import LoginScreen from './src/screens/LoginScreen';
 import SignUpScreen from './src/screens/SignUpScreen';
 import DashboardScreen from './src/screens/DashboardScreen';
-import LeadersScreen from './src/screens/LeadersScreen';
-import OpportunityScreen from './src/screens/OpportunityScreen';
-import MessagesScreen from './src/screens/MessagesScreen';
-import ProfileScreen from './src/screens/ProfileScreen';
-import NotificationsScreen from './src/screens/NotificationsScreen';
-import GroupsScreen from './src/screens/GroupsScreen';
-import SettingsScreen from './src/screens/SettingsScreen';
-import SupportScreen from './src/screens/SupportScreen';
-import PromotionsScreen from './src/screens/PromotionsScreen';
-import ReferAndEarnScreen from './src/screens/ReferAndEarnScreen';
 import ErrorBoundary from './src/components/ErrorBoundary';
 import UserMobileBottomNav from './src/components/UserMobileBottomNav';
-import MenuBottomSheet from './src/components/MenuBottomSheet';
-import CreatePostModal from './src/components/CreatePostModal';
 import { BASE_URL } from './src/services/api';
+
+function LazyScreen({ loader, ...props }) {
+  const Component = React.useMemo(() => {
+    const mod = loader();
+    return mod?.default || mod;
+  }, [loader]);
+  return Component ? <Component {...props} /> : null;
+}
+
+const loadLeadersScreen = () => require('./src/screens/LeadersScreen');
+const loadOpportunityScreen = () => require('./src/screens/OpportunityScreen');
+const loadMessagesScreen = () => require('./src/screens/MessagesScreen');
+const loadProfileScreen = () => require('./src/screens/ProfileScreen');
+const loadNotificationsScreen = () => require('./src/screens/NotificationsScreen');
+const loadGroupsScreen = () => require('./src/screens/GroupsScreen');
+const loadSettingsScreen = () => require('./src/screens/SettingsScreen');
+const loadSupportScreen = () => require('./src/screens/SupportScreen');
+const loadPromotionsScreen = () => require('./src/screens/PromotionsScreen');
+const loadReferAndEarnScreen = () => require('./src/screens/ReferAndEarnScreen');
+const loadServicesScreen = () => require('./src/screens/ServicesScreen');
+const loadMenuBottomSheet = () => require('./src/components/MenuBottomSheet');
+const loadCreatePostModal = () => require('./src/components/CreatePostModal');
 import {
   subscribeUnreadCounts,
   startUnreadCountPolling,
@@ -77,52 +87,43 @@ export default function App() {
   const [user, setUser] = useState(null);
   const [pendingReferralCode, setPendingReferralCode] = useState('');
 
-  // Restore persistent login session, capture ?ref=/signup URLs, and initialize AdMob safely
+  // Restore persistent login session, capture ?ref=/signup URLs in parallel, and initialize AdMob safely
   useEffect(() => {
     initializeAdMobSdk();
     let isMounted = true;
     async function restoreSession() {
-      let initialUrl = '';
-      if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.href) {
-        initialUrl = window.location.href;
-      } else {
-        try {
-          initialUrl =
-            (await Promise.race([
-              Linking.getInitialURL(),
-              new Promise((resolve) => setTimeout(() => resolve(''), 1500)),
-            ])) || '';
-        } catch {
-          initialUrl = '';
-        }
-      }
+      const initialUrlPromise =
+        Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.href
+          ? Promise.resolve(window.location.href)
+          : Promise.race([
+              Linking.getInitialURL().catch(() => ''),
+              new Promise((resolve) => setTimeout(() => resolve(''), 300)),
+            ]);
 
+      const [savedUser, storedRef, initialUrlRaw] = await Promise.all([
+        getUserSession().catch(() => null),
+        getPendingReferralCode().catch(() => ''),
+        initialUrlPromise,
+      ]);
+
+      const initialUrl = initialUrlRaw || '';
       const urlRef = extractReferralFromUrl(initialUrl);
       const wantsSignup = isSignupRouteUrl(initialUrl) || Boolean(urlRef);
-      let resolvedRef = urlRef;
+      const resolvedRef = urlRef || storedRef || '';
 
       if (urlRef) {
-        await savePendingReferralCode(urlRef);
-      } else {
-        resolvedRef = await getPendingReferralCode();
+        savePendingReferralCode(urlRef).catch(() => {});
       }
 
-      if (isMounted && resolvedRef) {
+      if (!isMounted) return;
+      if (resolvedRef) {
         setPendingReferralCode(resolvedRef);
       }
-
-      try {
-        const savedUser = await getUserSession();
-        if (isMounted) {
-          if (savedUser && savedUser.id) {
-            setUser(savedUser);
-            setCurrentScreen('main');
-          } else {
-            setCurrentScreen(wantsSignup ? 'signup' : 'login');
-          }
-        }
-      } catch (err) {
-        if (isMounted) setCurrentScreen(wantsSignup ? 'signup' : 'login');
+      if (savedUser && savedUser.id) {
+        setUser(savedUser);
+        setCurrentScreen('main');
+      } else {
+        setCurrentScreen(wantsSignup ? 'signup' : 'login');
       }
     }
     restoreSession();
@@ -180,8 +181,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    checkConnectivity();
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      checkConnectivity();
       const onOnline = () => setIsOffline(false);
       const onOffline = () => setIsOffline(true);
       window.addEventListener('online', onOnline);
@@ -192,11 +193,14 @@ export default function App() {
       };
     }
 
+    // Defer initial connectivity ping slightly so it doesn't compete with initial feed fetch
+    const initialPingTimer = setTimeout(checkConnectivity, 1800);
     const appSub = AppState.addEventListener('change', (state) => {
       if (state === 'active') checkConnectivity();
     });
     const timer = setInterval(checkConnectivity, 30000);
     return () => {
+      clearTimeout(initialPingTimer);
       appSub.remove();
       clearInterval(timer);
     };
@@ -261,6 +265,7 @@ export default function App() {
     if (key === 'home') setActiveTab('home');
     else if (key === 'profile') setActiveTab('profile');
     else if (key === 'leaders') setActiveTab('network');
+    else if (key === 'services') setActiveTab('services');
     else if (key === 'messages') setActiveTab('messages');
     else if (key === 'notifications') setActiveTab('notifications');
     else if (key === 'groups') setActiveTab('groups');
@@ -371,7 +376,8 @@ export default function App() {
 
             {/* Screen 2: Network / Leaders */}
             {activeTab === 'network' && (
-              <LeadersScreen
+              <LazyScreen
+                loader={loadLeadersScreen}
                 currentUser={user}
                 onOpenChat={handleOpenChatWithLeader}
                 onNavigateToMessages={(partner) => {
@@ -395,7 +401,8 @@ export default function App() {
 
             {/* Screen 3: Opportunity */}
             {activeTab === 'opportunity' && (
-              <OpportunityScreen
+              <LazyScreen
+                loader={loadOpportunityScreen}
                 user={user}
                 onNavigateToMessages={(partner) => {
                   if (partner && (partner.id || partner.user_id)) {
@@ -416,7 +423,8 @@ export default function App() {
 
             {/* Screen 4: Messages */}
             {activeTab === 'messages' && (
-              <MessagesScreen
+              <LazyScreen
+                loader={loadMessagesScreen}
                 currentUser={user}
                 activeChatPartner={activeChatPartner}
                 onBackToConversations={() => {
@@ -429,7 +437,8 @@ export default function App() {
 
             {/* Screen 5: Profile */}
             {activeTab === 'profile' && (
-              <ProfileScreen
+              <LazyScreen
+                loader={loadProfileScreen}
                 user={user}
                 onUpdateUser={async (updated) => {
                   setUser(updated);
@@ -455,7 +464,8 @@ export default function App() {
 
             {/* Screen 6: Notifications */}
             {activeTab === 'notifications' && (
-              <NotificationsScreen
+              <LazyScreen
+                loader={loadNotificationsScreen}
                 user={user}
                 onNavigateBack={() => setActiveTab('dashboard')}
                 onNavigateTab={(tab) => setActiveTab(tab)}
@@ -478,7 +488,8 @@ export default function App() {
 
             {/* Screen 7: Groups */}
             {activeTab === 'groups' && (
-              <GroupsScreen
+              <LazyScreen
+                loader={loadGroupsScreen}
                 user={user}
                 onOpenGroupChat={(groupContact) => {
                   setActiveChatPartner(groupContact);
@@ -505,7 +516,8 @@ export default function App() {
 
             {/* Screen 8: Settings (Web Mobile Responsive Match) */}
             {activeTab === 'settings' && (
-              <SettingsScreen
+              <LazyScreen
+                loader={loadSettingsScreen}
                 user={user}
                 onUpdateUser={async (updated) => {
                   setUser(updated);
@@ -532,7 +544,8 @@ export default function App() {
 
             {/* Screen 9: Live Support Desk (Matching Web SupportChatPage) */}
             {activeTab === 'support' && (
-              <SupportScreen
+              <LazyScreen
+                loader={loadSupportScreen}
                 user={user}
                 onBack={() => setActiveTab('home')}
               />
@@ -540,7 +553,8 @@ export default function App() {
 
             {/* Screen 10: Business Promotions */}
             {activeTab === 'promotions' && (
-              <PromotionsScreen
+              <LazyScreen
+                loader={loadPromotionsScreen}
                 user={user}
                 onNavigateToMessages={(partner) => {
                   if (partner && (partner.id || partner.user_id)) {
@@ -564,7 +578,8 @@ export default function App() {
 
             {/* Screen 11: 5-Level Refer & Earn Hub */}
             {activeTab === 'refer' && (
-              <ReferAndEarnScreen
+              <LazyScreen
+                loader={loadReferAndEarnScreen}
                 user={user}
                 onNavigateToMessages={(partner) => {
                   if (partner && (partner.id || partner.user_id)) {
@@ -585,6 +600,29 @@ export default function App() {
                 onBack={() => setActiveTab('home')}
               />
             )}
+
+            {/* Screen 12: Services Marketplace & Providers */}
+            {activeTab === 'services' && (
+              <LazyScreen
+                loader={loadServicesScreen}
+                user={user}
+                onNavigateToMessages={(partner) => {
+                  if (partner && (partner.id || partner.user_id)) {
+                    setActiveChatPartner({
+                      ...partner,
+                      id: partner.id || partner.user_id,
+                    });
+                  } else {
+                    setActiveChatPartner(null);
+                  }
+                  setActiveTab('messages');
+                }}
+                onNavigateToProfile={() => setActiveTab('profile')}
+                onNavigateToSettings={() => setActiveTab('settings')}
+                onLogout={handleLogout}
+                onBack={() => setActiveTab('home')}
+              />
+            )}
           </View>
 
           {/* Docked Mobile Bottom Navigation Bar with FAB (+) - hidden inside active chat or live support */}
@@ -594,7 +632,8 @@ export default function App() {
                 activeTab === 'notifications' ||
                 activeTab === 'groups' ||
                 activeTab === 'promotions' ||
-                activeTab === 'refer'
+                activeTab === 'refer' ||
+                activeTab === 'services'
                   ? 'menu'
                   : activeTab
               }
@@ -607,31 +646,37 @@ export default function App() {
             />
           )}
 
-          {/* Slide-up Menu Drawer Sheet */}
-          <MenuBottomSheet
-            visible={menuSheetOpen}
-            onClose={() => setMenuSheetOpen(false)}
-            user={user}
-            onSelectItem={handleSelectMenuItem}
-            onLogout={handleLogout}
-          />
+          {/* Slide-up Menu Drawer Sheet (loaded lazily on first open) */}
+          {menuSheetOpen && (
+            <LazyScreen
+              loader={loadMenuBottomSheet}
+              visible={menuSheetOpen}
+              onClose={() => setMenuSheetOpen(false)}
+              user={user}
+              onSelectItem={handleSelectMenuItem}
+              onLogout={handleLogout}
+            />
+          )}
 
-          {/* Global Create Post Modal from FAB (+) */}
-          <CreatePostModal
-            visible={createPostModalOpen}
-            onClose={() => setCreatePostModalOpen(false)}
-            user={user}
-            onPostCreated={(post) => {
-              setFeedRefreshKey((k) => k + 1);
-              setActiveTab('home');
-              const msg = post?.content ? 'Your post is now live in the network feed!' : 'Post published!';
-              if (Platform.OS === 'web' && typeof window !== 'undefined') {
-                window.alert(`Post Published 🎉\n${msg}`);
-              } else {
-                Alert.alert('Post Published 🎉', msg);
-              }
-            }}
-          />
+          {/* Global Create Post Modal from FAB (+) (loaded lazily on first open) */}
+          {createPostModalOpen && (
+            <LazyScreen
+              loader={loadCreatePostModal}
+              visible={createPostModalOpen}
+              onClose={() => setCreatePostModalOpen(false)}
+              user={user}
+              onPostCreated={(post) => {
+                setFeedRefreshKey((k) => k + 1);
+                setActiveTab('home');
+                const msg = post?.content ? 'Your post is now live in the network feed!' : 'Post published!';
+                if (Platform.OS === 'web' && typeof window !== 'undefined') {
+                  window.alert(`Post Published 🎉\n${msg}`);
+                } else {
+                  Alert.alert('Post Published 🎉', msg);
+                }
+              }}
+            />
+          )}
         </View>
       )}
         </View>

@@ -1042,7 +1042,7 @@ export default function ProfileScreen({
                         style={styles.socialBtnMsg}
                         onPress={() => handleOpenMessage(member)}
                       >
-                        <Feather name="message-circle" size={13} color="#5321E8" />
+                        <Feather name="message-circle" size={15} color="#FFFFFF" />
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -1130,7 +1130,7 @@ export default function ProfileScreen({
                         style={styles.socialBtnMsg}
                         onPress={() => handleOpenMessage(follower)}
                       >
-                        <Feather name="message-circle" size={13} color="#5321E8" />
+                        <Feather name="message-circle" size={15} color="#FFFFFF" />
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -1243,10 +1243,16 @@ export default function ProfileScreen({
 
                     <View style={styles.socialActionRow}>
                       <TouchableOpacity
+                        style={styles.socialBtnView}
+                        onPress={() => handleOpenUserProfile(userItem)}
+                      >
+                        <Text style={styles.socialBtnViewText}>View</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
                         style={styles.socialBtnMsg}
                         onPress={() => handleOpenMessage(userItem)}
                       >
-                        <Feather name="message-circle" size={13} color="#5321E8" />
+                        <Feather name="message-circle" size={15} color="#FFFFFF" />
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={styles.followingPillBtn}
@@ -1541,13 +1547,22 @@ export default function ProfileScreen({
                       </TouchableOpacity>
 
                       {socialModalTab === 'Following' ? (
-                        <TouchableOpacity
-                          style={styles.followingPillBtn}
-                          onPress={() => handleUnfollowUser(item)}
-                          activeOpacity={0.7}
-                        >
-                          <Text style={styles.followingPillText}>Following</Text>
-                        </TouchableOpacity>
+                        <>
+                          <TouchableOpacity
+                            style={styles.socialBtnMsg}
+                            onPress={() => handleOpenMessage(item)}
+                            activeOpacity={0.8}
+                          >
+                            <Feather name="message-circle" size={15} color="#FFFFFF" />
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={styles.followingPillBtn}
+                            onPress={() => handleUnfollowUser(item)}
+                            activeOpacity={0.7}
+                          >
+                            <Text style={styles.followingPillText}>Following</Text>
+                          </TouchableOpacity>
+                        </>
                       ) : (
                         <TouchableOpacity
                           style={styles.socialBtnMsg}
@@ -2121,9 +2136,12 @@ const styles = StyleSheet.create({
   socialBtnViewText: { fontSize: 12, fontWeight: '600', color: '#0F172A' },
   socialBtnMsg: {
     backgroundColor: '#5321E8',
-    paddingHorizontal: 14,
+    paddingHorizontal: 11,
     paddingVertical: 6,
+    minWidth: 36,
     borderRadius: 7,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   socialBtnMsgText: { fontSize: 12, fontWeight: '700', color: '#FFFFFF' },
   followingPillBtn: {

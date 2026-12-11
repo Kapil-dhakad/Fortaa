@@ -14,6 +14,7 @@ import {
 import { fetchLeaders } from '../../services/dashboard.service';
 import { fetchCurrentUser } from '../../services/user.service';
 import { joinChat, subscribeToFollowEvents } from '../../services/socket.service';
+import { resolveLeaderCoverUrl } from '../../utils/leaderCover';
 import './LeadersPage.css';
 
 const CATEGORY_TABS = [
@@ -24,15 +25,6 @@ const CATEGORY_TABS = [
   { id: 'gold', label: 'Gold', icon: '🏆' },
   { id: 'silver', label: 'Silver', icon: '🥈' },
   { id: 'bronze', label: 'Bronze', icon: '🥉' },
-];
-
-const SCENIC_BANNERS = [
-  'https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=600&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?w=600&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?w=600&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1519681393784-d120267933ba?w=600&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=600&auto=format&fit=crop&q=80',
-  'https://images.unsplash.com/photo-1432405972618-c60b0225b8f9?w=600&auto=format&fit=crop&q=80',
 ];
 
 const getLeaderTierInfo = (u) => {
@@ -284,7 +276,7 @@ export default function LeadersPage() {
             : [];
 
           const tier = getLeaderTierInfo(u);
-          const coverBanner = u.cover_url || SCENIC_BANNERS[idx % SCENIC_BANNERS.length];
+          const coverBanner = resolveLeaderCoverUrl(u, idx);
           const displayBio = realBio;
           const displayLocation = realLocation;
           const displayTags = resolvedTags;

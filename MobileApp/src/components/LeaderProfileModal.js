@@ -19,6 +19,7 @@ import { getSafeBottomPadding } from '../utils/safeArea';
 import { Feather, Ionicons, FontAwesome5 } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import FullImageViewerModal from './FullImageViewerModal';
+import { resolveLeaderCoverUrl } from '../utils/leaderCover';
 import {
   fetchUserProfileApi,
   fetchUserSocialCountsApi,
@@ -154,7 +155,7 @@ export default function LeaderProfileModal({
             leader.following_count !== undefined ? leader.following_count : (leader.following ?? 0),
           posts_count: leader.posts_count !== undefined ? leader.posts_count : (leader.posts ?? 0),
           avatar_url: leader.avatarUrl || leader.avatar_url || leader.avatar,
-          cover_url: leader.cover_url || leader.cover,
+          cover_url: resolveLeaderCoverUrl(leader),
           skills: leader.skills || leader.tags,
           experience: leader.experience,
           created_at: leader.created_at,
@@ -197,7 +198,16 @@ export default function LeaderProfileModal({
         profileData.name.toLowerCase().trim() !== leader.name.toLowerCase().trim();
 
       if (profileData && !isTrainerMismatch) {
-        setProfile((prev) => ({ ...(prev || {}), ...profileData }));
+        setProfile((prev) => ({
+          ...(prev || {}),
+          ...profileData,
+          cover_url:
+            profileData.cover_url ||
+            profileData.coverUrl ||
+            prev?.cover_url ||
+            prev?.cover ||
+            resolveLeaderCoverUrl(profileData),
+        }));
         if (profileData.follow_status) {
           setFollowStatus(profileData.follow_status);
         } else if (profileData.is_following !== undefined) {
@@ -370,7 +380,9 @@ export default function LeaderProfileModal({
         : null
     ) || `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName)}&background=6220FE&color=fff&size=200&bold=true`;
 
-  const displayCover = resolveAssetUrl(profile?.cover_url);
+  const displayCover =
+    resolveAssetUrl(profile?.cover_url || profile?.coverUrl || profile?.cover) ||
+    resolveLeaderCoverUrl(profile || leader);
 
   const followersCount =
     socialCounts?.followersCount ??

@@ -14,10 +14,12 @@ export default function AdminReferralPayoutsModal({ isOpen, onClose }) {
     totalUsersWithSponsor: 0,
     pendingPayoutCount: 0,
     pendingPayoutAmount: 0,
-    minWithdrawal: 100,
+    minWithdrawal: 200,
+    withdrawalMultiple: 200,
+    processingFeePercent: 5,
   });
   const [levels, setLevels] = useState([]);
-  const [minWithdrawal, setMinWithdrawal] = useState('100');
+  const [minWithdrawal, setMinWithdrawal] = useState('200');
   const [payouts, setPayouts] = useState([]);
   const [savingConfig, setSavingConfig] = useState(false);
   const [busyPayoutId, setBusyPayoutId] = useState(null);
@@ -28,7 +30,7 @@ export default function AdminReferralPayoutsModal({ isOpen, onClose }) {
       const data = await fetchAdminReferralSummary();
       setSummary(data.summary || {});
       setLevels(data.levels || []);
-      setMinWithdrawal(String(data.summary?.minWithdrawal || data.levels?.[0]?.min_withdrawal || 100));
+      setMinWithdrawal(String(data.summary?.minWithdrawal || data.levels?.[0]?.min_withdrawal || 200));
       setPayouts(data.payouts || []);
     } catch (err) {
       toast.error(err.message || 'Failed to load referral summary');
@@ -45,7 +47,7 @@ export default function AdminReferralPayoutsModal({ isOpen, onClose }) {
         if (cancelled) return;
         setSummary(data.summary || {});
         setLevels(data.levels || []);
-        setMinWithdrawal(String(data.summary?.minWithdrawal || data.levels?.[0]?.min_withdrawal || 100));
+        setMinWithdrawal(String(data.summary?.minWithdrawal || data.levels?.[0]?.min_withdrawal || 200));
         setPayouts(data.payouts || []);
       })
       .catch((err) => {
@@ -63,9 +65,14 @@ export default function AdminReferralPayoutsModal({ isOpen, onClose }) {
 
   const handleSaveConfig = async (e) => {
     e.preventDefault();
+    const minVal = Number(minWithdrawal || 200);
+    if (isNaN(minVal) || minVal < 200 || minVal % 200 !== 0) {
+      toast.error('Minimum withdrawal must be a multiple of ₹200 (min ₹200).');
+      return;
+    }
     setSavingConfig(true);
     try {
-      await updateAdminReferralConfig(levels, Number(minWithdrawal || 100));
+      await updateAdminReferralConfig(levels, minVal);
       toast.success('5-Level commission settings saved!');
       await refreshSummary();
     } catch (err) {
@@ -208,13 +215,16 @@ export default function AdminReferralPayoutsModal({ isOpen, onClose }) {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
               <strong style={{ fontSize: 14, color: '#1E1B4B' }}>5-Level Commission Amounts (₹)</strong>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <label style={{ fontSize: 12.5, color: '#475569', fontWeight: 600 }}>Min Withdraw (₹):</label>
+                <label style={{ fontSize: 12.5, color: '#475569', fontWeight: 600 }}>
+                  Min Withdraw (₹200 multiples · 5% fee):
+                </label>
                 <input
                   type="number"
-                  min="1"
+                  min="200"
+                  step="200"
                   value={minWithdrawal}
                   onChange={(e) => setMinWithdrawal(e.target.value)}
-                  style={{ width: 80, padding: '5px 8px', borderRadius: 8, border: '1px solid #CBD5E1' }}
+                  style={{ width: 88, padding: '5px 8px', borderRadius: 8, border: '1px solid #CBD5E1' }}
                 />
               </div>
             </div>
@@ -295,8 +305,18 @@ export default function AdminReferralPayoutsModal({ isOpen, onClose }) {
                   >
                     <div>
                       <div style={{ fontSize: 14, fontWeight: 700, color: '#1E1B4B' }}>
-                        {p.user_name} ({p.user_member_id || 'Fortaa'}) — ₹{Number(p.amount).toFixed(2)}
+                        {p.user_name} ({p.user_member_id || 'Fortaa'}) — Requested ₹{Number(p.amount).toFixed(2)}
+                        {Number(p.processing_fee || 0) > 0 && (
+                          <span style={{ color: '#059669', marginLeft: 8 }}>
+                            · Net Pay: ₹{Number(p.net_amount ?? p.amount).toFixed(2)}
+                          </span>
+                        )}
                       </div>
+                      {Number(p.processing_fee || 0) > 0 && (
+                        <div style={{ fontSize: 12, color: '#B45309', fontWeight: 600, marginTop: 2 }}>
+                          Processing Fee ({p.fee_percent || 5}%): -₹{Number(p.processing_fee).toFixed(2)}
+                        </div>
+                      )}
                       <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
                         {p.method === 'upi'
                           ? `UPI: ${p.upi_id}`

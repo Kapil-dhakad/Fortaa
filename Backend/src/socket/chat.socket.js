@@ -77,6 +77,37 @@ function setupChatSocket(io) {
       }
     });
 
+    // Dedicated Service Chat Rooms & Typing Indicators
+    socket.on('join_service_chat', ({ conversationId }) => {
+      if (conversationId) {
+        socket.join(`service_conv_${String(conversationId)}`);
+      }
+    });
+
+    socket.on('leave_service_chat', ({ conversationId }) => {
+      if (conversationId) {
+        socket.leave(`service_conv_${String(conversationId)}`);
+      }
+    });
+
+    socket.on('service_chat_typing', ({ conversationId, userId }) => {
+      if (conversationId) {
+        socket.to(`service_conv_${String(conversationId)}`).emit('service_chat_typing', {
+          conversationId,
+          userId,
+        });
+      }
+    });
+
+    socket.on('service_chat_stop_typing', ({ conversationId, userId }) => {
+      if (conversationId) {
+        socket.to(`service_conv_${String(conversationId)}`).emit('service_chat_stop_typing', {
+          conversationId,
+          userId,
+        });
+      }
+    });
+
     // Real-time Send Message
     socket.on('send_message', async (data) => {
       try {

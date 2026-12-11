@@ -1,4 +1,45 @@
-export const BASE_URL = 'https://fortaa.com';
+import { NativeModules, Platform } from 'react-native';
+
+function resolveBaseUrl() {
+  const envUrl =
+    typeof process !== 'undefined' && process.env?.EXPO_PUBLIC_API_URL
+      ? String(process.env.EXPO_PUBLIC_API_URL).trim().replace(/\/+$/, '')
+      : '';
+  if (envUrl) return envUrl;
+
+  if (typeof __DEV__ !== 'undefined' && __DEV__) {
+    try {
+      const scriptUrl = NativeModules?.SourceCode?.scriptURL || '';
+      const match = /^https?:\/\/([^/:]+)/i.exec(scriptUrl);
+      if (match?.[1]) {
+        return `http://${match[1]}:3000`;
+      }
+    } catch {
+      // Ignore native bridge lookup issues
+    }
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.hostname) {
+      return `http://${window.location.hostname}:3000`;
+    }
+    if (Platform.OS === 'android') {
+      return 'http://10.0.2.2:3000';
+    }
+    return 'http://localhost:3000';
+  }
+
+  return 'https://fortaa.com';
+}
+
+export const BASE_URL = resolveBaseUrl();
+
+async function parseJsonSafe(res) {
+  const text = await res.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
 
 // 1. Fetch Dynamic Account Types (Step 1)
 export async function getAccountTypes() {
@@ -1350,6 +1391,211 @@ export function trackAdEventApi({
     }),
   }).catch(() => {});
 }
+
+// ============================================================================
+// OPPORTUNITIES SECTION APIs
+// ============================================================================
+
+export async function getOpportunitiesApi(userId = null) {
+  try {
+    const query = userId ? `?userId=${encodeURIComponent(userId)}` : '';
+    const res = await fetch(`${BASE_URL}/api/dashboard/opportunities${query}`);
+    const data = await parseJsonSafe(res);
+    if (res.ok && data?.success && Array.isArray(data.opportunities)) {
+      return {
+        opportunities: data.opportunities,
+        topOpportunities: Array.isArray(data.topOpportunities)
+          ? data.topOpportunities
+          : data.opportunities.slice(0, 4),
+      };
+    }
+  } catch (err) {
+    console.warn('getOpportunitiesApi error:', err?.message || err);
+  }
+  return { opportunities: [], topOpportunities: [] };
+}
+
+export async function getOpportunityDetailApi(opportunityId, userId = null) {
+  const query = userId ? `?userId=${encodeURIComponent(userId)}` : '';
+  const res = await fetch(`${BASE_URL}/api/dashboard/opportunities/${opportunityId}${query}`);
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to load opportunity (HTTP ${res.status})`);
+  }
+  return data;
+}
+
+export async function toggleOpportunityInterestApi(opportunityId, userId = null, note = null) {
+  const res = await fetch(`${BASE_URL}/api/dashboard/opportunities/${opportunityId}/interest`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId, note }),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Could not update opportunity interest (HTTP ${res.status})`);
+  }
+  return data;
+}
+
+export async function createOpportunityApi(payload) {
+  const res = await fetch(`${BASE_URL}/api/dashboard/opportunities`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to post opportunity (HTTP ${res.status})`);
+  }
+  return data.opportunity;
+}
+
+// ============================================================================
+// SERVICES MARKETPLACE & SERVICE PROVIDERS APIs
+// ============================================================================
+
+export async function getServiceProvidersApi(userId = null) {
+  try {
+    const q = userId ? `?userId=${encodeURIComponent(userId)}` : '';
+    const res = await fetch(`${BASE_URL}/api/dashboard/service-providers${q}`);
+    const data = await parseJsonSafe(res);
+    if (res.ok && data?.success && Array.isArray(data.providers)) {
+      return {
+        providers: data.providers,
+        topRated: Array.isArray(data.topRated) ? data.topRated : data.providers.slice(0, 3),
+      };
+    }
+  } catch (err) {
+    console.warn('getServiceProvidersApi error:', err?.message || err);
+  }
+  return { providers: [], topRated: [] };
+}
+
+export async function getServiceProviderDetailApi(providerId, userId = null) {
+  try {
+    const q = userId ? `?userId=${encodeURIComponent(userId)}` : '';
+    const res = await fetch(`${BASE_URL}/api/dashboard/service-providers/${providerId}${q}`);
+    const data = await parseJsonSafe(res);
+    if (res.ok && data?.success && data.provider) {
+      return {
+        provider: data.provider,
+        services: Array.isArray(data.services) ? data.services : [],
+        reviews: Array.isArray(data.reviews) ? data.reviews : [],
+      };
+    }
+  } catch (err) {
+    console.warn('getServiceProviderDetailApi error:', err?.message || err);
+  }
+  return { provider: null, services: [], reviews: [] };
+}
+
+export async function registerServiceProviderApi(payload) {
+  const res = await fetch(`${BASE_URL}/api/dashboard/service-providers`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to register service provider (HTTP ${res.status})`);
+  }
+  return data.provider;
+}
+
+export async function createServiceOfferingApi(providerId, payload) {
+  const res = await fetch(`${BASE_URL}/api/dashboard/service-providers/${providerId}/offerings`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to add service offering (HTTP ${res.status})`);
+  }
+  return data.offering;
+}
+
+export async function toggleFollowServiceProviderApi(providerId, userId = null) {
+  const res = await fetch(`${BASE_URL}/api/dashboard/service-providers/${providerId}/follow`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId }),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to update follow (HTTP ${res.status})`);
+  }
+  return data;
+}
+
+export async function bookServiceOfferingApi(payload) {
+  const res = await fetch(`${BASE_URL}/api/dashboard/services/book`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Booking failed (HTTP ${res.status})`);
+  }
+  return data.booking;
+}
+
+// ============================================================================
+// DEDICATED SERVICE SECTION CHAT APIs (isolated from general social messages)
+// ============================================================================
+
+export async function getServiceConversationsApi(userId) {
+  const q = userId ? `?userId=${encodeURIComponent(userId)}` : '';
+  const res = await fetch(`${BASE_URL}/api/dashboard/service-chats${q}`);
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to load service chats (HTTP ${res.status})`);
+  }
+  return {
+    conversations: Array.isArray(data.conversations) ? data.conversations : [],
+    unreadTotal: Number(data.unreadTotal) || 0,
+  };
+}
+
+export async function startServiceConversationApi(providerId, userId, serviceTitle = null) {
+  const res = await fetch(`${BASE_URL}/api/dashboard/service-chats/start`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ providerId, userId, serviceTitle }),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to start service chat (HTTP ${res.status})`);
+  }
+  return data;
+}
+
+export async function getServiceChatMessagesApi(conversationId, userId) {
+  const q = userId ? `?userId=${encodeURIComponent(userId)}` : '';
+  const res = await fetch(`${BASE_URL}/api/dashboard/service-chats/${conversationId}/messages${q}`);
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to load service messages (HTTP ${res.status})`);
+  }
+  return data;
+}
+
+export async function sendServiceChatMessageApi(conversationId, userId, text) {
+  const res = await fetch(`${BASE_URL}/api/dashboard/service-chats/${conversationId}/messages`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId, text }),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to send message (HTTP ${res.status})`);
+  }
+  return data.message;
+}
+
+
 
 
 

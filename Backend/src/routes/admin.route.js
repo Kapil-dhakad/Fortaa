@@ -9,6 +9,10 @@ const {
   getAdminLatestCompanies,
   getAdminRecentEvents,
   getAdminPlatformStats,
+  getAdminOpportunities,
+  updateAdminOpportunityStatus,
+  getAdminServiceProviders,
+  updateAdminServiceProviderStatus,
 } = require('../controller/admin.controller');
 
 // Admin Login Endpoint
@@ -34,5 +38,11 @@ router.get('/recent-events', getAdminRecentEvents);
 
 // Platform Statistics
 router.get('/platform-stats', getAdminPlatformStats);
+
+// Opportunities & Services Moderation
+router.get('/opportunities', getAdminOpportunities);
+router.patch('/opportunities/:id/status', updateAdminOpportunityStatus);
+router.get('/service-providers', getAdminServiceProviders);
+router.patch('/service-providers/:id/status', updateAdminServiceProviderStatus);
 
 module.exports = router;

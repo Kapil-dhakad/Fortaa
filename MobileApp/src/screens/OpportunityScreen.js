@@ -1,15 +1,85 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   StyleSheet,
   Text,
   View,
+  FlatList,
   ScrollView,
   TouchableOpacity,
   Image,
+  TextInput,
+  Modal,
   Alert,
+  Share,
+  ActivityIndicator,
+  RefreshControl,
+  Dimensions,
+  Platform,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import UserHeader from '../components/UserHeader';
+import {
+  getOpportunitiesApi,
+  getOpportunityDetailApi,
+  toggleOpportunityInterestApi,
+  createOpportunityApi,
+} from '../services/api';
+
+function showNotice(title, message) {
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.alert === 'function') {
+    window.alert(message ? `${title}\n\n${message}` : title);
+  } else {
+    Alert.alert(title, message);
+  }
+}
+
+const { width } = Dimensions.get('window');
+const CARD_WIDTH = (width - 24 - 10) / 2;
+
+const CATEGORY_TABS = [
+  { id: 'All', label: 'All', icon: 'grid' },
+  { id: 'Business', label: 'Business', icon: 'briefcase' },
+  { id: 'Digital', label: 'Digital', icon: 'globe' },
+  { id: 'Leadership', label: 'Leadership', icon: 'users' },
+  { id: 'Financial', label: 'Financial', icon: 'dollar-sign' },
+  { id: 'Health & wellness', label: 'Health & wellness', icon: 'heart' },
+  { id: 'Tech', label: 'Tech', icon: 'cpu' },
+];
+
+const POPULAR_TAGS = [
+  { id: 'Hot', label: '🔥 Hot', bg: '#F60808', color: '#FFFFFF' },
+  { id: 'New', label: 'New', bg: '#F1F9FB', color: '#232356' },
+  { id: 'Popular', label: 'Popular', bg: '#F4F8FF', color: '#232356' },
+  { id: 'Trending', label: 'Trending', bg: '#4E13F8', color: '#FFFFFF' },
+  { id: 'Free', label: 'Free', bg: '#C7FFD1', color: '#2C8401' },
+  { id: 'Paid', label: 'Paid', bg: '#D2EEEE', color: '#5A2CE4' },
+];
+
+const SORT_OPTIONS = ['Latest', 'Most Interested', 'Free First', 'Price: Low to High', 'Price: High to Low'];
+
+function getBadgeMeta(badgeRaw, isNew) {
+  const b = String(badgeRaw || (isNew ? 'New' : 'Popular')).trim();
+  const low = b.toLowerCase();
+  if (low === 'hot') return { label: '🔥 Hot', bg: '#F60808' };
+  if (low === 'new') return { label: '🆕 New', bg: '#19BA04' };
+  if (low === 'trending') return { label: '📈 Trending', bg: '#FF5195' };
+  return { label: '⭐ Popular', bg: '#D51CFD' };
+}
+
+function formatInterested(n) {
+  const count = Number(n) || 0;
+  if (count >= 1000) return `${(count / 1000).toFixed(1).replace(/\.0$/, '')}K Interested`;
+  return `${count} Interested`;
+}
+
+function isItemFree(item) {
+  return (
+    Boolean(item?.is_free) ||
+    Number(item?.price_amount) === 0 ||
+    String(item?.price || '').trim().toLowerCase() === 'free'
+  );
+}
 
 export default function OpportunityScreen({
   user,
@@ -18,34 +88,446 @@ export default function OpportunityScreen({
   onNavigateToSettings,
   onLogout,
 }) {
-  const [searchQuery, setSearchQuery] = useState('');
+  const currentUserId = user?.id || user?._id || null;
 
-  const opportunities = [
-    {
-      id: '1',
-      title: 'Digital Marketing & Growth Lead',
-      company: 'Fortaa Ecosystem',
-      category: 'Marketing',
-      desc: 'Lead the direct selling growth across northern states with high-impact marketing funnels.',
-      tags: ['Full Time', 'High Commission', 'Verified'],
-    },
-    {
-      id: '2',
-      title: 'Senior Wellness & FMCG Distributor',
-      company: 'Shivkripa Enterprises',
-      category: 'Distribution',
-      desc: 'Exclusive state dealership & distributor rights available for certified wellness product lines.',
-      tags: ['State Rights', 'B2B', 'Immediate'],
-    },
-    {
-      id: '3',
-      title: 'Direct Selling Team Leader & Mentor',
-      company: 'Apex Leaders Club',
-      category: 'Leadership',
-      desc: 'Build, mentor and earn with a pan-India team of 500+ direct sellers and network marketers.',
-      tags: ['Mentorship', 'Royalty Income', 'Pan India'],
-    },
-  ];
+  const [opportunities, setOpportunities] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Filter & Toolbar States
+  const [activeCategory, setActiveCategory] = useState('All');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [sortBy, setSortBy] = useState('Latest');
+  const [sortModalOpen, setSortModalOpen] = useState(false);
+  const [filterModalOpen, setFilterModalOpen] = useState(false);
+  const [locationFilter, setLocationFilter] = useState('All');
+  const [priceFilter, setPriceFilter] = useState('All');
+  const [activeTag, setActiveTag] = useState('');
+  const [viewMode, setViewMode] = useState('grid');
+
+  // Detail & Create Modals
+  const [selectedOpp, setSelectedOpp] = useState(null);
+  const [interestBusy, setInterestBusy] = useState(false);
+  const [detailTab, setDetailTab] = useState('Overview');
+  const [savedOppIds, setSavedOppIds] = useState([]);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createForm, setCreateForm] = useState({
+    title: '',
+    category: 'Business',
+    badge: 'New',
+    location: 'Online',
+    eventDate: '25 Oct 2026',
+    isFree: true,
+    priceAmount: '',
+    description: '',
+  });
+
+  const loadOpportunities = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+    try {
+      const data = await getOpportunitiesApi(currentUserId);
+      setOpportunities(Array.isArray(data.opportunities) ? data.opportunities : []);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [currentUserId]);
+
+  useEffect(() => {
+    loadOpportunities(false);
+  }, [loadOpportunities]);
+
+  const categoryCounts = useMemo(() => {
+    const counts = { All: opportunities.length };
+    CATEGORY_TABS.slice(1).forEach((t) => {
+      counts[t.id] = 0;
+    });
+    opportunities.forEach((opp) => {
+      const cat = String(opp.category || 'Business').trim();
+      const hit = CATEGORY_TABS.find((t) => t.id !== 'All' && t.id.toLowerCase() === cat.toLowerCase());
+      if (hit) counts[hit.id] = (counts[hit.id] || 0) + 1;
+      else counts.Business = (counts.Business || 0) + 1;
+    });
+    return counts;
+  }, [opportunities]);
+
+  const locationOptions = useMemo(() => {
+    const set = new Set();
+    opportunities.forEach((o) => {
+      if (o.location && String(o.location).trim()) set.add(String(o.location).trim());
+    });
+    return ['All', ...Array.from(set)];
+  }, [opportunities]);
+
+  const filteredOpportunities = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const list = opportunities.filter((item) => {
+      if (activeCategory !== 'All') {
+        if (String(item.category || 'Business').trim().toLowerCase() !== activeCategory.toLowerCase()) {
+          return false;
+        }
+      }
+      if (locationFilter !== 'All') {
+        if (String(item.location || '').trim().toLowerCase() !== locationFilter.toLowerCase()) {
+          return false;
+        }
+      }
+      const free = isItemFree(item);
+      const amount = Number(item.price_amount) || 0;
+      if (priceFilter === 'Free' && !free) return false;
+      if (priceFilter === 'Paid' && free) return false;
+      if (priceFilter === 'Under 3000' && (free || amount >= 3000)) return false;
+
+      if (activeTag) {
+        const lt = activeTag.toLowerCase();
+        const badgeLow = String(item.badge || '').toLowerCase();
+        const tags = Array.isArray(item.tags) ? item.tags.map((t) => String(t).toLowerCase()) : [];
+        if (lt === 'free') {
+          if (!free) return false;
+        } else if (lt === 'paid') {
+          if (free) return false;
+        } else if (badgeLow !== lt && !tags.includes(lt)) {
+          return false;
+        }
+      }
+
+      if (q) {
+        const hay = `${item.title || ''} ${item.description || ''} ${item.category || ''} ${item.location || ''} ${item.host_name || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'Most Interested') return (Number(b.interested_count) || 0) - (Number(a.interested_count) || 0);
+      if (sortBy === 'Free First') return (isItemFree(a) ? 0 : 1) - (isItemFree(b) ? 0 : 1);
+      if (sortBy === 'Price: Low to High') return (Number(a.price_amount) || 0) - (Number(b.price_amount) || 0);
+      if (sortBy === 'Price: High to Low') return (Number(b.price_amount) || 0) - (Number(a.price_amount) || 0);
+      return Number(b.id) - Number(a.id);
+    });
+  }, [opportunities, activeCategory, locationFilter, priceFilter, activeTag, searchQuery, sortBy]);
+
+  const openOpportunityDetail = async (opp) => {
+    if (!opp?.id) return;
+    setDetailTab('Overview');
+    setSelectedOpp(opp);
+    try {
+      const detail = await getOpportunityDetailApi(opp.id, currentUserId);
+      if (detail?.opportunity) {
+        setSelectedOpp(detail.opportunity);
+        setOpportunities((prev) =>
+          prev.map((it) => (Number(it.id) === Number(opp.id) ? detail.opportunity : it))
+        );
+      }
+    } catch {
+      // Keep already-loaded row if detail fetch fails
+    }
+  };
+
+  const topOpportunities = useMemo(() => {
+    return [...opportunities]
+      .sort((a, b) => (Number(b.interested_count) || 0) - (Number(a.interested_count) || 0))
+      .slice(0, 4);
+  }, [opportunities]);
+
+  const clearAllFilters = () => {
+    setActiveCategory('All');
+    setLocationFilter('All');
+    setPriceFilter('All');
+    setActiveTag('');
+    setSearchQuery('');
+    setSortBy('Latest');
+  };
+
+  const handleToggleInterest = async (opp) => {
+    if (!opp?.id || interestBusy) return;
+    setInterestBusy(true);
+    try {
+      const res = await toggleOpportunityInterestApi(opp.id, currentUserId);
+      setOpportunities((prev) =>
+        prev.map((it) =>
+          Number(it.id) === Number(opp.id)
+            ? { ...it, is_interested: res.interested, interested_count: res.interested_count }
+            : it
+        )
+      );
+      setSelectedOpp((prev) =>
+        prev && Number(prev.id) === Number(opp.id)
+          ? { ...prev, is_interested: res.interested, interested_count: res.interested_count }
+          : prev
+      );
+      showNotice(
+        res.interested ? 'Interest Registered' : 'Interest Removed',
+        res.interested
+          ? `You are now marked interested in "${opp.title}".`
+          : `Removed your interest from "${opp.title}".`
+      );
+    } catch (err) {
+      showNotice('Error', err?.message || 'Could not update opportunity interest.');
+    } finally {
+      setInterestBusy(false);
+    }
+  };
+
+  const handleShareOpp = async (opp) => {
+    try {
+      await Share.share({
+        message: `${opp.title} (${opp.category || 'Business'}) • ${opp.location || 'Online'} on FORTAA!`,
+      });
+    } catch {
+      // Cancelled
+    }
+  };
+
+  const handleCreateOpp = async () => {
+    if (!createForm.title.trim()) {
+      showNotice('Missing Title', 'Please enter an opportunity title.');
+      return;
+    }
+    setCreating(true);
+    try {
+      const created = await createOpportunityApi({
+        title: createForm.title.trim(),
+        category: createForm.category,
+        badge: createForm.badge,
+        location: createForm.location || 'Online',
+        eventDate: createForm.eventDate || 'Upcoming',
+        isFree: createForm.isFree,
+        priceAmount: createForm.isFree ? 0 : Number(createForm.priceAmount) || 0,
+        price: createForm.isFree ? 'Free' : (Number(createForm.priceAmount) || 0).toLocaleString('en-IN'),
+        description: createForm.description.trim(),
+        hostId: currentUserId,
+        hostName: user?.name || 'Fortaa Leader',
+        hostHandle: user?.designation || user?.email?.split('@')[0] || 'partner',
+        hostAvatar: user?.avatarUrl || null,
+      });
+      setOpportunities((prev) => [created, ...prev]);
+      setCreateOpen(false);
+      setCreateForm({
+        title: '',
+        category: 'Business',
+        badge: 'New',
+        location: 'Online',
+        eventDate: '25 Oct 2026',
+        isFree: true,
+        priceAmount: '',
+        description: '',
+      });
+      showNotice('Published 🎉', 'Your opportunity is now live for the Fortaa community.');
+    } catch (err) {
+      showNotice('Error', err.message || 'Could not publish opportunity.');
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const renderCard = ({ item }) => {
+    const badge = getBadgeMeta(item.badge, item.is_new);
+    const free = isItemFree(item);
+    const priceLabel = free ? 'Free' : String(item.price || item.price_amount || 'Paid');
+    const isList = viewMode === 'list';
+
+    return (
+      <TouchableOpacity
+        activeOpacity={0.9}
+        style={[styles.card, isList ? styles.cardList : { width: CARD_WIDTH }]}
+        onPress={() => openOpportunityDetail(item)}
+      >
+        <View style={[styles.coverWrap, isList && styles.coverWrapList]}>
+          <Image
+            source={{
+              uri:
+                item.image_url ||
+                'https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=700&auto=format&fit=crop&q=80',
+            }}
+            style={styles.coverImg}
+            resizeMode="cover"
+          />
+          <LinearGradient
+            colors={['#4F24FF', '#9F21FE']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={styles.categoryBadgePill}
+          >
+            <Text style={styles.categoryBadgeText} numberOfLines={1}>
+              {item.category || 'Business'}
+            </Text>
+          </LinearGradient>
+
+          <View style={[styles.statusBadgePill, { backgroundColor: badge.bg }]}>
+            <Text style={styles.statusBadgeText} numberOfLines={1}>
+              {badge.label}
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.cardBody}>
+          <Text style={styles.cardTitle} numberOfLines={2}>
+            {item.title}
+          </Text>
+          <Text style={styles.cardDesc} numberOfLines={2}>
+            {item.description || 'Discover proven strategies and network partnerships on Fortaa.'}
+          </Text>
+
+          <View style={styles.metaRow}>
+            <View style={styles.metaChip}>
+              <Feather name="map-pin" size={10} color="#232356" />
+              <Text style={styles.metaText} numberOfLines={1}>
+                {item.location || 'Online'}
+              </Text>
+            </View>
+            <View style={styles.metaChip}>
+              <Feather name="clock" size={10} color="#2563EB" />
+              <Text style={styles.metaText} numberOfLines={1}>
+                {item.event_date || 'Upcoming'}
+              </Text>
+            </View>
+            <View style={styles.metaChip}>
+              <Text style={[styles.metaPrice, free && styles.metaPriceFree]} numberOfLines={1}>
+                🪙 {priceLabel}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.cardFooter}>
+            <View style={styles.hostWrap}>
+              <Image
+                source={{
+                  uri:
+                    item.host_avatar ||
+                    `https://ui-avatars.com/api/?name=${encodeURIComponent(item.host_name || 'Host')}&background=6220FE&color=fff&size=80`,
+                }}
+                style={styles.hostAvatar}
+              />
+              <View style={styles.hostTextCol}>
+                <Text style={styles.hostName} numberOfLines={1}>
+                  {item.host_name || 'Fortaa Leader'}
+                </Text>
+                <Text style={styles.hostHandle} numberOfLines={1}>
+                  {item.host_handle || 'Partner'}
+                </Text>
+              </View>
+            </View>
+
+            <TouchableOpacity activeOpacity={0.85} onPress={() => openOpportunityDetail(item)}>
+              <LinearGradient
+                colors={['#4F24FF', '#9F21FE']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={styles.viewBtn}
+              >
+                <Text style={styles.viewBtnText}>View Details →</Text>
+              </LinearGradient>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </TouchableOpacity>
+    );
+  };
+
+  const renderListHeader = () => (
+    <View>
+      {/* Top Dark Blue/Purple Hero Banner matching Mobile Figma */}
+      <LinearGradient
+        colors={['#2E0362', '#10286C', '#071133']}
+        start={{ x: 0.2, y: 0 }}
+        end={{ x: 0.9, y: 1 }}
+        style={styles.heroBanner}
+      >
+        <View style={styles.heroRow}>
+          <LinearGradient colors={['#D946EF', '#7C3AED']} style={styles.heroCircle}>
+            <Feather name="target" size={24} color="#FFFFFF" />
+          </LinearGradient>
+          <View style={styles.heroTextCol}>
+            <Text style={styles.heroTitle}>Opportunities</Text>
+            <Text style={styles.heroSubtitle}>
+              Discover your next big opportunity and take your growth to the next level.
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.heroPostBtn}
+            activeOpacity={0.85}
+            onPress={() => setCreateOpen(true)}
+          >
+            <Feather name="plus" size={14} color="#FFFFFF" />
+            <Text style={styles.heroPostBtnText}>Post</Text>
+          </TouchableOpacity>
+        </View>
+      </LinearGradient>
+
+      {/* Rounded White Content Sheet */}
+      <View style={styles.sheetTop}>
+        {/* Category Tabs + Filter Icon Button */}
+        <View style={styles.catRow}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.catScrollContent}
+          >
+            {CATEGORY_TABS.map((tab) => {
+              const active = activeCategory === tab.id;
+              return (
+                <TouchableOpacity
+                  key={tab.id}
+                  style={[styles.catPill, active && styles.catPillActive]}
+                  activeOpacity={0.85}
+                  onPress={() => setActiveCategory(tab.id)}
+                >
+                  <Feather name={tab.icon} size={12} color={active ? '#FFFFFF' : '#232356'} />
+                  <Text style={[styles.catLabel, active && styles.catLabelActive]}>{tab.label}</Text>
+                  <View style={[styles.catCountPill, active && styles.catCountPillActive]}>
+                    <Text style={[styles.catCountText, active && styles.catCountTextActive]}>
+                      {categoryCounts[tab.id] ?? 0}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+
+          <TouchableOpacity
+            style={styles.filterIconBtn}
+            activeOpacity={0.8}
+            onPress={() => setFilterModalOpen(true)}
+          >
+            <Feather name="sliders" size={16} color="#6220FE" />
+          </TouchableOpacity>
+        </View>
+
+        {/* Search + Sort Row */}
+        <View style={styles.searchSortRow}>
+          <View style={styles.searchBox}>
+            <Feather name="search" size={14} color="#8892AC" />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search Opportunities..."
+              placeholderTextColor="#94A3B8"
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+            />
+            {searchQuery.length > 0 && (
+              <TouchableOpacity onPress={() => setSearchQuery('')}>
+                <Feather name="x" size={14} color="#64748B" />
+              </TouchableOpacity>
+            )}
+          </View>
+
+          <TouchableOpacity
+            style={styles.sortDropdownBtn}
+            activeOpacity={0.8}
+            onPress={() => setSortModalOpen(true)}
+          >
+            <Text style={styles.sortBtnLabel} numberOfLines={1}>
+              Sort by: <Text style={styles.sortBtnVal}>{sortBy === 'Latest' ? 'Latest' : sortBy}</Text>
+            </Text>
+            <Feather name="chevron-down" size={14} color="#232356" />
+          </TouchableOpacity>
+        </View>
+      </View>
+    </View>
+  );
 
   return (
     <View style={styles.container}>
@@ -54,53 +536,613 @@ export default function OpportunityScreen({
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         onNavigateToMessages={onNavigateToMessages}
-        onNavigateToNotifications={() => Alert.alert('Notifications', 'No new notifications right now.')}
+        onNavigateToNotifications={() => Alert.alert('Notifications', 'All caught up!')}
         onNavigateToProfile={onNavigateToProfile}
         onNavigateToSettings={onNavigateToSettings}
         onLogout={onLogout}
       />
 
-      <ScrollView
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-      >
-        <Text style={styles.pageHeading}>Explore Opportunities</Text>
-        <Text style={styles.pageSubheading}>
-          Discover verified business partnerships and distributor openings.
-        </Text>
-
-        <View style={styles.list}>
-          {opportunities.map((item) => (
-            <View key={item.id} style={styles.card}>
-              <View style={styles.cardTop}>
-                <View style={styles.categoryBadge}>
-                  <Text style={styles.categoryText}>{item.category}</Text>
-                </View>
-                <Text style={styles.companyName}>{item.company}</Text>
-              </View>
-
-              <Text style={styles.cardTitle}>{item.title}</Text>
-              <Text style={styles.cardDesc}>{item.desc}</Text>
-
-              <View style={styles.tagsRow}>
-                {item.tags.map((t) => (
-                  <View key={t} style={styles.tagPill}>
-                    <Text style={styles.tagText}>{t}</Text>
-                  </View>
-                ))}
-              </View>
-
-              <TouchableOpacity
-                style={styles.applyBtn}
-                onPress={() => Alert.alert('Opportunity Applied 🎉', `You have expressed interest in: ${item.title}`)}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.applyBtnText}>Express Interest →</Text>
+      {loading ? (
+        <View style={styles.loadingWrap}>
+          <ActivityIndicator size="large" color="#6220FE" />
+          <Text style={styles.loadingText}>Loading Opportunities...</Text>
+        </View>
+      ) : (
+        <FlatList
+          key={viewMode}
+          data={filteredOpportunities}
+          keyExtractor={(item) => String(item.id)}
+          numColumns={viewMode === 'grid' ? 2 : 1}
+          columnWrapperStyle={viewMode === 'grid' ? styles.columnWrap : undefined}
+          contentContainerStyle={styles.listContent}
+          ListHeaderComponent={renderListHeader}
+          renderItem={renderCard}
+          showsVerticalScrollIndicator={false}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => loadOpportunities(true)}
+              colors={['#6220FE']}
+            />
+          }
+          ListEmptyComponent={
+            <View style={styles.emptyBox}>
+              <Feather name="compass" size={34} color="#94A3B8" />
+              <Text style={styles.emptyTitle}>No Opportunities Found</Text>
+              <Text style={styles.emptyDesc}>Try resetting your filters or search keyword.</Text>
+              <TouchableOpacity style={styles.emptyResetBtn} onPress={clearAllFilters}>
+                <Text style={styles.emptyResetText}>Reset Filters</Text>
               </TouchableOpacity>
             </View>
-          ))}
+          }
+        />
+      )}
+
+      {/* SORT MODAL */}
+      <Modal visible={sortModalOpen} transparent animationType="fade" onRequestClose={() => setSortModalOpen(false)}>
+        <TouchableOpacity style={styles.backdrop} activeOpacity={1} onPress={() => setSortModalOpen(false)}>
+          <View style={styles.sortModalCard}>
+            <Text style={styles.sheetHeading}>Sort Opportunities</Text>
+            {SORT_OPTIONS.map((opt) => (
+              <TouchableOpacity
+                key={opt}
+                style={[styles.sortOptionRow, sortBy === opt && styles.sortOptionRowActive]}
+                onPress={() => {
+                  setSortBy(opt);
+                  setSortModalOpen(false);
+                }}
+              >
+                <Text style={[styles.sortOptionText, sortBy === opt && styles.sortOptionTextActive]}>
+                  {opt}
+                </Text>
+                {sortBy === opt && <Feather name="check" size={16} color="#6220FE" />}
+              </TouchableOpacity>
+            ))}
+          </View>
+        </TouchableOpacity>
+      </Modal>
+
+      {/* FILTER + TOP OPPORTUNITIES + VIEW MODE BOTTOM SHEET */}
+      <Modal visible={filterModalOpen} transparent animationType="slide" onRequestClose={() => setFilterModalOpen(false)}>
+        <View style={styles.sheetBackdrop}>
+          <View style={styles.filterSheet}>
+            <View style={styles.filterSheetHead}>
+              <Text style={styles.sheetHeading}>Filter & Explore</Text>
+              <View style={styles.sheetHeadRight}>
+                <TouchableOpacity onPress={clearAllFilters}>
+                  <Text style={styles.clearLink}>Clear All</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => setFilterModalOpen(false)}>
+                  <Feather name="x" size={20} color="#232356" />
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingBottom: 16 }}>
+              {/* View Layout Toggle */}
+              <View>
+                <Text style={styles.filterLabel}>View Layout</Text>
+                <View style={styles.pillWrap}>
+                  <TouchableOpacity
+                    style={[styles.choiceChip, viewMode === 'grid' && styles.choiceChipActive]}
+                    onPress={() => setViewMode('grid')}
+                  >
+                    <Text style={[styles.choiceText, viewMode === 'grid' && styles.choiceTextActive]}>
+                      Grid (2 Columns)
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.choiceChip, viewMode === 'list' && styles.choiceChipActive]}
+                    onPress={() => setViewMode('list')}
+                  >
+                    <Text style={[styles.choiceText, viewMode === 'list' && styles.choiceTextActive]}>
+                      List View
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              {/* Popular Tags */}
+              <View>
+                <Text style={styles.filterLabel}>Popular Tags</Text>
+                <View style={styles.pillWrap}>
+                  {POPULAR_TAGS.map((tag) => {
+                    const selected = activeTag === tag.id;
+                    return (
+                      <TouchableOpacity
+                        key={tag.id}
+                        style={[
+                          styles.popTag,
+                          { backgroundColor: tag.bg },
+                          selected && styles.popTagActive,
+                        ]}
+                        onPress={() => setActiveTag((p) => (p === tag.id ? '' : tag.id))}
+                      >
+                        <Text style={[styles.popTagText, { color: tag.color }]}>{tag.label}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+
+              {/* Location */}
+              <View>
+                <Text style={styles.filterLabel}>Location</Text>
+                <View style={styles.pillWrap}>
+                  {locationOptions.map((loc) => (
+                    <TouchableOpacity
+                      key={loc}
+                      style={[styles.choiceChip, locationFilter === loc && styles.choiceChipActive]}
+                      onPress={() => setLocationFilter(loc)}
+                    >
+                      <Text style={[styles.choiceText, locationFilter === loc && styles.choiceTextActive]}>
+                        {loc}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+
+              {/* Price Range */}
+              <View>
+                <Text style={styles.filterLabel}>Price Range</Text>
+                <View style={styles.pillWrap}>
+                  {['All', 'Free', 'Paid', 'Under 3000'].map((pr) => (
+                    <TouchableOpacity
+                      key={pr}
+                      style={[styles.choiceChip, priceFilter === pr && styles.choiceChipActive]}
+                      onPress={() => setPriceFilter(pr)}
+                    >
+                      <Text style={[styles.choiceText, priceFilter === pr && styles.choiceTextActive]}>
+                        {pr}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+
+              {/* Top Opportunities Quick Access */}
+              <View>
+                <Text style={styles.filterLabel}>Top Opportunities</Text>
+                <View style={{ gap: 8 }}>
+                  {topOpportunities.map((top) => (
+                    <TouchableOpacity
+                      key={top.id}
+                      style={styles.topRowCard}
+                      onPress={() => {
+                        setFilterModalOpen(false);
+                        openOpportunityDetail(top);
+                      }}
+                    >
+                      <Image
+                        source={{ uri: top.image_url || 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=200' }}
+                        style={styles.topThumb}
+                      />
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.topRowTitle} numberOfLines={1}>
+                          {top.title}
+                        </Text>
+                        <Text style={styles.topRowSub}>{formatInterested(top.interested_count)}</Text>
+                      </View>
+                      <Feather name="chevron-right" size={16} color="#6220FE" />
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+            </ScrollView>
+
+            <TouchableOpacity style={styles.applySheetBtn} onPress={() => setFilterModalOpen(false)}>
+              <Text style={styles.applySheetBtnText}>
+                Show {filteredOpportunities.length} Opportunities
+              </Text>
+            </TouchableOpacity>
+          </View>
         </View>
-      </ScrollView>
+      </Modal>
+
+      {/* OPPORTUNITY DETAILS FULL MODAL */}
+      <Modal
+        visible={Boolean(selectedOpp)}
+        animationType="slide"
+        onRequestClose={() => setSelectedOpp(null)}
+      >
+        {selectedOpp && (
+          <View style={styles.detailFullScreen}>
+            {/* Top Bar */}
+            <View style={styles.detailTopBar}>
+              <TouchableOpacity
+                style={styles.detailBackBtn}
+                onPress={() => {
+                  setSelectedOpp(null);
+                  setDetailTab('Overview');
+                }}
+              >
+                <Feather name="arrow-left" size={18} color="#232356" />
+                <Text style={styles.detailBackText}>Back to Opportunities</Text>
+              </TouchableOpacity>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <TouchableOpacity
+                  style={styles.detailMiniBtn}
+                  onPress={() => {
+                    const key = String(selectedOpp.id);
+                    const has = savedOppIds.includes(key);
+                    setSavedOppIds((p) => (has ? p.filter((x) => x !== key) : [...p, key]));
+                  }}
+                >
+                  <Feather
+                    name="bookmark"
+                    size={15}
+                    color={savedOppIds.includes(String(selectedOpp.id)) ? '#6220FE' : '#232356'}
+                  />
+                  <Text style={styles.detailMiniText}>
+                    {savedOppIds.includes(String(selectedOpp.id)) ? 'Saved' : 'Save'}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.detailMiniBtn} onPress={() => handleShareOpp(selectedOpp)}>
+                  <Feather name="share-2" size={15} color="#232356" />
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 12, gap: 12, paddingBottom: 24 }}>
+              {/* Dark Navy Hero Card */}
+              <LinearGradient
+                colors={['#030B2E', '#082056', '#041236']}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={styles.detailHeroCard}
+              >
+                <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+                  <View style={styles.detailThumbWrap}>
+                    <Image
+                      source={{
+                        uri:
+                          selectedOpp.image_url ||
+                          'https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=700',
+                      }}
+                      style={styles.detailCover}
+                    />
+                    <View style={styles.detailThumbBadge}>
+                      <Text style={styles.statusBadgeText}>⚡ {selectedOpp.badge || 'Trending'}</Text>
+                    </View>
+                  </View>
+                  <View style={{ flex: 1, gap: 5 }}>
+                    <Text style={styles.detailHeroTitle}>{selectedOpp.title}</Text>
+                    <View style={styles.detailOrgPill}>
+                      <Text style={styles.detailOrgText} numberOfLines={1}>
+                        🏅 {selectedOpp.host_handle || 'Fortaa Partner'} | {selectedOpp.eligibility || 'Community'}
+                      </Text>
+                    </View>
+                    <Text style={styles.detailHeroMeta} numberOfLines={2}>
+                      {selectedOpp.category || 'Business'} • {selectedOpp.location || 'Online'} • {isItemFree(selectedOpp) ? 'No Investment' : `₹${selectedOpp.price}`}
+                    </Text>
+                  </View>
+                </View>
+
+                {Array.isArray(selectedOpp.tags) && selectedOpp.tags.length > 0 && (
+                  <View style={styles.detailTagRow}>
+                    {selectedOpp.tags.slice(0, 4).map((tg) => (
+                      <View key={tg} style={styles.detailTagChip}>
+                        <Text style={styles.detailTagChipText}>{tg}</Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+              </LinearGradient>
+
+              {/* 4 Stats Grid */}
+              <View style={styles.detailStatsGrid}>
+                <View style={styles.detailStatBox}>
+                  <Text style={styles.detailStatLbl}>REGISTERED</Text>
+                  <Text style={styles.detailStatVal}>{(Number(selectedOpp.interested_count) || 0).toLocaleString('en-IN')}</Text>
+                </View>
+                <View style={styles.detailStatBox}>
+                  <Text style={styles.detailStatLbl}>VIEWS</Text>
+                  <Text style={styles.detailStatVal}>{(Number(selectedOpp.views_count) || 0).toLocaleString('en-IN')}</Text>
+                </View>
+                <View style={styles.detailStatBox}>
+                  <Text style={styles.detailStatLbl}>DURATION</Text>
+                  <Text style={styles.detailStatVal}>{selectedOpp.duration || 'Flexible'}</Text>
+                </View>
+                <View style={styles.detailStatBox}>
+                  <Text style={styles.detailStatLbl}>SCHEDULE</Text>
+                  <Text style={styles.detailStatVal}>{selectedOpp.event_date || 'Upcoming'}</Text>
+                </View>
+              </View>
+
+              {/* Horizontal Detail Tabs */}
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                {['Overview', 'Details', 'Requirements', 'Plans', 'FAQS'].map((t) => {
+                  const act = detailTab === t;
+                  return (
+                    <TouchableOpacity
+                      key={t}
+                      style={[styles.detailTabPill, act && styles.detailTabPillActive]}
+                      onPress={() => setDetailTab(t)}
+                    >
+                      <Text style={[styles.detailTabText, act && styles.detailTabTextActive]}>{t}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+
+              {/* Tab Content Box */}
+              <View style={styles.detailCardBox}>
+                <Text style={styles.detailSectionTitle}>{detailTab}</Text>
+
+                {detailTab === 'Overview' && (
+                  <>
+                    <Text style={styles.detailDesc}>
+                      {selectedOpp.description || 'No description provided yet.'}
+                    </Text>
+
+                    {Array.isArray(selectedOpp.highlights) && selectedOpp.highlights.length > 0 && (
+                      <>
+                        <Text style={[styles.filterLabel, { marginTop: 4 }]}>Key Highlights</Text>
+                        {selectedOpp.highlights.map((hl, idx) => (
+                          <View key={idx} style={styles.hlRow}>
+                            <Feather name="check-circle" size={14} color="#16A34A" />
+                            <Text style={styles.hlText}>{hl}</Text>
+                          </View>
+                        ))}
+                      </>
+                    )}
+                  </>
+                )}
+
+                {detailTab === 'Details' && (
+                  <View style={{ gap: 8 }}>
+                    <Text style={styles.hlText}>• Category: {selectedOpp.category || 'Business'}</Text>
+                    <Text style={styles.hlText}>• Mode / Location: {selectedOpp.location || 'Online'}</Text>
+                    <Text style={styles.hlText}>• Duration: {selectedOpp.duration || 'Flexible'}</Text>
+                    <Text style={styles.hlText}>• Eligibility: {selectedOpp.eligibility || 'Open to All'}</Text>
+                    <Text style={styles.hlText}>• Entry Fee: {isItemFree(selectedOpp) ? 'No Investment (Free)' : `₹${selectedOpp.price}`}</Text>
+                    <Text style={styles.hlText}>• Schedule Date: {selectedOpp.event_date || 'Upcoming'}</Text>
+                  </View>
+                )}
+
+                {detailTab === 'Requirements' && (
+                  <View style={{ gap: 6 }}>
+                    {Array.isArray(selectedOpp.requirements) && selectedOpp.requirements.length > 0 ? (
+                      selectedOpp.requirements.map((r, idx) => (
+                        <View key={idx} style={styles.hlRow}>
+                          <Feather name="check-circle" size={14} color="#16A34A" />
+                          <Text style={styles.hlText}>{r}</Text>
+                        </View>
+                      ))
+                    ) : (
+                      <Text style={styles.detailDesc}>No specific requirements listed.</Text>
+                    )}
+                  </View>
+                )}
+
+                {detailTab === 'Plans' && (
+                  <View style={{ gap: 6 }}>
+                    {Array.isArray(selectedOpp.benefits) && selectedOpp.benefits.length > 0 ? (
+                      selectedOpp.benefits.map((b, i) => (
+                        <View key={i} style={styles.hlRow}>
+                          <Feather name="check-circle" size={14} color="#16A34A" />
+                          <Text style={styles.hlText}>{b}</Text>
+                        </View>
+                      ))
+                    ) : (
+                      <Text style={styles.detailDesc}>No additional plans listed yet.</Text>
+                    )}
+                  </View>
+                )}
+
+                {detailTab === 'FAQS' && (
+                  <View style={{ gap: 8 }}>
+                    {Array.isArray(selectedOpp.faqs) && selectedOpp.faqs.length > 0 ? (
+                      selectedOpp.faqs.map((faq, idx) => (
+                        <View key={idx} style={{ gap: 2 }}>
+                          <Text style={styles.detailHostName}>{faq.q || faq.question}</Text>
+                          <Text style={styles.detailDesc}>{faq.a || faq.answer}</Text>
+                        </View>
+                      ))
+                    ) : (
+                      <Text style={styles.detailDesc}>No FAQs added for this opportunity yet.</Text>
+                    )}
+                  </View>
+                )}
+              </View>
+
+              {/* Quote Banner */}
+              <LinearGradient colors={['#E2F8FF', '#9EF2D6']} style={styles.detailQuoteBox}>
+                <Text style={styles.detailQuoteText}>
+                  “Opportunity doesn’t knock twice, be ready!” — {selectedOpp.host_name || 'Fortaa Leader'}
+                </Text>
+              </LinearGradient>
+
+              {/* Opportunity Leader Card */}
+              <View style={styles.detailHostBox}>
+                <Image
+                  source={{
+                    uri:
+                      selectedOpp.host_avatar ||
+                      `https://ui-avatars.com/api/?name=${encodeURIComponent(selectedOpp.host_name || 'Host')}&background=6220FE&color=fff&size=80`,
+                  }}
+                  style={styles.detailHostAvatar}
+                />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.detailHostName}>{selectedOpp.host_name || 'Fortaa Leader'}</Text>
+                  <Text style={styles.detailHostHandle}>
+                    @{selectedOpp.host_handle || 'fortaa_partner'} • {selectedOpp.location || 'India'}
+                  </Text>
+                </View>
+              </View>
+
+              {/* Related Opportunities */}
+              {topOpportunities.filter((x) => x.id !== selectedOpp.id).length > 0 && (
+                <View style={{ gap: 8 }}>
+                  <Text style={styles.filterLabel}>Related Opportunities</Text>
+                  {topOpportunities
+                    .filter((x) => x.id !== selectedOpp.id)
+                    .slice(0, 3)
+                    .map((rel) => (
+                      <TouchableOpacity
+                        key={rel.id}
+                        style={styles.topRowCard}
+                        onPress={() => {
+                          setSelectedOpp(rel);
+                          setDetailTab('Overview');
+                        }}
+                      >
+                        <Image
+                          source={{ uri: rel.image_url || 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=200' }}
+                          style={styles.topThumb}
+                        />
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.topRowTitle} numberOfLines={1}>{rel.title}</Text>
+                          <Text style={styles.topRowSub}>{rel.location || 'Online'} • {isItemFree(rel) ? 'Free' : rel.price}</Text>
+                        </View>
+                        <Feather name="chevron-right" size={16} color="#6220FE" />
+                      </TouchableOpacity>
+                    ))}
+                </View>
+              )}
+            </ScrollView>
+
+            <View style={styles.detailFooter}>
+              <TouchableOpacity
+                style={{ flex: 1 }}
+                disabled={interestBusy}
+                onPress={() => handleToggleInterest(selectedOpp)}
+              >
+                <LinearGradient
+                  colors={selectedOpp.is_interested ? ['#16A34A', '#15803D'] : ['#4F24FF', '#9F21FE']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.detailInterestBtn}
+                >
+                  <Text style={styles.detailInterestText}>
+                    {selectedOpp.is_interested ? 'Joined Opportunity ✓' : 'Join Opportunity →'}
+                  </Text>
+                </LinearGradient>
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.detailShareBtn} onPress={() => handleShareOpp(selectedOpp)}>
+                <Feather name="share-2" size={17} color="#232356" />
+              </TouchableOpacity>
+            </View>
+          </View>
+        )}
+      </Modal>
+
+      {/* CREATE OPPORTUNITY MODAL */}
+      <Modal visible={createOpen} transparent animationType="slide" onRequestClose={() => setCreateOpen(false)}>
+        <View style={styles.sheetBackdrop}>
+          <View style={styles.filterSheet}>
+            <View style={styles.filterSheetHead}>
+              <Text style={styles.sheetHeading}>Post Opportunity</Text>
+              <TouchableOpacity onPress={() => setCreateOpen(false)}>
+                <Feather name="x" size={20} color="#232356" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 11, paddingBottom: 14 }}>
+              <View>
+                <Text style={styles.filterLabel}>Title *</Text>
+                <TextInput
+                  style={styles.inputField}
+                  placeholder="e.g. Business Scaling Bootcamp"
+                  value={createForm.title}
+                  onChangeText={(t) => setCreateForm((p) => ({ ...p, title: t }))}
+                />
+              </View>
+
+              <View>
+                <Text style={styles.filterLabel}>Category</Text>
+                <View style={styles.pillWrap}>
+                  {CATEGORY_TABS.slice(1).map((c) => (
+                    <TouchableOpacity
+                      key={c.id}
+                      style={[styles.choiceChip, createForm.category === c.id && styles.choiceChipActive]}
+                      onPress={() => setCreateForm((p) => ({ ...p, category: c.id }))}
+                    >
+                      <Text style={[styles.choiceText, createForm.category === c.id && styles.choiceTextActive]}>
+                        {c.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+
+              <View style={styles.twoColInputs}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.filterLabel}>Location</Text>
+                  <TextInput
+                    style={styles.inputField}
+                    placeholder="Online / City"
+                    value={createForm.location}
+                    onChangeText={(t) => setCreateForm((p) => ({ ...p, location: t }))}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.filterLabel}>Date</Text>
+                  <TextInput
+                    style={styles.inputField}
+                    placeholder="25 Oct 2026"
+                    value={createForm.eventDate}
+                    onChangeText={(t) => setCreateForm((p) => ({ ...p, eventDate: t }))}
+                  />
+                </View>
+              </View>
+
+              <View style={styles.twoColInputs}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.filterLabel}>Pricing</Text>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <TouchableOpacity
+                      style={[styles.choiceChip, createForm.isFree && styles.choiceChipActive]}
+                      onPress={() => setCreateForm((p) => ({ ...p, isFree: true }))}
+                    >
+                      <Text style={[styles.choiceText, createForm.isFree && styles.choiceTextActive]}>Free</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.choiceChip, !createForm.isFree && styles.choiceChipActive]}
+                      onPress={() => setCreateForm((p) => ({ ...p, isFree: false }))}
+                    >
+                      <Text style={[styles.choiceText, !createForm.isFree && styles.choiceTextActive]}>Paid</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+                {!createForm.isFree && (
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.filterLabel}>Fee (₹)</Text>
+                    <TextInput
+                      style={styles.inputField}
+                      keyboardType="numeric"
+                      placeholder="2999"
+                      value={createForm.priceAmount}
+                      onChangeText={(t) => setCreateForm((p) => ({ ...p, priceAmount: t }))}
+                    />
+                  </View>
+                )}
+              </View>
+
+              <View>
+                <Text style={styles.filterLabel}>Description</Text>
+                <TextInput
+                  style={[styles.inputField, { height: 78, textAlignVertical: 'top' }]}
+                  multiline
+                  placeholder="Describe the opportunity..."
+                  value={createForm.description}
+                  onChangeText={(t) => setCreateForm((p) => ({ ...p, description: t }))}
+                />
+              </View>
+            </ScrollView>
+
+            <TouchableOpacity
+              style={[styles.applySheetBtn, creating && { opacity: 0.7 }]}
+              disabled={creating}
+              onPress={handleCreateOpp}
+            >
+              <Text style={styles.applySheetBtnText}>
+                {creating ? 'Publishing...' : 'Publish Opportunity'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -108,93 +1150,834 @@ export default function OpportunityScreen({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#FFFFFF',
   },
-  content: {
-    paddingHorizontal: 14,
-    paddingTop: 14,
+  loadingWrap: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  loadingText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#6220FE',
+  },
+  listContent: {
     paddingBottom: 28,
+    backgroundColor: '#FFFFFF',
   },
-  pageHeading: {
-    fontSize: 20,
+  columnWrap: {
+    paddingHorizontal: 12,
+    justifyContent: 'space-between',
+    marginBottom: 10,
+  },
+  heroBanner: {
+    paddingHorizontal: 14,
+    paddingTop: 18,
+    paddingBottom: 32,
+  },
+  heroRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+  },
+  heroCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.4)',
+  },
+  heroTextCol: {
+    flex: 1,
+  },
+  heroTitle: {
+    fontSize: 22,
     fontWeight: '800',
-    color: '#1E1B4B',
+    color: '#FFFFFF',
   },
-  pageSubheading: {
-    fontSize: 12.5,
-    color: '#64748B',
-    marginBottom: 14,
+  heroSubtitle: {
+    fontSize: 11.5,
+    lineHeight: 15,
+    color: '#E2D7FD',
     marginTop: 2,
   },
-  list: {
-    gap: 12,
+  heroPostBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.3)',
+    paddingHorizontal: 10,
+    height: 30,
+    borderRadius: 8,
+  },
+  heroPostBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  sheetTop: {
+    marginTop: -18,
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingTop: 14,
+    paddingBottom: 10,
+    gap: 10,
+  },
+  catRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingLeft: 12,
+    paddingRight: 12,
+    gap: 8,
+  },
+  catScrollContent: {
+    gap: 7,
+    paddingRight: 4,
+  },
+  catPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    height: 32,
+    borderRadius: 7,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#DDD8EA',
+  },
+  catPillActive: {
+    backgroundColor: '#6220FE',
+    borderColor: '#6220FE',
+  },
+  catLabel: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#232356',
+  },
+  catLabelActive: {
+    color: '#FFFFFF',
+  },
+  catCountPill: {
+    backgroundColor: '#EEF2FA',
+    paddingHorizontal: 6,
+    height: 18,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  catCountPillActive: {
+    backgroundColor: '#FFFFFF',
+  },
+  catCountText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#232356',
+  },
+  catCountTextActive: {
+    color: '#6220FE',
+  },
+  filterIconBtn: {
+    width: 34,
+    height: 32,
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: '#DDD8EA',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  searchSortRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    gap: 8,
+  },
+  searchBox: {
+    flex: 1,
+    height: 35,
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: '#D5D9E8',
+    backgroundColor: '#FFFFFF',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 9,
+    gap: 6,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 12,
+    color: '#232356',
+    paddingVertical: 0,
+  },
+  sortDropdownBtn: {
+    height: 35,
+    paddingHorizontal: 9,
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: '#D5D9E8',
+    backgroundColor: '#FFFFFF',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    maxWidth: 145,
+  },
+  sortBtnLabel: {
+    fontSize: 11,
+    color: '#64748B',
+  },
+  sortBtnVal: {
+    fontWeight: '700',
+    color: '#232356',
   },
   card: {
     backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#EAE9F4',
+    overflow: 'hidden',
+    elevation: 2,
+    shadowColor: '#232356',
+    shadowOpacity: 0.06,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+  },
+  cardList: {
+    marginHorizontal: 12,
+    marginBottom: 10,
+  },
+  coverWrap: {
+    width: '100%',
+    height: 82,
+    backgroundColor: '#1E1B4B',
+    position: 'relative',
+  },
+  coverWrapList: {
+    height: 118,
+  },
+  coverImg: {
+    width: '100%',
+    height: '100%',
+  },
+  categoryBadgePill: {
+    position: 'absolute',
+    top: 6,
+    left: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    borderRadius: 4,
+  },
+  categoryBadgeText: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  statusBadgePill: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    borderRadius: 4,
+  },
+  statusBadgeText: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  cardBody: {
+    padding: 8,
+    gap: 5,
+    flex: 1,
+  },
+  cardTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    lineHeight: 17,
+    color: '#232356',
+  },
+  cardDesc: {
+    fontSize: 10.5,
+    lineHeight: 14,
+    color: '#4B5563',
+    minHeight: 28,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+    paddingBottom: 4,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F3F4F8',
+  },
+  metaChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  metaText: {
+    fontSize: 9.5,
+    fontWeight: '500',
+    color: '#334155',
+  },
+  metaPrice: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#232356',
+  },
+  metaPriceFree: {
+    color: '#16A34A',
+  },
+  cardFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 5,
+    marginTop: 'auto',
+    paddingTop: 2,
+  },
+  hostWrap: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minWidth: 0,
+  },
+  hostAvatar: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+  },
+  hostTextCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  hostName: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#232356',
+  },
+  hostHandle: {
+    fontSize: 8.5,
+    color: '#64748B',
+  },
+  viewBtn: {
+    paddingHorizontal: 7,
+    height: 24,
+    borderRadius: 5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  viewBtnText: {
+    fontSize: 9,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  emptyBox: {
+    margin: 20,
+    padding: 28,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: '#E2E8F0',
+    borderStyle: 'dashed',
+    alignItems: 'center',
+    gap: 6,
+  },
+  emptyTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#232356',
+  },
+  emptyDesc: {
+    fontSize: 12,
+    color: '#64748B',
+    textAlign: 'center',
+  },
+  emptyResetBtn: {
+    marginTop: 8,
+    backgroundColor: '#6220FE',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  emptyResetText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: 12.5,
+  },
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 10, 42, 0.5)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  sortModalCard: {
+    width: '100%',
+    maxWidth: 340,
+    backgroundColor: '#FFFFFF',
     borderRadius: 14,
-    padding: 14,
+    padding: 16,
     gap: 8,
   },
-  cardTop: {
+  sheetHeading: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#232356',
+  },
+  sortOptionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+  },
+  sortOptionRowActive: {
+    backgroundColor: '#F3EEFF',
+  },
+  sortOptionText: {
+    fontSize: 13.5,
+    color: '#334155',
+    fontWeight: '500',
+  },
+  sortOptionTextActive: {
+    color: '#6220FE',
+    fontWeight: '700',
+  },
+  sheetBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 10, 42, 0.55)',
+    justifyContent: 'flex-end',
+  },
+  filterSheet: {
+    maxHeight: '88%',
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: 18,
+    gap: 12,
+  },
+  filterSheetHead: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  categoryBadge: {
-    backgroundColor: '#EDE9FE',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  categoryText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#6D28D9',
-  },
-  companyName: {
-    fontSize: 12,
-    color: '#64748B',
-    fontWeight: '500',
-  },
-  cardTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#111827',
-  },
-  cardDesc: {
-    fontSize: 12.5,
-    color: '#475569',
-    lineHeight: 17,
-  },
-  tagsRow: {
+  sheetHeadRight: {
     flexDirection: 'row',
-    gap: 6,
-    marginVertical: 4,
+    alignItems: 'center',
+    gap: 14,
   },
-  tagPill: {
-    backgroundColor: '#F1F5F9',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+  clearLink: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#6220FE',
+  },
+  filterLabel: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#232356',
+    marginBottom: 6,
+  },
+  pillWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+  },
+  choiceChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: '#D5D9E8',
+    backgroundColor: '#FFFFFF',
+  },
+  choiceChipActive: {
+    backgroundColor: '#6220FE',
+    borderColor: '#6220FE',
+  },
+  choiceText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#232356',
+  },
+  choiceTextActive: {
+    color: '#FFFFFF',
+  },
+  popTag: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
     borderRadius: 6,
   },
-  tagText: {
-    fontSize: 10.5,
-    color: '#475569',
-    fontWeight: '600',
+  popTagActive: {
+    borderWidth: 2,
+    borderColor: '#232356',
   },
-  applyBtn: {
-    backgroundColor: '#5321E8',
-    borderRadius: 8,
+  popTagText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+  },
+  topRowCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 8,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: '#EAE9F4',
+    backgroundColor: '#FAFBFD',
+  },
+  topThumb: {
+    width: 38,
     height: 38,
+    borderRadius: 7,
+  },
+  topRowTitle: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#232356',
+  },
+  topRowSub: {
+    fontSize: 11,
+    color: '#64748B',
+    marginTop: 1,
+  },
+  applySheetBtn: {
+    backgroundColor: '#6220FE',
+    borderRadius: 10,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 6,
   },
-  applyBtnText: {
-    fontSize: 13,
+  applySheetBtnText: {
+    fontSize: 14,
     fontWeight: '700',
     color: '#FFFFFF',
+  },
+  detailSheet: {
+    maxHeight: '90%',
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    overflow: 'hidden',
+  },
+  detailHero: {
+    width: '100%',
+    height: 170,
+    position: 'relative',
+    backgroundColor: '#1E1B4B',
+  },
+  detailCover: {
+    width: '100%',
+    height: '100%',
+  },
+  detailCloseBtn: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(15,10,42,0.65)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  detailBody: {
+    paddingHorizontal: 18,
+    paddingTop: 14,
+  },
+  detailCatPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 5,
+  },
+  detailTitle: {
+    fontSize: 19,
+    fontWeight: '800',
+    color: '#232356',
+    lineHeight: 24,
+  },
+  detailDesc: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: '#475569',
+  },
+  detailStatsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#EAE9F4',
+    borderRadius: 10,
+    padding: 10,
+  },
+  detailStatBox: {
+    width: '47%',
+  },
+  detailStatLbl: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#64748B',
+  },
+  detailStatVal: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#232356',
+    marginTop: 2,
+  },
+  hlRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  hlText: {
+    fontSize: 12.5,
+    color: '#334155',
+    flex: 1,
+  },
+  detailHostBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 10,
+    borderRadius: 10,
+    backgroundColor: '#F6F4FF',
+    borderWidth: 1,
+    borderColor: '#E4DCFF',
+  },
+  detailHostAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+  },
+  detailHostName: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#232356',
+  },
+  detailHostHandle: {
+    fontSize: 11.5,
+    color: '#64748B',
+  },
+  detailFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+    backgroundColor: '#FFFFFF',
+  },
+  detailInterestBtn: {
+    height: 42,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  detailInterestText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  detailShareBtn: {
+    width: 44,
+    height: 42,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: '#D5D9E8',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  inputField: {
+    borderWidth: 1,
+    borderColor: '#D5D9E8',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 13,
+    color: '#232356',
+    backgroundColor: '#FFFFFF',
+  },
+  twoColInputs: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  detailFullScreen: {
+    flex: 1,
+    backgroundColor: '#F5FDFF',
+  },
+  detailTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#EAE9F4',
+  },
+  detailBackBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  detailBackText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#232356',
+  },
+  detailMiniBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    height: 30,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: '#D9DCEB',
+    backgroundColor: '#FFFFFF',
+  },
+  detailMiniText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#232356',
+  },
+  detailHeroCard: {
+    borderRadius: 10,
+    padding: 13,
+    gap: 10,
+  },
+  detailThumbWrap: {
+    width: 96,
+    height: 88,
+    borderRadius: 8,
+    overflow: 'hidden',
+    position: 'relative',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.25)',
+  },
+  detailThumbBadge: {
+    position: 'absolute',
+    top: 4,
+    left: 4,
+    backgroundColor: '#4F24FF',
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 3,
+  },
+  detailHeroTitle: {
+    fontSize: 16.5,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  detailOrgPill: {
+    backgroundColor: '#541C98',
+    borderWidth: 0.5,
+    borderColor: 'rgba(255,255,255,0.8)',
+    borderRadius: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    alignSelf: 'flex-start',
+  },
+  detailOrgText: {
+    fontSize: 9.5,
+    fontWeight: '600',
+    color: '#FFFFFF',
+  },
+  detailHeroMeta: {
+    fontSize: 11,
+    color: '#E0F2FE',
+    fontWeight: '500',
+  },
+  detailTagRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  detailTagChip: {
+    backgroundColor: 'rgba(96, 98, 164, 0.85)',
+    borderWidth: 1,
+    borderColor: '#CCC7D9',
+    borderRadius: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  detailTagChipText: {
+    fontSize: 10.5,
+    color: '#FFFFFF',
+    fontWeight: '600',
+  },
+  detailTabPill: {
+    paddingHorizontal: 14,
+    height: 32,
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: '#D5D9E8',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  detailTabPillActive: {
+    backgroundColor: '#6220FE',
+    borderColor: '#6220FE',
+  },
+  detailTabText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#232356',
+  },
+  detailTabTextActive: {
+    color: '#FFFFFF',
+  },
+  detailCardBox: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#D9D9D9',
+    padding: 13,
+    gap: 10,
+  },
+  detailSectionTitle: {
+    fontSize: 16.5,
+    fontWeight: '700',
+    color: '#232356',
+  },
+  detailFeatureTile: {
+    width: 86,
+    height: 76,
+    backgroundColor: '#F1F3FF',
+    borderRadius: 6,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 6,
+    gap: 5,
+  },
+  detailFeatureLbl: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: '#232356',
+    textAlign: 'center',
+  },
+  detailQuoteBox: {
+    borderRadius: 9,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#C6EFE5',
+  },
+  detailQuoteText: {
+    fontSize: 12,
+    fontStyle: 'italic',
+    fontWeight: '600',
+    color: '#232356',
   },
 });

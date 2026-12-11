@@ -211,3 +211,53 @@ export function disconnectSocket() {
     socket = null;
   }
 }
+
+export function joinServiceChatRoom(conversationId) {
+  const s = getSocket();
+  if (s && conversationId) {
+    s.emit('join_service_chat', { conversationId: String(conversationId) });
+  }
+}
+
+export function leaveServiceChatRoom(conversationId) {
+  const s = getSocket();
+  if (s && conversationId) {
+    s.emit('leave_service_chat', { conversationId: String(conversationId) });
+  }
+}
+
+export function emitServiceChatTyping(conversationId, userId) {
+  const s = getSocket();
+  if (s && conversationId) {
+    s.emit('service_chat_typing', { conversationId: String(conversationId), userId });
+  }
+}
+
+export function emitServiceChatStopTyping(conversationId, userId) {
+  const s = getSocket();
+  if (s && conversationId) {
+    s.emit('service_chat_stop_typing', { conversationId: String(conversationId), userId });
+  }
+}
+
+export function subscribeToServiceChatEvents({
+  onMessage,
+  onNotification,
+  onTyping,
+  onStopTyping,
+  onRead,
+}) {
+  const s = getSocket();
+  if (onMessage) s.on('service_chat_message', onMessage);
+  if (onNotification) s.on('service_chat_notification', onNotification);
+  if (onTyping) s.on('service_chat_typing', onTyping);
+  if (onStopTyping) s.on('service_chat_stop_typing', onStopTyping);
+  if (onRead) s.on('service_chat_read', onRead);
+  return () => {
+    if (onMessage) s.off('service_chat_message', onMessage);
+    if (onNotification) s.off('service_chat_notification', onNotification);
+    if (onTyping) s.off('service_chat_typing', onTyping);
+    if (onStopTyping) s.off('service_chat_stop_typing', onStopTyping);
+    if (onRead) s.off('service_chat_read', onRead);
+  };
+}

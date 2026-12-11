@@ -38,32 +38,7 @@ const fallbackData = {
     { id: 3, name: 'Vikram Yadav', role: 'Team Leader' },
     { id: 4, name: 'Pooja Verma', role: 'Business Leader' },
   ],
-  services: [
-    {
-      id: 1,
-      title: 'Digital Marketing Specialist',
-      description: 'Digital Marketing | Graphic Designer | Video Editor | Software Engineer',
-      location: 'Indore, Madhya Pradesh, India',
-    },
-    {
-      id: 2,
-      title: 'Team Leader',
-      description: 'Team Management | Marketing / Training | Reporting | Compose Target',
-      location: 'Rewa, Madhya Pradesh, India',
-    },
-    {
-      id: 3,
-      title: 'Franchise Partner',
-      description: 'Franchise Opportunity | Business Set up Support | Marketing Support | Brand Licensing',
-      location: 'France, Paris',
-    },
-    {
-      id: 4,
-      title: 'Wellness Products',
-      description: 'Health Supplements | Personal Care Products | Herbal Products | Nutrition Products',
-      location: 'Indore, Madhya Pradesh, India',
-    },
-  ],
+  services: [],
   events: [
     { id: 1, date: '20', month: 'NOV', title: 'Leadership Summit', type: 'Online' },
     { id: 2, date: '25', month: 'NOV', title: 'Industry Networking Meet', type: 'New Delhi' },
@@ -74,29 +49,7 @@ const fallbackData = {
     { id: 2, name: 'Network Marketing Tips', members: '5.7K member', sub: '8.6 mindset' },
     { id: 3, name: 'Health & Wellness Products', members: '8.2k member', sub: '6.2K mindset' },
   ],
-  opportunities: [
-    {
-      id: 1,
-      title: 'Digital Marketing Specialist',
-      is_new: false,
-      tags: ['Work from Home', 'High Earning'],
-      price: '₹ 25k - 75k / month',
-    },
-    {
-      id: 2,
-      title: 'Leadership Program',
-      is_new: true,
-      tags: ['Build Team', 'Bonus'],
-      price: '₹ 50k - 2L / month',
-    },
-    {
-      id: 3,
-      title: 'Health & Wellness Specialist',
-      is_new: false,
-      tags: ['High Demand'],
-      price: '₹ 10k - 50k / month',
-    },
-  ],
+  opportunities: [],
 };
 
 // 1. Get Dashboard Overview / Stats
@@ -839,14 +792,240 @@ async function getGroups(req, res) {
 // 10. Get Opportunities
 async function getOpportunities(req, res) {
   try {
+    const userIdParam = parseInt(req.query.userId, 10);
+    const hasUser = Number.isFinite(userIdParam) && userIdParam > 0;
+
     if (db.isDBConnected()) {
-      const result = await db.query('SELECT * FROM opportunities ORDER BY id ASC');
-      return res.status(200).json({ success: true, opportunities: result.rows });
+      const result = await db.query(
+        hasUser
+          ? `SELECT o.*,
+              EXISTS (
+                SELECT 1 FROM opportunity_interests oi
+                WHERE oi.opportunity_id = o.id AND oi.user_id = $1
+              ) AS is_interested
+             FROM opportunities o
+             ORDER BY o.id ASC`
+          : `SELECT o.*, FALSE AS is_interested
+             FROM opportunities o
+             ORDER BY o.id ASC`,
+        hasUser ? [userIdParam] : []
+      );
+
+      const rows = result.rows || [];
+      const topOpportunities = [...rows]
+        .sort((a, b) => (Number(b.interested_count) || 0) - (Number(a.interested_count) || 0))
+        .slice(0, 4);
+
+      const categoryCounts = rows.reduce((acc, item) => {
+        const cat = (item.category || 'Business').trim();
+        acc[cat] = (acc[cat] || 0) + 1;
+        return acc;
+      }, {});
+
+      return res.status(200).json({
+        success: true,
+        opportunities: rows,
+        topOpportunities,
+        categoryCounts,
+        totalCount: rows.length,
+      });
     }
-    return res.status(200).json({ success: true, opportunities: fallbackData.opportunities });
+
+    return res.status(200).json({
+      success: true,
+      opportunities: fallbackData.opportunities,
+      topOpportunities: fallbackData.opportunities.slice(0, 4),
+      categoryCounts: {},
+      totalCount: fallbackData.opportunities.length,
+    });
   } catch (error) {
     console.error('getOpportunities error:', error);
     return res.status(500).json({ success: false, message: 'Failed to fetch opportunities' });
+  }
+}
+
+// 10B. Create Opportunity
+async function createOpportunity(req, res) {
+  try {
+    const {
+      title,
+      category = 'Business',
+      badge = 'New',
+      description = '',
+      location = 'Online',
+      eventDate,
+      event_date,
+      price,
+      priceAmount,
+      price_amount,
+      isFree,
+      is_free,
+      tags,
+      highlights,
+      imageUrl,
+      image_url,
+      hostId,
+      host_id,
+      hostName,
+      host_name,
+      hostHandle,
+      host_handle,
+      hostAvatar,
+      host_avatar,
+      applyUrl,
+      apply_url,
+    } = req.body || {};
+
+    if (!title || !String(title).trim()) {
+      return res.status(400).json({ success: false, message: 'Opportunity title is required' });
+    }
+
+    const cleanTitle = String(title).trim();
+    const numericPrice = Number(priceAmount ?? price_amount ?? 0);
+    const resolvedIsFree =
+      typeof isFree === 'boolean'
+        ? isFree
+        : typeof is_free === 'boolean'
+          ? is_free
+          : !numericPrice || numericPrice <= 0 || String(price || '').trim().toLowerCase() === 'free';
+    const displayPrice = resolvedIsFree
+      ? 'Free'
+      : String(price || numericPrice.toLocaleString('en-IN')).trim();
+    const parsedHostId = parseInt(hostId ?? host_id, 10);
+    const resolvedHostId = Number.isFinite(parsedHostId) && parsedHostId > 0 ? parsedHostId : null;
+
+    const cleanBadge = String(badge || 'New').trim();
+    const isNewFlag = cleanBadge.toLowerCase() === 'new';
+
+    const resolvedTags = Array.isArray(tags)
+      ? tags.map((t) => String(t).trim()).filter(Boolean)
+      : typeof tags === 'string'
+        ? tags.split(',').map((t) => t.trim()).filter(Boolean)
+        : [cleanBadge, resolvedIsFree ? 'Free' : 'Paid'];
+
+    const resolvedHighlights = Array.isArray(highlights)
+      ? highlights.map((h) => String(h).trim()).filter(Boolean)
+      : typeof highlights === 'string'
+        ? highlights.split('\n').map((h) => h.trim()).filter(Boolean)
+        : ['Verified Fortaa community opportunity', 'Direct host connection & mentorship'];
+
+    const defaultCover =
+      'https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=700&auto=format&fit=crop&q=80';
+
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+
+    const insertRes = await db.query(
+      `INSERT INTO opportunities (
+        title, category, badge, is_new, tags, price, price_amount, is_free,
+        location, event_date, description, image_url,
+        host_id, host_name, host_handle, host_avatar, interested_count, highlights, apply_url
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
+      RETURNING *`,
+      [
+        cleanTitle,
+        String(category || 'Business').trim(),
+        cleanBadge,
+        isNewFlag,
+        resolvedTags,
+        displayPrice,
+        resolvedIsFree ? 0 : (Number.isFinite(numericPrice) ? numericPrice : 0),
+        resolvedIsFree,
+        String(location || 'Online').trim(),
+        String(eventDate || event_date || 'Upcoming').trim(),
+        String(description || '').trim(),
+        String(imageUrl || image_url || defaultCover).trim(),
+        resolvedHostId,
+        String(hostName || host_name || 'Fortaa Leader').trim(),
+        String(hostHandle || host_handle || 'fortaa_partner').trim(),
+        hostAvatar || host_avatar || null,
+        1,
+        resolvedHighlights,
+        applyUrl || apply_url || null,
+      ]
+    );
+
+    return res.status(201).json({
+      success: true,
+      opportunity: { ...insertRes.rows[0], is_interested: false },
+    });
+  } catch (error) {
+    console.error('createOpportunity error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to create opportunity' });
+  }
+}
+
+// 10C. Toggle / Express Interest in Opportunity
+async function toggleOpportunityInterest(req, res) {
+  try {
+    const oppId = parseInt(req.params.id, 10);
+    const userId = parseInt(req.body?.userId ?? req.query?.userId, 10);
+    const note = typeof req.body?.note === 'string' ? req.body.note.trim() : null;
+
+    if (!Number.isFinite(oppId) || oppId <= 0) {
+      return res.status(400).json({ success: false, message: 'Invalid opportunity ID' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+
+    const oppRes = await db.query('SELECT id, title, host_id, interested_count FROM opportunities WHERE id = $1', [oppId]);
+    if (oppRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Opportunity not found' });
+    }
+    const opp = oppRes.rows[0];
+
+    if (Number.isFinite(userId) && userId > 0) {
+      const existing = await db.query(
+        'SELECT id FROM opportunity_interests WHERE opportunity_id = $1 AND user_id = $2',
+        [oppId, userId]
+      );
+
+      let interested = false;
+      let updatedCount = Number(opp.interested_count) || 0;
+
+      if (existing.rows.length > 0) {
+        await db.query('DELETE FROM opportunity_interests WHERE opportunity_id = $1 AND user_id = $2', [oppId, userId]);
+        const upd = await db.query(
+          'UPDATE opportunities SET interested_count = GREATEST(0, COALESCE(interested_count, 0) - 1) WHERE id = $1 RETURNING interested_count',
+          [oppId]
+        );
+        updatedCount = upd.rows[0].interested_count;
+        interested = false;
+      } else {
+        await db.query(
+          'INSERT INTO opportunity_interests (opportunity_id, user_id, note) VALUES ($1, $2, $3) ON CONFLICT (opportunity_id, user_id) DO NOTHING',
+          [oppId, userId, note]
+        );
+        const upd = await db.query(
+          'UPDATE opportunities SET interested_count = COALESCE(interested_count, 0) + 1 WHERE id = $1 RETURNING interested_count',
+          [oppId]
+        );
+        updatedCount = upd.rows[0].interested_count;
+        interested = true;
+      }
+
+      return res.status(200).json({
+        success: true,
+        interested,
+        interested_count: updatedCount,
+      });
+    }
+
+    // Anonymous fallback counter increment
+    const upd = await db.query(
+      'UPDATE opportunities SET interested_count = COALESCE(interested_count, 0) + 1 WHERE id = $1 RETURNING interested_count',
+      [oppId]
+    );
+    return res.status(200).json({
+      success: true,
+      interested: true,
+      interested_count: upd.rows[0].interested_count,
+    });
+  } catch (error) {
+    console.error('toggleOpportunityInterest error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to update opportunity interest' });
   }
 }
 
@@ -1261,6 +1440,341 @@ async function reportPost(req, res) {
   }
 }
 
+// 7B. Get Service Providers Marketplace
+async function getServiceProviders(req, res) {
+  try {
+    const userIdParam = parseInt(req.query.userId, 10);
+    const hasUser = Number.isFinite(userIdParam) && userIdParam > 0;
+
+    if (!db.isDBConnected()) {
+      return res.status(200).json({ success: true, providers: [], topRated: [], categoryCounts: {} });
+    }
+
+    const result = await db.query(
+      hasUser
+        ? `SELECT sp.*,
+            EXISTS (
+              SELECT 1 FROM service_provider_follows f
+              WHERE f.provider_id = sp.id AND f.user_id = $1
+            ) AS is_following
+           FROM service_providers sp
+           ORDER BY sp.is_featured DESC, sp.rating DESC, sp.id ASC`
+        : `SELECT sp.*, FALSE AS is_following
+           FROM service_providers sp
+           ORDER BY sp.is_featured DESC, sp.rating DESC, sp.id ASC`,
+      hasUser ? [userIdParam] : []
+    );
+
+    const providers = result.rows || [];
+    const topRated = [...providers]
+      .sort((a, b) => Number(b.rating) - Number(a.rating) || Number(b.followers_count) - Number(a.followers_count))
+      .slice(0, 3);
+
+    const categoryCounts = providers.reduce((acc, p) => {
+      const cat = (p.category || 'Other Services').trim();
+      acc[cat] = (acc[cat] || 0) + 1;
+      return acc;
+    }, {});
+
+    return res.status(200).json({
+      success: true,
+      providers,
+      topRated,
+      categoryCounts,
+    });
+  } catch (error) {
+    console.error('getServiceProviders error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to fetch service providers' });
+  }
+}
+
+// 7C. Get Single Service Provider Detail + Offerings + Reviews
+async function getServiceProviderById(req, res) {
+  try {
+    const providerId = parseInt(req.params.id, 10);
+    const userIdParam = parseInt(req.query.userId, 10);
+    const hasUser = Number.isFinite(userIdParam) && userIdParam > 0;
+
+    if (!Number.isFinite(providerId) || providerId <= 0) {
+      return res.status(400).json({ success: false, message: 'Invalid provider ID' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+
+    const provRes = await db.query(
+      hasUser
+        ? `SELECT sp.*,
+            EXISTS (
+              SELECT 1 FROM service_provider_follows f
+              WHERE f.provider_id = sp.id AND f.user_id = $2
+            ) AS is_following
+           FROM service_providers sp WHERE sp.id = $1`
+        : `SELECT sp.*, FALSE AS is_following FROM service_providers sp WHERE sp.id = $1`,
+      hasUser ? [providerId, userIdParam] : [providerId]
+    );
+
+    if (provRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Service provider not found' });
+    }
+
+    const [offeringsRes, reviewsRes] = await Promise.all([
+      db.query('SELECT * FROM service_offerings WHERE provider_id = $1 ORDER BY id ASC', [providerId]),
+      db.query('SELECT * FROM service_reviews WHERE provider_id = $1 ORDER BY created_at DESC LIMIT 20', [providerId]),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      provider: provRes.rows[0],
+      services: offeringsRes.rows || [],
+      reviews: reviewsRes.rows || [],
+    });
+  } catch (error) {
+    console.error('getServiceProviderById error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to fetch service provider details' });
+  }
+}
+
+// 7D. Register as a Service Provider
+async function registerServiceProvider(req, res) {
+  try {
+    const {
+      userId,
+      name,
+      specialization,
+      category = 'Business Services',
+      location = 'Indore, Madhya Pradesh',
+      bio = '',
+      avatarUrl,
+      tags,
+      phone,
+      email,
+      experienceYears = 3,
+      startingServiceTitle,
+      startingServicePrice = '₹2,999',
+    } = req.body || {};
+
+    if (!name || !String(name).trim() || !specialization || !String(specialization).trim()) {
+      return res.status(400).json({ success: false, message: 'Name and specialization are required' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+
+    const parsedUid = parseInt(userId, 10);
+    const resolvedUid = Number.isFinite(parsedUid) && parsedUid > 0 ? parsedUid : null;
+    const tagArr = Array.isArray(tags)
+      ? tags.map((t) => String(t).trim()).filter(Boolean)
+      : typeof tags === 'string'
+        ? tags.split(',').map((t) => t.trim()).filter(Boolean)
+        : [category.split(' ')[0], 'Verified'];
+
+    const defaultPortfolio = [
+      'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=500&auto=format&fit=crop&q=80',
+      'https://images.unsplash.com/photo-1551288049-bebda4e38f71?w=500&auto=format&fit=crop&q=80',
+    ];
+
+    const ins = await db.query(
+      `INSERT INTO service_providers (
+        user_id, name, specialization, category, location, rating, reviews_count, followers_count,
+        bio, avatar_url, tags, is_featured, is_online, is_verified, phone, email, experience_years, portfolio
+      ) VALUES ($1,$2,$3,$4,$5,5.0,1,1,$6,$7,$8,false,true,true,$9,$10,$11,$12)
+      RETURNING *`,
+      [
+        resolvedUid,
+        String(name).trim(),
+        String(specialization).trim(),
+        String(category).trim(),
+        String(location).trim(),
+        String(bio).trim() || `Experienced ${String(specialization).trim()} helping Fortaa members grow.`,
+        avatarUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(String(name).trim())}&background=6220FE&color=fff&size=300`,
+        tagArr,
+        phone ? String(phone).trim() : null,
+        email ? String(email).trim() : null,
+        parseInt(experienceYears, 10) || 3,
+        defaultPortfolio,
+      ]
+    );
+
+    const provider = ins.rows[0];
+    if (startingServiceTitle && String(startingServiceTitle).trim()) {
+      await db.query(
+        `INSERT INTO service_offerings (provider_id, title, description, price, price_unit, icon_key)
+         VALUES ($1,$2,$3,$4,'/Project','briefcase')`,
+        [
+          provider.id,
+          String(startingServiceTitle).trim(),
+          `Professional ${String(startingServiceTitle).trim()} consultation & execution.`,
+          String(startingServicePrice || '₹2,999').trim(),
+        ]
+      );
+    }
+
+    return res.status(201).json({
+      success: true,
+      provider: { ...provider, is_following: false },
+    });
+  } catch (error) {
+    console.error('registerServiceProvider error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to register service provider' });
+  }
+}
+
+// 7E. Toggle Follow on Service Provider
+async function toggleFollowServiceProvider(req, res) {
+  try {
+    const providerId = parseInt(req.params.id, 10);
+    const userId = parseInt(req.body?.userId ?? req.query?.userId, 10);
+
+    if (!Number.isFinite(providerId) || providerId <= 0) {
+      return res.status(400).json({ success: false, message: 'Invalid provider ID' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+
+    if (Number.isFinite(userId) && userId > 0) {
+      const existing = await db.query(
+        'SELECT id FROM service_provider_follows WHERE provider_id = $1 AND user_id = $2',
+        [providerId, userId]
+      );
+      let following = false;
+      let followersCount = 0;
+
+      if (existing.rows.length > 0) {
+        await db.query('DELETE FROM service_provider_follows WHERE provider_id = $1 AND user_id = $2', [providerId, userId]);
+        const upd = await db.query(
+          'UPDATE service_providers SET followers_count = GREATEST(0, COALESCE(followers_count,0) - 1) WHERE id = $1 RETURNING followers_count',
+          [providerId]
+        );
+        followersCount = upd.rows[0]?.followers_count ?? 0;
+        following = false;
+      } else {
+        await db.query(
+          'INSERT INTO service_provider_follows (provider_id, user_id) VALUES ($1,$2) ON CONFLICT (provider_id, user_id) DO NOTHING',
+          [providerId, userId]
+        );
+        const upd = await db.query(
+          'UPDATE service_providers SET followers_count = COALESCE(followers_count,0) + 1 WHERE id = $1 RETURNING followers_count',
+          [providerId]
+        );
+        followersCount = upd.rows[0]?.followers_count ?? 0;
+        following = true;
+      }
+
+      return res.status(200).json({ success: true, following, followers_count: followersCount });
+    }
+
+    const upd = await db.query(
+      'UPDATE service_providers SET followers_count = COALESCE(followers_count,0) + 1 WHERE id = $1 RETURNING followers_count',
+      [providerId]
+    );
+    return res.status(200).json({ success: true, following: true, followers_count: upd.rows[0]?.followers_count ?? 1 });
+  } catch (error) {
+    console.error('toggleFollowServiceProvider error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to update follow status' });
+  }
+}
+
+// 7F. Book a Service Offering
+async function bookServiceOffering(req, res) {
+  try {
+    const {
+      providerId,
+      offeringId = null,
+      serviceTitle,
+      userId = null,
+      customerName,
+      customerPhone = '',
+      customerEmail = '',
+      preferredDate = '',
+      notes = '',
+    } = req.body || {};
+
+    const parsedProviderId = parseInt(providerId, 10);
+    if (!Number.isFinite(parsedProviderId) || parsedProviderId <= 0 || !serviceTitle || !customerName) {
+      return res.status(400).json({ success: false, message: 'Provider, service title, and customer name are required' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+
+    const parsedUid = parseInt(userId, 10);
+    const parsedOfferingId = parseInt(offeringId, 10);
+    const ins = await db.query(
+      `INSERT INTO service_bookings (
+        provider_id, offering_id, service_title, user_id, customer_name,
+        customer_phone, customer_email, preferred_date, notes
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+      RETURNING *`,
+      [
+        parsedProviderId,
+        Number.isFinite(parsedOfferingId) && parsedOfferingId > 0 ? parsedOfferingId : null,
+        String(serviceTitle).trim(),
+        Number.isFinite(parsedUid) && parsedUid > 0 ? parsedUid : null,
+        String(customerName).trim(),
+        String(customerPhone || '').trim(),
+        String(customerEmail || '').trim(),
+        String(preferredDate || '').trim(),
+        String(notes || '').trim(),
+      ]
+    );
+
+    return res.status(201).json({ success: true, booking: ins.rows[0] });
+  } catch (error) {
+    console.error('bookServiceOffering error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to book service' });
+  }
+}
+
+// 7G. Add Service Provider Review
+async function addServiceReview(req, res) {
+  try {
+    const providerId = parseInt(req.params.id, 10);
+    const { userId = null, reviewerName = 'Fortaa Member', reviewerAvatar = null, rating = 5, comment = '' } = req.body || {};
+    const numRating = Math.min(5, Math.max(1, parseInt(rating, 10) || 5));
+
+    if (!Number.isFinite(providerId) || providerId <= 0 || !String(comment).trim()) {
+      return res.status(400).json({ success: false, message: 'Valid provider and review comment are required' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+
+    const parsedUid = parseInt(userId, 10);
+    const ins = await db.query(
+      `INSERT INTO service_reviews (provider_id, user_id, reviewer_name, reviewer_avatar, rating, comment)
+       VALUES ($1,$2,$3,$4,$5,$6)
+       RETURNING *`,
+      [
+        providerId,
+        Number.isFinite(parsedUid) && parsedUid > 0 ? parsedUid : null,
+        String(reviewerName || 'Fortaa Member').trim(),
+        reviewerAvatar,
+        numRating,
+        String(comment).trim(),
+      ]
+    );
+
+    const upd = await db.query(
+      `UPDATE service_providers
+       SET reviews_count = COALESCE(reviews_count, 0) + 1
+       WHERE id = $1
+       RETURNING rating, reviews_count`,
+      [providerId]
+    );
+
+    return res.status(201).json({
+      success: true,
+      review: ins.rows[0],
+      reviews_count: upd.rows[0]?.reviews_count,
+    });
+  } catch (error) {
+    console.error('addServiceReview error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to submit review' });
+  }
+}
+
 module.exports = {
   getDashboardOverview,
   getPosts,
@@ -1282,4 +1796,12 @@ module.exports = {
   getEvents,
   getGroups,
   getOpportunities,
+  createOpportunity,
+  toggleOpportunityInterest,
+  getServiceProviders,
+  getServiceProviderById,
+  registerServiceProvider,
+  toggleFollowServiceProvider,
+  bookServiceOffering,
+  addServiceReview,
 };

@@ -25,7 +25,8 @@ import bellIconImg from '../../assets/dashboard/bell-icon.png';
 const MOBILE_MENU_ITEMS = [
   { label: 'Home', icon: navHomeIcon, path: '/dashboard' },
   { label: 'My Profile', icon: navProfileIcon, path: '/profile' },
-  // { label: 'Services', icon: navServicesIcon, path: '/services' },
+  { label: 'Opportunities', path: '/opportunities', isOpportunities: true },
+  { label: 'Services', icon: navServicesIcon, path: '/services' },
   // { label: 'Market Place', icon: navMarketplaceIcon, path: '/marketplace' },
   // { label: 'Companies', icon: navCompaniesIcon, path: '/companies' },
   // { label: 'Products', icon: navProductsIcon, path: '/products' },
@@ -122,7 +123,7 @@ export default function UserMobileBottomNav({
         <button
           type="button"
           className={`ud-mob-bnav-item ${active === 'Opportunity' ? 'active' : ''}`}
-          onClick={() => navigate('/services')}
+          onClick={() => navigate('/opportunities')}
         >
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <circle cx="12" cy="12" r="10" />
@@ -210,6 +211,12 @@ export default function UserMobileBottomNav({
                       <FiHeadphones size={20} color="#FFFFFF" />
                     ) : item.isReferEarn ? (
                       <FiGift size={20} color="#FFFFFF" />
+                    ) : item.isOpportunities ? (
+                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="2.1">
+                        <circle cx="12" cy="12" r="9" />
+                        <circle cx="12" cy="12" r="5" />
+                        <circle cx="12" cy="12" r="1.5" fill="#FFFFFF" />
+                      </svg>
                     ) : (
                       <img src={item.icon} alt={item.label} className="ud-mob-menu-card-icon" />
                     )}
