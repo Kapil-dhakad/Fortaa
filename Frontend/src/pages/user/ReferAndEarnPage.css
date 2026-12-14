@@ -652,6 +652,11 @@
   color: #1E40AF;
 }
 
+.ref-status-pill.processing {
+  background: #EDE9FE;
+  color: #5B21B6;
+}
+
 .ref-status-pill.paid {
   background: #D1FAE5;
   color: #065F46;

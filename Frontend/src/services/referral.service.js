@@ -123,12 +123,25 @@ export async function updateAdminPayoutStatus(payoutId, status, adminNote = '') 
   return data;
 }
 
-export async function updateAdminReferralConfig(levels, minWithdrawal) {
+export async function syncAdminPayoutStatus(payoutId) {
+  const res = await fetch(`${BASE_URL}/admin/payout/${payoutId}/sync`, {
+    method: 'POST',
+    headers: buildAuthHeaders(true),
+    credentials: 'include',
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.message || 'Failed to sync payout status');
+  }
+  return data;
+}
+
+export async function updateAdminReferralConfig(levels, minWithdrawal, autoPayoutEnabled = false) {
   const res = await fetch(`${BASE_URL}/admin/config`, {
     method: 'PUT',
     headers: buildAuthHeaders(true),
     credentials: 'include',
-    body: JSON.stringify({ levels, minWithdrawal }),
+    body: JSON.stringify({ levels, minWithdrawal, autoPayoutEnabled }),
   });
   const data = await res.json();
   if (!res.ok || !data.success) {

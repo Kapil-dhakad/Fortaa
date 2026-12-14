@@ -636,8 +636,11 @@ CREATE TABLE IF NOT EXISTS referral_level_config (
   label VARCHAR(100) NOT NULL,
   is_active BOOLEAN DEFAULT TRUE,
   min_withdrawal NUMERIC(10, 2) DEFAULT 200.00,
+  auto_payout_enabled BOOLEAN DEFAULT FALSE,
   updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+ALTER TABLE referral_level_config ADD COLUMN IF NOT EXISTS auto_payout_enabled BOOLEAN DEFAULT FALSE;
 
 -- Referral Commissions Ledger (Strict 1 payout per source user per level)
 CREATE TABLE IF NOT EXISTS referral_commissions (
@@ -699,6 +702,7 @@ ALTER TABLE payout_requests ADD COLUMN IF NOT EXISTS utr_number VARCHAR(100);
 
 CREATE INDEX IF NOT EXISTS idx_payout_requests_user ON payout_requests(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_payout_requests_status ON payout_requests(status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_payout_requests_gw_id ON payout_requests(gateway_payout_id);
 
 -- Razorpay Payment Orders & Verification Ledger
 CREATE TABLE IF NOT EXISTS payment_orders (

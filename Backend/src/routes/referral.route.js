@@ -8,6 +8,7 @@ const {
   requestWithdrawal,
   getAdminReferralSummary,
   updateAdminPayoutStatus,
+  syncAdminPayoutStatus,
   updateAdminReferralConfig,
 } = require('../controller/referral.controller');
 
@@ -21,6 +22,7 @@ router.post('/withdraw', requestWithdrawal);
 // Admin payout & configuration endpoints
 router.get('/admin/summary', getAdminReferralSummary);
 router.post('/admin/payout/:id/status', updateAdminPayoutStatus);
+router.post('/admin/payout/:id/sync', syncAdminPayoutStatus);
 router.put('/admin/config', updateAdminReferralConfig);
 
 module.exports = router;

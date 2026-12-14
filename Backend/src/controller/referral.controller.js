@@ -10,7 +10,16 @@ const {
   formatNumericMemberId,
   toNumericReferralCode,
 } = require('../services/referral.service');
-const { executeRazorpayXPayout } = require('../services/razorpay.service');
+const {
+  getRazorpayConfig,
+  validatePayoutDestination,
+  fetchRazorpayXPayoutStatus,
+  executeRazorpayXPayout,
+} = require('../services/razorpay.service');
+const {
+  applyGatewayPayoutUpdate,
+  notifyPayoutUser,
+} = require('../services/payoutLifecycle.service');
 
 /**
  * Resolve authenticated user ID from JWT cookie/Authorization header,
@@ -151,7 +160,7 @@ async function getReferralOverview(req, res) {
       db.query(
         `SELECT
            COALESCE(SUM(CASE WHEN status = 'paid' THEN amount ELSE 0 END), 0)::float8 AS total_withdrawn,
-           COALESCE(SUM(CASE WHEN status IN ('pending', 'approved') THEN amount ELSE 0 END), 0)::float8 AS pending_withdrawal
+           COALESCE(SUM(CASE WHEN status IN ('pending', 'approved', 'processing') THEN amount ELSE 0 END), 0)::float8 AS pending_withdrawal
          FROM payout_requests
          WHERE user_id = $1`,
         [userId]
@@ -315,7 +324,9 @@ async function getReferralTransactions(req, res) {
                 COALESCE(processing_fee, 0)::float8 AS processing_fee,
                 COALESCE(net_amount, amount)::float8 AS net_amount,
                 method, upi_id, account_holder,
-                bank_account, ifsc_code, status, admin_note, created_at, processed_at
+                bank_account, ifsc_code, status, admin_note,
+                gateway_provider, gateway_payout_id, gateway_status, utr_number,
+                created_at, processed_at
          FROM payout_requests
          WHERE user_id = $1
          ORDER BY created_at DESC, id DESC
@@ -360,30 +371,28 @@ async function requestWithdrawal(req, res) {
     return res.status(400).json({ success: false, message: 'Enter a valid withdrawal amount.' });
   }
 
-  if (method === 'upi') {
-    if (!upiId || !/^[a-zA-Z0-9._-]+@[a-zA-Z0-9]+$/.test(upiId)) {
-      return res.status(400).json({ success: false, message: 'Please enter a valid UPI ID (e.g. name@upi).' });
-    }
-  } else {
-    if (!accountHolder || !bankAccount || bankAccount.length < 6 || !ifscCode || ifscCode.length < 8) {
-      return res.status(400).json({
-        success: false,
-        message: 'Please enter valid account holder name, bank account number, and IFSC code.',
-      });
-    }
+  const destCheck = validatePayoutDestination({ method, upiId, accountHolder, bankAccount, ifscCode });
+  if (!destCheck.valid) {
+    return res.status(400).json({ success: false, message: destCheck.message });
   }
+
+  let autoTriggered = false;
+  let committedPayout = null;
+  let walletBalanceAfter = 0;
+  let cfgSnapshot = null;
 
   const client = await db.pool.connect();
   try {
     await client.query('BEGIN');
 
-    const { minWithdrawal, withdrawalMultiple, processingFeePercent } = await getReferralConfig(client);
+    const { minWithdrawal, withdrawalMultiple, processingFeePercent, autoPayoutEnabled } = await getReferralConfig(client);
+    cfgSnapshot = { minWithdrawal, withdrawalMultiple, processingFeePercent, autoPayoutEnabled };
     const stepAmt = Number(withdrawalMultiple || DEFAULT_WITHDRAWAL_MULTIPLE);
     const minAmt = Math.max(DEFAULT_MIN_WITHDRAWAL, Number(minWithdrawal || DEFAULT_MIN_WITHDRAWAL));
     const feePct = Number(processingFeePercent ?? DEFAULT_PROCESSING_FEE_PERCENT);
 
     const userRes = await client.query(
-      `SELECT id, name, COALESCE(wallet_balance, 0)::float8 AS wallet_balance
+      `SELECT id, name, email, mobile_number, COALESCE(wallet_balance, 0)::float8 AS wallet_balance
        FROM users
        WHERE id = $1
        FOR UPDATE`,
@@ -395,7 +404,8 @@ async function requestWithdrawal(req, res) {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
 
-    const currentBalance = Number(userRes.rows[0].wallet_balance || 0);
+    const userRow = userRes.rows[0];
+    const currentBalance = Number(userRow.wallet_balance || 0);
 
     if (amount < minAmt) {
       await client.query('ROLLBACK');
@@ -430,7 +440,7 @@ async function requestWithdrawal(req, res) {
        RETURNING wallet_balance::float8 AS wallet_balance`,
       [amount, userId]
     );
-    const newBalance = Number(updRes.rows[0]?.wallet_balance || 0);
+    walletBalanceAfter = Number(updRes.rows[0]?.wallet_balance || 0);
 
     const payoutRes = await client.query(
       `INSERT INTO payout_requests (
@@ -453,7 +463,7 @@ async function requestWithdrawal(req, res) {
       ]
     );
 
-    const payout = payoutRes.rows[0];
+    committedPayout = payoutRes.rows[0];
     const destLabel = method === 'upi' ? upiId : `A/C ••••${bankAccount.slice(-4)}`;
 
     await client.query(
@@ -462,25 +472,81 @@ async function requestWithdrawal(req, res) {
       [
         userId,
         amount,
-        newBalance,
-        payout.id,
+        walletBalanceAfter,
+        committedPayout.id,
         `Withdrawal request to ${destLabel} (${feePercent}% fee: ₹${processingFee.toFixed(2)}, Net payout: ₹${netAmount.toFixed(2)})`,
       ]
     );
 
     await client.query('COMMIT');
 
+    // If Admin enabled instant Auto-Payout & RazorpayX is configured, dispatch outside lock cleanly
+    if (cfgSnapshot.autoPayoutEnabled && getRazorpayConfig().xConfigured) {
+      try {
+        const gw = await executeRazorpayXPayout({
+          payout: committedPayout,
+          user: { id: userRow.id, name: userRow.name, email: userRow.email, phone: userRow.mobile_number },
+        });
+        if (gw.executed) {
+          autoTriggered = true;
+          const nextStatus = gw.status === 'processed' ? 'paid' : 'processing';
+          const gwUpd = await db.query(
+            `UPDATE payout_requests
+             SET status = $1,
+                 gateway_provider = 'razorpayx',
+                 gateway_payout_id = $2,
+                 gateway_status = $3,
+                 utr_number = COALESCE(NULLIF($4, ''), utr_number),
+                 processed_at = NOW()
+             WHERE id = $5
+             RETURNING *`,
+            [nextStatus, gw.payoutId, gw.status, gw.utr || '', committedPayout.id]
+          );
+          committedPayout = gwUpd.rows[0];
+        }
+      } catch (gwErr) {
+        const refundClient = await db.pool.connect();
+        try {
+          await refundClient.query('BEGIN');
+          const lockP = await refundClient.query('SELECT * FROM payout_requests WHERE id = $1 FOR UPDATE', [committedPayout.id]);
+          const refOut = await applyGatewayPayoutUpdate(refundClient, {
+            payoutRow: lockP.rows[0],
+            nextGatewayStatus: 'failed',
+            failureReason: gwErr.message || 'Auto payout failed',
+          });
+          await refundClient.query('COMMIT');
+          if (refOut.notificationMessage) {
+            await notifyPayoutUser(userId, refOut.notificationMessage, committedPayout.id);
+          }
+        } catch (rollbackErr) {
+          await refundClient.query('ROLLBACK');
+          console.error('[autoPayoutRefund Error]:', rollbackErr);
+        } finally {
+          refundClient.release();
+        }
+        return res.status(502).json({
+          success: false,
+          message: `Payout could not be processed (${gwErr.message || 'Gateway error'}). Amount refunded to wallet.`,
+        });
+      }
+    }
+
     return res.status(201).json({
       success: true,
-      message: `Withdrawal request for ₹${amount} submitted! ${feePercent}% processing fee (₹${processingFee.toFixed(2)}) deducted — Net payout: ₹${netAmount.toFixed(2)}.`,
-      walletBalance: newBalance,
+      autoTriggered,
+      message: autoTriggered
+        ? `Withdrawal of ₹${amount} initiated via RazorpayX (Net payout: ₹${committedPayout.net_amount})!`
+        : `Withdrawal request for ₹${amount} submitted! ${feePercent}% processing fee (₹${processingFee.toFixed(2)}) deducted — Net payout: ₹${netAmount.toFixed(2)}.`,
+      walletBalance: walletBalanceAfter,
       feePercent,
       processingFee,
       netAmount,
-      payout,
+      payout: committedPayout,
     });
   } catch (err) {
-    await client.query('ROLLBACK');
+    try {
+      await client.query('ROLLBACK');
+    } catch {}
     console.error('[requestWithdrawal Error]:', err);
     return res.status(500).json({ success: false, message: 'Failed to submit withdrawal request' });
   } finally {
@@ -512,7 +578,7 @@ async function getAdminReferralSummary(req, res) {
     }
 
     const [
-      { levels, minWithdrawal, withdrawalMultiple, processingFeePercent },
+      { levels, minWithdrawal, withdrawalMultiple, processingFeePercent, autoPayoutEnabled },
       commRes,
       sponsoredRes,
       payoutStatsRes,
@@ -527,8 +593,8 @@ async function getAdminReferralSummary(req, res) {
         db.query(`SELECT COUNT(*)::int AS total FROM users WHERE referred_by_user_id IS NOT NULL`),
         db.query(
           `SELECT
-             COUNT(*) FILTER (WHERE status IN ('pending', 'approved'))::int AS pending_count,
-             COALESCE(SUM(amount) FILTER (WHERE status IN ('pending', 'approved')), 0)::float8 AS pending_amount
+             COUNT(*) FILTER (WHERE status IN ('pending', 'approved', 'processing'))::int AS pending_count,
+             COALESCE(SUM(amount) FILTER (WHERE status IN ('pending', 'approved', 'processing')), 0)::float8 AS pending_amount
            FROM payout_requests`
         ),
         db.query(
@@ -538,16 +604,18 @@ async function getAdminReferralSummary(req, res) {
                   COALESCE(p.net_amount, p.amount)::float8 AS net_amount,
                   p.method, p.upi_id,
                   p.account_holder, p.bank_account, p.ifsc_code, p.status,
+                  p.gateway_provider, p.gateway_payout_id, p.gateway_status, p.utr_number,
                   p.admin_note, p.created_at, p.processed_at,
                   u.name AS user_name, u.email AS user_email, u.member_id AS user_member_id,
                   u.mobile_number AS user_mobile
            FROM payout_requests p
            INNER JOIN users u ON u.id = p.user_id
-           ORDER BY CASE WHEN p.status = 'pending' THEN 0 ELSE 1 END, p.created_at DESC
+           ORDER BY CASE WHEN p.status IN ('pending', 'processing') THEN 0 ELSE 1 END, p.created_at DESC
            LIMIT 100`
         ),
       ]);
 
+    const rzpCfg = getRazorpayConfig();
     return res.status(200).json({
       success: true,
       summary: {
@@ -558,6 +626,9 @@ async function getAdminReferralSummary(req, res) {
         minWithdrawal,
         withdrawalMultiple,
         processingFeePercent,
+        autoPayoutEnabled,
+        razorpayXConfigured: rzpCfg.xConfigured,
+        gatewayMode: rzpCfg.mode,
       },
       levels,
       payouts: payoutsRes.rows,
@@ -604,7 +675,7 @@ async function updateAdminPayoutStatus(req, res) {
     }
 
     const payout = payoutRes.rows[0];
-    if (payout.status === 'rejected' || payout.status === 'paid') {
+    if (payout.status === 'rejected' || payout.status === 'paid' || payout.status === 'processing') {
       await client.query('ROLLBACK');
       return res.status(400).json({
         success: false,
@@ -612,10 +683,10 @@ async function updateAdminPayoutStatus(req, res) {
       });
     }
 
-    let gatewayMeta = { mode: 'manual', payoutId: null, status: null, utr: null };
+    let gatewayMeta = { executed: false, mode: 'manual', payoutId: null, status: null, utr: null };
     if (nextStatus === 'paid' && !payout.gateway_payout_id) {
       const userRes = await client.query(
-        'SELECT id, name, email, phone FROM users WHERE id = $1',
+        'SELECT id, name, email, mobile_number AS phone FROM users WHERE id = $1',
         [payout.user_id]
       );
       const payoutResGw = await executeRazorpayXPayout({
@@ -626,6 +697,13 @@ async function updateAdminPayoutStatus(req, res) {
         gatewayMeta = payoutResGw;
       }
     }
+
+    const dbTargetStatus =
+      nextStatus === 'paid' && gatewayMeta.executed
+        ? gatewayMeta.status === 'processed'
+          ? 'paid'
+          : 'processing'
+        : nextStatus;
 
     const updRes = await client.query(
       `UPDATE payout_requests
@@ -639,7 +717,7 @@ async function updateAdminPayoutStatus(req, res) {
        WHERE id = $7
        RETURNING *`,
       [
-        nextStatus,
+        dbTargetStatus,
         adminNote,
         nextStatus === 'paid' ? gatewayMeta.mode : null,
         gatewayMeta.payoutId,
@@ -675,34 +753,97 @@ async function updateAdminPayoutStatus(req, res) {
 
     await client.query('COMMIT');
 
-    try {
-      const feeAmt = Number(payout.processing_fee || 0);
-      const netAmt = Number(payout.net_amount ?? payout.amount ?? 0);
-      const netDetails = feeAmt > 0 ? ` (Net payout: ₹${netAmt} after ₹${feeAmt} fee)` : '';
-      const statusMsg =
-        nextStatus === 'paid'
-          ? `Your withdrawal of ₹${payout.amount}${netDetails} has been paid!`
-          : nextStatus === 'rejected'
-          ? `Your withdrawal request of ₹${payout.amount} was rejected and refunded to your wallet.`
-          : `Your withdrawal request of ₹${payout.amount}${netDetails} has been approved.`;
-      await db.query(
-        `INSERT INTO notifications (user_id, actor_id, actor_name, type, message, ref_id, is_read)
-         VALUES ($1, NULL, 'Fortaa Wallet', 'payout_update', $2, $3, FALSE)`,
-        [payout.user_id, statusMsg, payoutId]
-      );
-    } catch {
-      // Non-blocking notification
-    }
+    const finalPayoutRow = updRes.rows[0];
+    const feeAmt = Number(payout.processing_fee || 0);
+    const netAmt = Number(payout.net_amount ?? payout.amount ?? 0);
+    const netDetails = feeAmt > 0 ? ` (Net payout: ₹${netAmt} after ₹${feeAmt} fee)` : '';
+    const utrSuffix = finalPayoutRow.utr_number ? ` (UTR: ${finalPayoutRow.utr_number})` : '';
+    const statusMsg =
+      dbTargetStatus === 'paid'
+        ? `Your withdrawal of ₹${payout.amount}${netDetails} has been paid${utrSuffix}!`
+        : dbTargetStatus === 'processing'
+        ? `Your withdrawal of ₹${payout.amount}${netDetails} is being processed via RazorpayX.`
+        : dbTargetStatus === 'rejected'
+        ? `Your withdrawal request of ₹${payout.amount} was rejected and refunded to your wallet.`
+        : `Your withdrawal request of ₹${payout.amount}${netDetails} has been approved.`;
+    await notifyPayoutUser(payout.user_id, statusMsg, payoutId);
 
     return res.status(200).json({
       success: true,
-      message: `Payout marked as ${nextStatus}.`,
-      payout: updRes.rows[0],
+      message:
+        dbTargetStatus === 'processing'
+          ? 'Payout initiated via RazorpayX (processing).'
+          : `Payout marked as ${dbTargetStatus}.`,
+      payout: finalPayoutRow,
     });
   } catch (err) {
     await client.query('ROLLBACK');
     console.error('[updateAdminPayoutStatus Error]:', err);
     return res.status(500).json({ success: false, message: 'Failed to update payout status' });
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * POST /api/referrals/admin/payout/:id/sync
+ * Polls RazorpayX payout API to sync live status/UTR or auto-refund reversed/failed payouts.
+ */
+async function syncAdminPayoutStatus(req, res) {
+  if (!db.isDBConnected()) {
+    return res.status(503).json({ success: false, message: 'Database unavailable' });
+  }
+  if (req.headers.authorization && !isAdminAuthorized(req)) {
+    return res.status(403).json({ success: false, message: 'Admin authorization required' });
+  }
+
+  const payoutId = parseInt(req.params.id, 10);
+  if (!payoutId) {
+    return res.status(400).json({ success: false, message: 'Invalid payout ID' });
+  }
+
+  const rowRes = await db.query('SELECT * FROM payout_requests WHERE id = $1', [payoutId]);
+  if (rowRes.rows.length === 0) {
+    return res.status(404).json({ success: false, message: 'Payout request not found' });
+  }
+  const payout = rowRes.rows[0];
+  if (!payout.gateway_payout_id) {
+    return res.status(400).json({ success: false, message: 'No RazorpayX payout ID attached to this request.' });
+  }
+
+  let gwStatus;
+  try {
+    gwStatus = await fetchRazorpayXPayoutStatus(payout.gateway_payout_id);
+  } catch (err) {
+    return res.status(err.statusCode || 502).json({
+      success: false,
+      message: err.message || 'Unable to fetch status from RazorpayX',
+    });
+  }
+
+  const client = await db.pool.connect();
+  try {
+    await client.query('BEGIN');
+    const lockedRes = await client.query('SELECT * FROM payout_requests WHERE id = $1 FOR UPDATE', [payoutId]);
+    const outcome = await applyGatewayPayoutUpdate(client, {
+      payoutRow: lockedRes.rows[0],
+      nextGatewayStatus: gwStatus.status,
+      utrNumber: gwStatus.utr,
+      failureReason: gwStatus.failureReason,
+    });
+    await client.query('COMMIT');
+    if (outcome.changed && outcome.notificationMessage) {
+      await notifyPayoutUser(payout.user_id, outcome.notificationMessage, payoutId);
+    }
+    return res.status(200).json({
+      success: true,
+      message: `Synced from RazorpayX: ${gwStatus.status}${gwStatus.utr ? ` (UTR: ${gwStatus.utr})` : ''}.`,
+      payout: outcome.payout,
+    });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    console.error('[syncAdminPayoutStatus Error]:', err);
+    return res.status(500).json({ success: false, message: 'Failed to sync payout status' });
   } finally {
     client.release();
   }
@@ -757,8 +898,11 @@ async function updateAdminReferralConfig(req, res) {
     }
 
     await client.query(
-      `UPDATE referral_level_config SET min_withdrawal = $1, updated_at = NOW()`,
-      [minWithdrawal]
+      `UPDATE referral_level_config
+       SET min_withdrawal = $1,
+           auto_payout_enabled = COALESCE($2, auto_payout_enabled),
+           updated_at = NOW()`,
+      [minWithdrawal, typeof req.body?.autoPayoutEnabled === 'boolean' ? req.body.autoPayoutEnabled : null]
     );
 
     await client.query('COMMIT');
@@ -853,5 +997,6 @@ module.exports = {
   requestWithdrawal,
   getAdminReferralSummary,
   updateAdminPayoutStatus,
+  syncAdminPayoutStatus,
   updateAdminReferralConfig,
 };

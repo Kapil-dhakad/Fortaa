@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import toast from 'react-hot-toast';
-import { FiX, FiGift, FiCheck, FiCheckCircle, FiXCircle, FiSave } from 'react-icons/fi';
+import { FiX, FiGift, FiCheck, FiCheckCircle, FiXCircle, FiSave, FiRefreshCw } from 'react-icons/fi';
 import {
   fetchAdminReferralSummary,
   updateAdminPayoutStatus,
+  syncAdminPayoutStatus,
   updateAdminReferralConfig,
 } from '../../services/referral.service';
 
@@ -17,9 +18,13 @@ export default function AdminReferralPayoutsModal({ isOpen, onClose }) {
     minWithdrawal: 200,
     withdrawalMultiple: 200,
     processingFeePercent: 5,
+    autoPayoutEnabled: false,
+    razorpayXConfigured: false,
+    gatewayMode: 'unconfigured',
   });
   const [levels, setLevels] = useState([]);
   const [minWithdrawal, setMinWithdrawal] = useState('200');
+  const [autoPayoutEnabled, setAutoPayoutEnabled] = useState(false);
   const [payouts, setPayouts] = useState([]);
   const [savingConfig, setSavingConfig] = useState(false);
   const [busyPayoutId, setBusyPayoutId] = useState(null);
@@ -31,6 +36,7 @@ export default function AdminReferralPayoutsModal({ isOpen, onClose }) {
       setSummary(data.summary || {});
       setLevels(data.levels || []);
       setMinWithdrawal(String(data.summary?.minWithdrawal || data.levels?.[0]?.min_withdrawal || 200));
+      setAutoPayoutEnabled(Boolean(data.summary?.autoPayoutEnabled));
       setPayouts(data.payouts || []);
     } catch (err) {
       toast.error(err.message || 'Failed to load referral summary');
@@ -48,6 +54,7 @@ export default function AdminReferralPayoutsModal({ isOpen, onClose }) {
         setSummary(data.summary || {});
         setLevels(data.levels || []);
         setMinWithdrawal(String(data.summary?.minWithdrawal || data.levels?.[0]?.min_withdrawal || 200));
+        setAutoPayoutEnabled(Boolean(data.summary?.autoPayoutEnabled));
         setPayouts(data.payouts || []);
       })
       .catch((err) => {
@@ -72,7 +79,7 @@ export default function AdminReferralPayoutsModal({ isOpen, onClose }) {
     }
     setSavingConfig(true);
     try {
-      await updateAdminReferralConfig(levels, minVal);
+      await updateAdminReferralConfig(levels, minVal, autoPayoutEnabled);
       toast.success('5-Level commission settings saved!');
       await refreshSummary();
     } catch (err) {
@@ -90,6 +97,19 @@ export default function AdminReferralPayoutsModal({ isOpen, onClose }) {
       await refreshSummary();
     } catch (err) {
       toast.error(err.message || 'Action failed');
+    } finally {
+      setBusyPayoutId(null);
+    }
+  };
+
+  const handleSyncPayout = async (payoutId) => {
+    setBusyPayoutId(payoutId);
+    try {
+      const res = await syncAdminPayoutStatus(payoutId);
+      toast.success(res.message);
+      await refreshSummary();
+    } catch (err) {
+      toast.error(err.message || 'Sync failed');
     } finally {
       setBusyPayoutId(null);
     }
@@ -252,7 +272,20 @@ export default function AdminReferralPayoutsModal({ isOpen, onClose }) {
               ))}
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 12.5, fontWeight: 600, color: '#334155', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={autoPayoutEnabled}
+                  onChange={(e) => setAutoPayoutEnabled(e.target.checked)}
+                />
+                <span>
+                  Instant Auto-Payout via RazorpayX{' '}
+                  <span style={{ color: summary.razorpayXConfigured ? '#059669' : '#B45309', fontWeight: 700 }}>
+                    ({summary.razorpayXConfigured ? `RazorpayX ${String(summary.gatewayMode || 'test').toUpperCase()} Active` : 'Manual Mode — set RAZORPAYX_ACCOUNT_NUMBER to enable'})
+                  </span>
+                </span>
+              </label>
               <button
                 type="submit"
                 disabled={savingConfig}
@@ -327,7 +360,33 @@ export default function AdminReferralPayoutsModal({ isOpen, onClose }) {
                         {p.gateway_provider ? ` · Via ${p.gateway_provider.toUpperCase()}` : ''}
                         {p.utr_number ? ` · UTR: ${p.utr_number}` : ''} · {p.user_email}
                       </div>
+                      {p.admin_note && (
+                        <div style={{ fontSize: 11.5, color: '#64748B', marginTop: 2 }}>Note: {p.admin_note}</div>
+                      )}
                     </div>
+
+                    {p.status === 'processing' && p.gateway_payout_id && (
+                      <button
+                        type="button"
+                        disabled={busyPayoutId === p.id}
+                        onClick={() => handleSyncPayout(p.id)}
+                        style={{
+                          border: '1px solid #C4B5FD',
+                          background: '#F5F3FF',
+                          color: '#5A2CE4',
+                          padding: '6px 11px',
+                          borderRadius: 8,
+                          fontSize: 12,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                        }}
+                      >
+                        <FiRefreshCw size={13} /> Sync Status
+                      </button>
+                    )}
 
                     {(p.status === 'pending' || p.status === 'approved') && (
                       <div style={{ display: 'flex', gap: 8 }}>

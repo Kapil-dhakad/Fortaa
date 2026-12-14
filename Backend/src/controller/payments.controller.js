@@ -12,6 +12,7 @@ const {
   verifyRazorpayPaymentSignature,
   verifyRazorpayWebhookSignature,
 } = require('../services/razorpay.service');
+const { applyGatewayPayoutUpdate, notifyPayoutUser } = require('../services/payoutLifecycle.service');
 
 function escapeHtml(str) {
   return String(str || '')
@@ -675,6 +676,42 @@ async function handleRazorpayWebhook(req, res) {
          WHERE razorpay_order_id = $2`,
         [paymentEntity?.error_description || 'Payment failed', orderId]
       );
+    } else if (['payout.processed', 'payout.reversed', 'payout.failed', 'payout.rejected'].includes(event)) {
+      const payoutEntity = req.body?.payload?.payout?.entity;
+      const gwPayoutId = payoutEntity?.id;
+      if (gwPayoutId) {
+        let notifyInfo = null;
+        const client = await db.pool.connect();
+        try {
+          await client.query('BEGIN');
+          const pRes = await client.query(
+            'SELECT * FROM payout_requests WHERE gateway_payout_id = $1 FOR UPDATE',
+            [gwPayoutId]
+          );
+          if (pRes.rows.length > 0) {
+            const pRow = pRes.rows[0];
+            const nextGwStatus = event.replace('payout.', '');
+            const outcome = await applyGatewayPayoutUpdate(client, {
+              payoutRow: pRow,
+              nextGatewayStatus: nextGwStatus,
+              utrNumber: payoutEntity?.utr || null,
+              failureReason: payoutEntity?.failure_reason || payoutEntity?.status_details?.description || '',
+            });
+            if (outcome.changed && outcome.notificationMessage) {
+              notifyInfo = { userId: pRow.user_id, message: outcome.notificationMessage, payoutId: pRow.id };
+            }
+          }
+          await client.query('COMMIT');
+        } catch (e) {
+          await client.query('ROLLBACK');
+          throw e;
+        } finally {
+          client.release();
+        }
+        if (notifyInfo) {
+          await notifyPayoutUser(notifyInfo.userId, notifyInfo.message, notifyInfo.payoutId);
+        }
+      }
     }
 
     return res.status(200).json({ success: true });

@@ -129,11 +129,14 @@ async function getReferralConfig(executor = db) {
       minWithdrawal: DEFAULT_MIN_WITHDRAWAL,
       withdrawalMultiple: DEFAULT_WITHDRAWAL_MULTIPLE,
       processingFeePercent: DEFAULT_PROCESSING_FEE_PERCENT,
+      autoPayoutEnabled: false,
     };
   }
 
   const res = await executor.query(
-    `SELECT level, amount::float8 AS amount, label, is_active, min_withdrawal::float8 AS min_withdrawal
+    `SELECT level, amount::float8 AS amount, label, is_active,
+            min_withdrawal::float8 AS min_withdrawal,
+            COALESCE(auto_payout_enabled, FALSE) AS auto_payout_enabled
      FROM referral_level_config
      ORDER BY level ASC`
   );
@@ -144,6 +147,7 @@ async function getReferralConfig(executor = db) {
       minWithdrawal: DEFAULT_MIN_WITHDRAWAL,
       withdrawalMultiple: DEFAULT_WITHDRAWAL_MULTIPLE,
       processingFeePercent: DEFAULT_PROCESSING_FEE_PERCENT,
+      autoPayoutEnabled: false,
     };
   }
 
@@ -151,6 +155,7 @@ async function getReferralConfig(executor = db) {
     DEFAULT_MIN_WITHDRAWAL,
     Number(res.rows[0]?.min_withdrawal || DEFAULT_MIN_WITHDRAWAL)
   );
+  const autoPayoutEnabled = Boolean(res.rows[0]?.auto_payout_enabled);
 
   return {
     levels: res.rows.map((r) => ({
@@ -163,6 +168,7 @@ async function getReferralConfig(executor = db) {
     minWithdrawal,
     withdrawalMultiple: DEFAULT_WITHDRAWAL_MULTIPLE,
     processingFeePercent: DEFAULT_PROCESSING_FEE_PERCENT,
+    autoPayoutEnabled,
   };
 }
 

@@ -127,6 +127,49 @@ function verifyRazorpayWebhookSignature(rawBody, signatureHeader) {
 }
 
 /**
+ * Validates UPI ID or Bank Account + IFSC syntax strictly before accepting payout requests.
+ */
+function validatePayoutDestination({ method, upiId = '', accountHolder = '', bankAccount = '', ifscCode = '' }) {
+  if (method === 'upi') {
+    const cleanUpi = String(upiId || '').trim();
+    if (!cleanUpi || !/^[a-zA-Z0-9._-]{2,}@[a-zA-Z0-9.-]{2,}$/.test(cleanUpi)) {
+      return { valid: false, message: 'Please enter a valid UPI ID (e.g. name@okicici or 98xxxx@ybl).' };
+    }
+    return { valid: true };
+  }
+
+  const holder = String(accountHolder || '').trim();
+  const acct = String(bankAccount || '').trim();
+  const ifsc = String(ifscCode || '').trim().toUpperCase();
+  if (!holder || holder.length < 2) {
+    return { valid: false, message: 'Please enter a valid account holder name.' };
+  }
+  if (!/^\d{9,18}$/.test(acct)) {
+    return { valid: false, message: 'Bank account number must be 9 to 18 digits.' };
+  }
+  if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)) {
+    return { valid: false, message: 'Please enter a valid 11-character IFSC code (e.g. HDFC0001234).' };
+  }
+  return { valid: true };
+}
+
+/**
+ * Fetches latest payout status & UTR from RazorpayX.
+ */
+async function fetchRazorpayXPayoutStatus(payoutId) {
+  if (!payoutId) throw new Error('Gateway payout ID is required');
+  const res = await callRazorpayApi(`/payouts/${encodeURIComponent(payoutId)}`, {
+    method: 'GET',
+  });
+  return {
+    id: res.id,
+    status: String(res.status || 'processing').toLowerCase(),
+    utr: res.utr || null,
+    failureReason: res.failure_reason || res.status_details?.description || '',
+  };
+}
+
+/**
  * Executes an automated UPI or IMPS/NEFT bank payout via RazorpayX.
  * Requires RAZORPAYX_ACCOUNT_NUMBER alongside RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET.
  */
@@ -205,5 +248,7 @@ module.exports = {
   createRazorpayOrder,
   verifyRazorpayPaymentSignature,
   verifyRazorpayWebhookSignature,
+  validatePayoutDestination,
+  fetchRazorpayXPayoutStatus,
   executeRazorpayXPayout,
 };

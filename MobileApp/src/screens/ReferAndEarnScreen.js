@@ -578,6 +578,8 @@ export default function ReferAndEarnScreen({
                         <Text style={styles.darkRowSub}>
                           {String(p.status).toUpperCase()} · {formatDate(p.created_at)}
                           {pFee > 0 ? ` · Fee (${p.fee_percent || 5}%): ₹${pFee.toFixed(0)} · Net: ₹${pNet.toFixed(0)}` : ''}
+                          {p.utr_number ? ` · UTR: ${p.utr_number}` : ''}
+                          {p.admin_note ? ` · ${p.admin_note}` : ''}
                         </Text>
                       </View>
                       <Text style={[styles.darkAmt, { color: '#FDE047' }]}>₹{Number(p.amount).toFixed(0)}</Text>

@@ -582,6 +582,8 @@ export default function ReferAndEarnPage() {
                               <span>
                                 Requested {formatDate(p.created_at)}
                                 {pFee > 0 ? ` · Fee (${p.fee_percent || 5}%): ₹${pFee.toFixed(2)} · Net: ₹${pNet.toFixed(2)}` : ''}
+                                {p.utr_number ? ` · UTR: ${p.utr_number}` : ''}
+                                {p.gateway_provider ? ` · Via ${p.gateway_provider.toUpperCase()}` : ''}
                                 {p.admin_note ? ` · Note: ${p.admin_note}` : ''}
                               </span>
                             </div>
