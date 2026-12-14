@@ -50,6 +50,7 @@ const footerColumns = [
       { name: 'Contact', href: '/about#contact', isRoute: true },
       { name: 'Privacy Policy', href: '/privacy-policy', isRoute: true },
       { name: 'Terms & Conditions', href: '/terms', isRoute: true },
+      { name: 'Refund & Cancellation Policy', href: '/refund-policy', isRoute: true },
       { name: 'Cookie Policy', href: '/cookie-policy', isRoute: true },
       { name: 'Disclaimer', href: '/disclaimer', isRoute: true },
       { name: 'Delete Account', href: '/delete-account', isRoute: true },

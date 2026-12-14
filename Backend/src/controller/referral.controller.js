@@ -10,6 +10,7 @@ const {
   formatNumericMemberId,
   toNumericReferralCode,
 } = require('../services/referral.service');
+const { executeRazorpayXPayout } = require('../services/razorpay.service');
 
 /**
  * Resolve authenticated user ID from JWT cookie/Authorization header,
@@ -611,14 +612,41 @@ async function updateAdminPayoutStatus(req, res) {
       });
     }
 
+    let gatewayMeta = { mode: 'manual', payoutId: null, status: null, utr: null };
+    if (nextStatus === 'paid' && !payout.gateway_payout_id) {
+      const userRes = await client.query(
+        'SELECT id, name, email, phone FROM users WHERE id = $1',
+        [payout.user_id]
+      );
+      const payoutResGw = await executeRazorpayXPayout({
+        payout,
+        user: userRes.rows[0] || null,
+      });
+      if (payoutResGw.executed) {
+        gatewayMeta = payoutResGw;
+      }
+    }
+
     const updRes = await client.query(
       `UPDATE payout_requests
        SET status = $1,
            admin_note = COALESCE(NULLIF($2, ''), admin_note),
+           gateway_provider = COALESCE($3, gateway_provider),
+           gateway_payout_id = COALESCE($4, gateway_payout_id),
+           gateway_status = COALESCE($5, gateway_status),
+           utr_number = COALESCE($6, utr_number),
            processed_at = NOW()
-       WHERE id = $3
+       WHERE id = $7
        RETURNING *`,
-      [nextStatus, adminNote, payoutId]
+      [
+        nextStatus,
+        adminNote,
+        nextStatus === 'paid' ? gatewayMeta.mode : null,
+        gatewayMeta.payoutId,
+        gatewayMeta.status,
+        gatewayMeta.utr,
+        payoutId,
+      ]
     );
 
     if (nextStatus === 'rejected') {

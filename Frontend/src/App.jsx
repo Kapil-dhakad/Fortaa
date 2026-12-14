@@ -185,6 +185,8 @@ export default function App() {
           <Route path="/privacy-policy" element={<LegalPage docKey="privacy" />} />
           <Route path="/privacy" element={<LegalPage docKey="privacy" />} />
           <Route path="/cookie-policy" element={<LegalPage docKey="cookie" />} />
+          <Route path="/refund-policy" element={<LegalPage docKey="refund" />} />
+          <Route path="/refund-and-cancellation" element={<LegalPage docKey="refund" />} />
           <Route path="/disclaimer" element={<LegalPage docKey="disclaimer" />} />
           <Route path="/delete-account" element={<DeleteAccountPage />} />
           <Route path="/login" element={<LoginPage />} />

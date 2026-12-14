@@ -41,6 +41,7 @@ import {
   addServiceReviewApi,
   createServiceOfferingApi,
 } from '../../services/dashboard.service';
+import { processWebPayment, parsePriceToInr } from '../../services/payment.service';
 import userAvatarImg from '../../assets/dashboard/user_avatar_rahul.png';
 import './ServiceProviderProfilePage.css';
 import './ServicesPage.css';
@@ -166,14 +167,27 @@ export default function ServiceProviderProfilePage() {
     }
     setBookingSubmitting(true);
     try {
-      await bookServiceOfferingApi({
+      const payload = {
         providerId: provider.id,
         offeringId: bookingService.id,
         serviceTitle: bookingService.title,
         userId: currentUserId,
+        quotedPrice: bookingService.price || '',
         ...bookingForm,
+      };
+      const outcome = await processWebPayment({
+        orderPayload: { entityType: 'service_booking', ...payload },
+        onDirectFree: () => bookServiceOfferingApi(payload),
       });
-      toast.success(`Booking requested for "${bookingService.title}"! 🎉`);
+      if (outcome.cancelled) {
+        toast('Payment cancelled.');
+        return;
+      }
+      toast.success(
+        outcome.mode === 'razorpay'
+          ? `Payment verified & "${bookingService.title}" booked!`
+          : `Booking requested for "${bookingService.title}"!`
+      );
       setBookingService(null);
       setBookingForm((p) => ({ ...p, preferredDate: '', notes: '' }));
     } catch (err) {
@@ -958,7 +972,11 @@ export default function ServiceProviderProfilePage() {
                     Cancel
                   </button>
                   <button type="submit" className="srv-btn-primary" disabled={bookingSubmitting}>
-                    {bookingSubmitting ? 'Confirming...' : 'Confirm Booking'}
+                    {bookingSubmitting
+                      ? 'Processing...'
+                      : parsePriceToInr(bookingService?.price) > 0
+                      ? `Pay ${bookingService.price} & Book`
+                      : 'Confirm Booking'}
                   </button>
                 </div>
               </form>

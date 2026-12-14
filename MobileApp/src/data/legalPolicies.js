@@ -636,11 +636,61 @@ export const LEGAL_DOCUMENTS = {
     ],
     closingNote: 'Promote Independently. Connect Responsibly. Grow Professionally.',
   },
+
+  refund: {
+    key: 'refund',
+    title: 'REFUND, CANCELLATION & SERVICE DELIVERY POLICY',
+    shortTitle: 'Refund Policy',
+    subtitle: 'Clear guidelines for Service Bookings, Paid Opportunities, Cancellations, and Refunds',
+    lastUpdated: 'December 14, 2026',
+    intro: [
+      'This Refund, Cancellation & Service Delivery Policy governs all paid transactions made on Fortaa (https://fortaa.com/), owned and operated by Ranax Private Limited, including Service Marketplace bookings and Paid Opportunities / Event registrations.',
+    ],
+    sections: [
+      {
+        heading: '1. Nature of Services & Digital Delivery (No Physical Shipping)',
+        paragraphs: [
+          'Fortaa is a digital networking, business services marketplace, and opportunity discovery platform. We do not sell or ship physical goods directly through the platform.',
+          'Upon successful online payment via UPI, Credit/Debit Card, or NetBanking, booking confirmation or opportunity registration access is delivered digitally in real time inside your Fortaa account.',
+        ],
+      },
+      {
+        heading: '2. Service Marketplace Booking Cancellations & Refunds',
+        bullets: [
+          'Full Refund (Before Work Begins): If you cancel a paid service booking before the service provider accepts or starts work (within 24 hours of payment), you are eligible for a 100% refund.',
+          'Provider Non-Delivery or Cancellation: If a service provider cancels a booking or fails to initiate delivery within the agreed schedule, a full 100% refund will be processed automatically.',
+          'In-Progress or Completed Services: Partial or milestone-based refunds are reviewed case-by-case within 48 hours of raising a support ticket.',
+        ],
+      },
+      {
+        heading: '3. Paid Opportunities & Event Registrations',
+        bullets: [
+          'Host Cancellation: If a paid event or opportunity is cancelled or rescheduled by the organizer without an acceptable alternative date, 100% of the registration fee will be refunded.',
+          'User Cancellation: Cancellations requested at least 48 hours prior to a scheduled paid session are eligible for a full refund unless explicitly marked non-refundable.',
+        ],
+      },
+      {
+        heading: '4. Refund Processing Timeline',
+        paragraphs: [
+          'Approved refunds are initiated within 2 business days and credited back to your original payment method (UPI, Card, or Bank Account) within 5–7 business days depending on your bank.',
+        ],
+      },
+      {
+        heading: '5. Contact Support',
+        paragraphs: [
+          'Email: support@fortaa.com',
+          'Registered Office: 403, 4th Floor, Shared Ji Avenue, Ratnalok Colony, Near Medanta, Vijay Nagar, Indore, Madhya Pradesh, India.',
+        ],
+      },
+    ],
+    closingNote: 'Transparent Payments. Secure Escrow Protection. Trusted Community.',
+  },
 };
 
 export const LEGAL_TABS = [
   { key: 'privacy', label: 'Privacy Policy' },
   { key: 'terms', label: 'Terms & Conditions' },
+  { key: 'refund', label: 'Refund Policy' },
   { key: 'about', label: 'About Fortaa' },
   { key: 'cookie', label: 'Cookie Policy' },
   { key: 'disclaimer', label: 'Disclaimer' },

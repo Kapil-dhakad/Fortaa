@@ -29,6 +29,7 @@ import {
   bookServiceOfferingApi,
   getServiceConversationsApi,
 } from '../services/api';
+import { processMobilePayment, parsePriceToInr } from '../services/payment';
 
 function showNotice(title, message) {
   if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.alert === 'function') {
@@ -213,15 +214,30 @@ export default function ServicesScreen({
     }
     setBookingBusy(true);
     try {
-      await bookServiceOfferingApi({
+      const payload = {
         providerId: selectedProv.id,
         offeringId: bookingItem.id,
         serviceTitle: bookingItem.title,
         userId: currentUserId,
+        quotedPrice: bookingItem.price || '',
+        customerEmail: user?.email || '',
         ...bookingForm,
+      };
+      const outcome = await processMobilePayment({
+        orderPayload: { entityType: 'service_booking', ...payload },
+        onDirectFree: () => bookServiceOfferingApi(payload),
       });
+      if (outcome.cancelled) {
+        showNotice('Payment Cancelled', 'Your booking was not placed.');
+        return;
+      }
       setBookingItem(null);
-      showNotice('Booking Confirmed 🎉', `Requested "${bookingItem.title}" with ${selectedProv.name}.`);
+      showNotice(
+        outcome.mode === 'razorpay' ? 'Payment Verified 🎉' : 'Booking Confirmed 🎉',
+        outcome.mode === 'razorpay'
+          ? `Paid & booked "${bookingItem.title}" with ${selectedProv.name}.`
+          : `Requested "${bookingItem.title}" with ${selectedProv.name}.`
+      );
     } catch (err) {
       showNotice('Error', err.message || 'Could not confirm booking.');
     } finally {
@@ -673,7 +689,13 @@ export default function ServicesScreen({
                     onChangeText={(t) => setBookingForm((p) => ({ ...p, notes: t }))}
                   />
                   <TouchableOpacity style={styles.fullPurpleBtn} disabled={bookingBusy} onPress={handleBookConfirm}>
-                    <Text style={styles.fullPurpleText}>{bookingBusy ? 'Booking...' : 'Confirm Booking'}</Text>
+                    <Text style={styles.fullPurpleText}>
+                      {bookingBusy
+                        ? 'Processing...'
+                        : parsePriceToInr(bookingItem?.price) > 0
+                        ? `Pay ${bookingItem.price} & Book`
+                        : 'Confirm Booking'}
+                    </Text>
                   </TouchableOpacity>
                 </View>
               </View>

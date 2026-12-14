@@ -323,7 +323,9 @@ export default function AdminReferralPayoutsModal({ isOpen, onClose }) {
                           : `Bank: ${p.account_holder} | A/C: ${p.bank_account} | IFSC: ${p.ifsc_code}`}
                       </div>
                       <div style={{ fontSize: 11.5, color: '#475569', marginTop: 2 }}>
-                        Status: <strong style={{ textTransform: 'uppercase' }}>{p.status}</strong> · {p.user_email}
+                        Status: <strong style={{ textTransform: 'uppercase' }}>{p.status}</strong>
+                        {p.gateway_provider ? ` · Via ${p.gateway_provider.toUpperCase()}` : ''}
+                        {p.utr_number ? ` · UTR: ${p.utr_number}` : ''} · {p.user_email}
                       </div>
                     </div>
 

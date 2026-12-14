@@ -16,6 +16,7 @@ const supportRouter = require('./routes/support.route');
 const accountTypeRouter = require('./routes/accountType.route');
 const referralRouter = require('./routes/referral.route');
 const adsRouter = require('./routes/ads.route');
+const paymentsRouter = require('./routes/payments.route');
 const { getAdsTxt, getAppAdsTxt } = require('./controller/ads.controller');
 const compression = require('compression');
 
@@ -31,7 +32,14 @@ app.use(
   })
 );
 
-app.use(express.json({ limit: '50mb' }));
+app.use(
+  express.json({
+    limit: '50mb',
+    verify: (req, _res, buf) => {
+      req.rawBody = buf;
+    },
+  })
+);
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 app.use(cookieParser());
 
@@ -49,6 +57,7 @@ app.use('/api/support', supportRouter);
 app.use('/api/account-types', accountTypeRouter);
 app.use('/api/referrals', referralRouter);
 app.use('/api/ads', adsRouter);
+app.use('/api/payments', paymentsRouter);
 
 // Dynamic Google AdSense / AdMob verification files
 app.get('/ads.txt', getAdsTxt);

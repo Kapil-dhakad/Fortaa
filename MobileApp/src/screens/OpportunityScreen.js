@@ -25,6 +25,7 @@ import {
   toggleOpportunityInterestApi,
   createOpportunityApi,
 } from '../services/api';
+import { processMobilePayment } from '../services/payment';
 
 function showNotice(title, message) {
   if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.alert === 'function') {
@@ -245,6 +246,40 @@ export default function OpportunityScreen({
     if (!opp?.id || interestBusy) return;
     setInterestBusy(true);
     try {
+      if (!isItemFree(opp) && !opp.is_interested) {
+        const outcome = await processMobilePayment({
+          orderPayload: {
+            entityType: 'opportunity',
+            opportunityId: opp.id,
+            userId: currentUserId,
+            customerName: user?.name || '',
+            customerEmail: user?.email || '',
+            customerPhone: user?.mobile || user?.phone || '',
+          },
+          onDirectFree: () => toggleOpportunityInterestApi(opp.id, currentUserId),
+        });
+        if (outcome.cancelled) {
+          showNotice('Payment Cancelled', 'Registration was not completed.');
+          return;
+        }
+        const paidResult = outcome.mode === 'razorpay' ? outcome.verified?.entityResult : outcome.result;
+        const nextCount = paidResult?.interested_count ?? (Number(opp.interested_count) || 0) + 1;
+        setOpportunities((prev) =>
+          prev.map((it) =>
+            Number(it.id) === Number(opp.id)
+              ? { ...it, is_interested: true, interested_count: nextCount }
+              : it
+          )
+        );
+        setSelectedOpp((prev) =>
+          prev && Number(prev.id) === Number(opp.id)
+            ? { ...prev, is_interested: true, interested_count: nextCount }
+            : prev
+        );
+        showNotice('Payment Verified 🎉', `You have successfully joined "${opp.title}".`);
+        return;
+      }
+
       const res = await toggleOpportunityInterestApi(opp.id, currentUserId);
       setOpportunities((prev) =>
         prev.map((it) =>
@@ -1021,7 +1056,11 @@ export default function OpportunityScreen({
                   style={styles.detailInterestBtn}
                 >
                   <Text style={styles.detailInterestText}>
-                    {selectedOpp.is_interested ? 'Joined Opportunity ✓' : 'Join Opportunity →'}
+                    {selectedOpp.is_interested
+                      ? 'Joined Opportunity ✓'
+                      : !isItemFree(selectedOpp)
+                      ? `Pay ₹${selectedOpp.price || selectedOpp.price_amount} & Join →`
+                      : 'Join Opportunity →'}
                   </Text>
                 </LinearGradient>
               </TouchableOpacity>

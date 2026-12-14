@@ -692,9 +692,52 @@ CREATE TABLE IF NOT EXISTS payout_requests (
 ALTER TABLE payout_requests ADD COLUMN IF NOT EXISTS fee_percent NUMERIC(5, 2) DEFAULT 5.00;
 ALTER TABLE payout_requests ADD COLUMN IF NOT EXISTS processing_fee NUMERIC(10, 2) DEFAULT 0.00;
 ALTER TABLE payout_requests ADD COLUMN IF NOT EXISTS net_amount NUMERIC(10, 2);
+ALTER TABLE payout_requests ADD COLUMN IF NOT EXISTS gateway_provider VARCHAR(40);
+ALTER TABLE payout_requests ADD COLUMN IF NOT EXISTS gateway_payout_id VARCHAR(120);
+ALTER TABLE payout_requests ADD COLUMN IF NOT EXISTS gateway_status VARCHAR(40);
+ALTER TABLE payout_requests ADD COLUMN IF NOT EXISTS utr_number VARCHAR(100);
 
 CREATE INDEX IF NOT EXISTS idx_payout_requests_user ON payout_requests(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_payout_requests_status ON payout_requests(status, created_at DESC);
+
+-- Razorpay Payment Orders & Verification Ledger
+CREATE TABLE IF NOT EXISTS payment_orders (
+  id SERIAL PRIMARY KEY,
+  order_uid VARCHAR(64) UNIQUE NOT NULL,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  entity_type VARCHAR(40) NOT NULL,
+  entity_id INTEGER,
+  provider_id INTEGER,
+  amount_paise INTEGER NOT NULL,
+  amount_inr NUMERIC(12, 2) NOT NULL,
+  currency VARCHAR(10) DEFAULT 'INR',
+  gateway VARCHAR(30) DEFAULT 'razorpay',
+  razorpay_order_id VARCHAR(120),
+  razorpay_payment_id VARCHAR(120),
+  razorpay_signature VARCHAR(255),
+  status VARCHAR(30) DEFAULT 'created',
+  receipt VARCHAR(80),
+  return_url TEXT,
+  metadata JSONB DEFAULT '{}'::jsonb,
+  failure_reason TEXT,
+  paid_at TIMESTAMP WITH TIME ZONE,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_payment_orders_user ON payment_orders(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_payment_orders_rzp_order ON payment_orders(razorpay_order_id);
+CREATE INDEX IF NOT EXISTS idx_payment_orders_status ON payment_orders(status, created_at DESC);
+
+ALTER TABLE service_bookings ADD COLUMN IF NOT EXISTS payment_status VARCHAR(30) DEFAULT 'unpaid';
+ALTER TABLE service_bookings ADD COLUMN IF NOT EXISTS payment_order_id INTEGER REFERENCES payment_orders(id) ON DELETE SET NULL;
+ALTER TABLE service_bookings ADD COLUMN IF NOT EXISTS razorpay_payment_id VARCHAR(120);
+ALTER TABLE service_bookings ADD COLUMN IF NOT EXISTS paid_amount NUMERIC(10, 2) DEFAULT 0;
+
+ALTER TABLE opportunity_interests ADD COLUMN IF NOT EXISTS payment_status VARCHAR(30) DEFAULT 'free';
+ALTER TABLE opportunity_interests ADD COLUMN IF NOT EXISTS payment_order_id INTEGER REFERENCES payment_orders(id) ON DELETE SET NULL;
+ALTER TABLE opportunity_interests ADD COLUMN IF NOT EXISTS razorpay_payment_id VARCHAR(120);
+ALTER TABLE opportunity_interests ADD COLUMN IF NOT EXISTS paid_amount NUMERIC(10, 2) DEFAULT 0;
 
 -- Global Google AdMob / AdSense & Sponsored Ads Configuration (Singleton id=1)
 CREATE TABLE IF NOT EXISTS ad_settings (

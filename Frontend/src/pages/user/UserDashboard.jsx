@@ -2310,6 +2310,8 @@ export default function UserDashboard() {
                 <span>|</span>
                 <a href="/terms" onClick={(e) => { e.preventDefault(); navigate('/terms'); }}>Terms &amp; Conditions</a>
                 <span>|</span>
+                <a href="/refund-policy" onClick={(e) => { e.preventDefault(); navigate('/refund-policy'); }}>Refund Policy</a>
+                <span>|</span>
                 <a href="/disclaimer" onClick={(e) => { e.preventDefault(); navigate('/disclaimer'); }}>Disclaimer</a>
                 <span>|</span>
                 <a href="/support" onClick={(e) => { e.preventDefault(); navigate('/support'); }}>Help Center</a>

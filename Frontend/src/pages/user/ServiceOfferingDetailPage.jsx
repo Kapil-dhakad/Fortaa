@@ -22,6 +22,7 @@ import {
   fetchServiceProviderDetailApi,
   bookServiceOfferingApi,
 } from '../../services/dashboard.service';
+import { processWebPayment, parsePriceToInr } from '../../services/payment.service';
 import userAvatarImg from '../../assets/dashboard/user_avatar_rahul.png';
 import './ServiceOfferingDetailPage.css';
 import './ServicesPage.css';
@@ -120,7 +121,7 @@ export default function ServiceOfferingDetailPage() {
     setBookingSubmitting(true);
     try {
       const priceLabel = `${service?.price || 'Contact for quote'} ${service?.price ? service?.price_unit || '/Project' : ''}`.trim();
-      await bookServiceOfferingApi({
+      const payload = {
         providerId: provider?.id || Number(providerId),
         offeringId: service?.id || Number(offeringId),
         serviceTitle: service?.title || 'Service Booking',
@@ -128,8 +129,23 @@ export default function ServiceOfferingDetailPage() {
         quotedPrice: priceLabel,
         ...bookingForm,
         notes: bookingForm.notes.trim(),
+      };
+
+      const outcome = await processWebPayment({
+        orderPayload: { entityType: 'service_booking', ...payload },
+        onDirectFree: () => bookServiceOfferingApi(payload),
       });
-      toast.success(`Booking requested for "${service?.title}"!`);
+
+      if (outcome.cancelled) {
+        toast('Payment cancelled — booking was not placed.');
+        return;
+      }
+
+      toast.success(
+        outcome.mode === 'razorpay'
+          ? `Payment successful! "${service?.title}" booked.`
+          : `Booking requested for "${service?.title}"!`
+      );
       setBookingOpen(false);
       setBookingForm((prev) => ({ ...prev, preferredDate: '', notes: '' }));
     } catch (err) {
@@ -460,7 +476,11 @@ export default function ServiceOfferingDetailPage() {
                     Cancel
                   </button>
                   <button type="submit" className="srv-btn-primary" disabled={bookingSubmitting}>
-                    {bookingSubmitting ? 'Confirming...' : 'Confirm Booking'}
+                    {bookingSubmitting
+                      ? 'Processing...'
+                      : parsePriceToInr(selectedPkg?.price) > 0
+                      ? `Pay ${selectedPkg.price} & Book`
+                      : 'Confirm Booking'}
                   </button>
                 </div>
               </form>

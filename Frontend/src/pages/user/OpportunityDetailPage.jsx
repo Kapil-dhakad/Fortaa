@@ -30,6 +30,7 @@ import {
   toggleOpportunityInterestApi,
   toggleOpportunityBookmarkApi,
 } from '../../services/dashboard.service';
+import { processWebPayment } from '../../services/payment.service';
 import oppDetailThumbDefault from '../../assets/dashboard/opp_detail_thumb_default.png';
 import userAvatarImg from '../../assets/dashboard/user_avatar_rahul.png';
 import './OpportunityDetailPage.css';
@@ -163,6 +164,37 @@ export default function OpportunityDetailPage() {
     if (!opportunity || joining) return;
     setJoining(true);
     try {
+      if (!isFree && !opportunity.is_interested) {
+        const outcome = await processWebPayment({
+          orderPayload: {
+            entityType: 'opportunity',
+            opportunityId: opportunity.id,
+            userId: currentUserId,
+            customerName: storedUser?.name || '',
+            customerEmail: storedUser?.email || '',
+            customerPhone: storedUser?.mobile || storedUser?.phone || '',
+          },
+          onDirectFree: () => toggleOpportunityInterestApi(opportunity.id, currentUserId),
+        });
+        if (outcome.cancelled) {
+          toast('Payment cancelled.');
+          return;
+        }
+        const paidResult = outcome.mode === 'razorpay' ? outcome.verified?.entityResult : outcome.result;
+        setOpportunity((prev) =>
+          prev
+            ? {
+                ...prev,
+                is_interested: true,
+                interested_count:
+                  paidResult?.interested_count ?? (Number(prev.interested_count) || 0) + 1,
+              }
+            : prev
+        );
+        toast.success(`Payment successful! Joined "${opportunity.title}"!`);
+        return;
+      }
+
       const res = await toggleOpportunityInterestApi(opportunity.id, currentUserId);
       setOpportunity((prev) =>
         prev
@@ -171,7 +203,7 @@ export default function OpportunityDetailPage() {
       );
       toast.success(
         res.interested
-          ? `Successfully joined "${opportunity.title}"! 🎉`
+          ? `Successfully joined "${opportunity.title}"!`
           : `Left "${opportunity.title}".`
       );
     } catch (err) {
@@ -395,7 +427,11 @@ export default function OpportunityDetailPage() {
                         onClick={handleJoinOpportunity}
                       >
                         <span>
-                          {opportunity.is_interested ? 'Joined Opportunity ✓' : 'Join Opportunity'}
+                          {opportunity.is_interested
+                            ? 'Joined Opportunity ✓'
+                            : !isFree
+                            ? `Pay ₹${opportunity.price || opportunity.price_amount} & Join`
+                            : 'Join Opportunity'}
                         </span>
                         {!opportunity.is_interested && <FiArrowRight size={17} />}
                       </button>
