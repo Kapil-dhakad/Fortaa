@@ -186,8 +186,9 @@ async function getPaymentConfig(req, res) {
   const cfg = getRazorpayConfig();
   return res.status(200).json({
     success: true,
-    configured: cfg.configured,
-    keyId: cfg.configured ? cfg.keyId : '',
+    configured: cfg.checkoutEnabled,
+    checkoutEnabled: cfg.checkoutEnabled,
+    keyId: cfg.checkoutEnabled ? cfg.keyId : '',
     mode: cfg.mode,
     xConfigured: cfg.xConfigured,
     currency: 'INR',
@@ -202,6 +203,17 @@ async function createPaymentOrder(req, res) {
   try {
     if (!db.isDBConnected()) {
       return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+
+    const cfg = getRazorpayConfig();
+    if (!cfg.checkoutEnabled) {
+      return res.status(200).json({
+        success: true,
+        free: true,
+        checkoutEnabled: false,
+        amountInr: 0,
+        amountPaise: 0,
+      });
     }
 
     const body = req.body || {};
@@ -305,8 +317,8 @@ async function createPaymentOrder(req, res) {
       });
     }
 
-    const cfg = getRazorpayConfig();
-    if (!cfg.configured) {
+    const cfgCheck = getRazorpayConfig();
+    if (!cfgCheck.configured) {
       return res.status(503).json({
         success: false,
         code: 'PAYMENT_GATEWAY_NOT_CONFIGURED',
@@ -356,8 +368,8 @@ async function createPaymentOrder(req, res) {
       success: true,
       free: false,
       configured: true,
-      mode: cfg.mode,
-      keyId: cfg.keyId,
+      mode: cfgCheck.mode,
+      keyId: cfgCheck.keyId,
       orderUid,
       razorpayOrderId: rzpOrder.id,
       amountPaise,

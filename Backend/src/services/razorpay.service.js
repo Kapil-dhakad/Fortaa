@@ -11,6 +11,9 @@ function getRazorpayConfig() {
   const webhookSecret = String(process.env.RAZORPAY_WEBHOOK_SECRET || '').trim();
   const xAccountNumber = String(process.env.RAZORPAYX_ACCOUNT_NUMBER || '').trim();
   const configured = Boolean(keyId && keySecret);
+  const checkoutEnabled = Boolean(
+    configured && String(process.env.RAZORPAY_CHECKOUT_ENABLED || '').trim().toLowerCase() === 'true'
+  );
   const mode = !configured
     ? 'unconfigured'
     : keyId.startsWith('rzp_live_')
@@ -19,6 +22,7 @@ function getRazorpayConfig() {
 
   return {
     configured,
+    checkoutEnabled,
     keyId,
     keySecret,
     webhookSecret,

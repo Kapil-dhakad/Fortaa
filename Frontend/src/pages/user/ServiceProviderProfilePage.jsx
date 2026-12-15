@@ -41,7 +41,7 @@ import {
   addServiceReviewApi,
   createServiceOfferingApi,
 } from '../../services/dashboard.service';
-import { processWebPayment, parsePriceToInr } from '../../services/payment.service';
+import { processWebPayment, parsePriceToInr, fetchPaymentCheckoutEnabled } from '../../services/payment.service';
 import userAvatarImg from '../../assets/dashboard/user_avatar_rahul.png';
 import './ServiceProviderProfilePage.css';
 import './ServicesPage.css';
@@ -78,6 +78,11 @@ export default function ServiceProviderProfilePage() {
   const currentUserId = storedUser.id || storedUser._id || null;
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [checkoutEnabled, setCheckoutEnabled] = useState(false);
+
+  useEffect(() => {
+    fetchPaymentCheckoutEnabled().then(setCheckoutEnabled);
+  }, []);
   const [provider, setProvider] = useState(location.state?.provider || null);
   const [services, setServices] = useState([]);
   const [reviews, setReviews] = useState([]);
@@ -974,7 +979,7 @@ export default function ServiceProviderProfilePage() {
                   <button type="submit" className="srv-btn-primary" disabled={bookingSubmitting}>
                     {bookingSubmitting
                       ? 'Processing...'
-                      : parsePriceToInr(bookingService?.price) > 0
+                      : checkoutEnabled && parsePriceToInr(bookingService?.price) > 0
                       ? `Pay ${bookingService.price} & Book`
                       : 'Confirm Booking'}
                   </button>

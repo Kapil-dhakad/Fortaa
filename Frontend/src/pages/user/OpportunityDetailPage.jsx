@@ -30,7 +30,7 @@ import {
   toggleOpportunityInterestApi,
   toggleOpportunityBookmarkApi,
 } from '../../services/dashboard.service';
-import { processWebPayment } from '../../services/payment.service';
+import { processWebPayment, fetchPaymentCheckoutEnabled } from '../../services/payment.service';
 import oppDetailThumbDefault from '../../assets/dashboard/opp_detail_thumb_default.png';
 import userAvatarImg from '../../assets/dashboard/user_avatar_rahul.png';
 import './OpportunityDetailPage.css';
@@ -65,6 +65,11 @@ export default function OpportunityDetailPage() {
   const [loading, setLoading] = useState(!location.state?.opportunity);
   const [activeSectionTab, setActiveSectionTab] = useState('Overview');
   const [joining, setJoining] = useState(false);
+  const [checkoutEnabled, setCheckoutEnabled] = useState(false);
+
+  useEffect(() => {
+    fetchPaymentCheckoutEnabled().then(setCheckoutEnabled);
+  }, []);
   const [followingLeader, setFollowingLeader] = useState(false);
   const [savedIds, setSavedIds] = useState(() => {
     try {
@@ -429,7 +434,7 @@ export default function OpportunityDetailPage() {
                         <span>
                           {opportunity.is_interested
                             ? 'Joined Opportunity ✓'
-                            : !isFree
+                            : checkoutEnabled && !isFree
                             ? `Pay ₹${opportunity.price || opportunity.price_amount} & Join`
                             : 'Join Opportunity'}
                         </span>

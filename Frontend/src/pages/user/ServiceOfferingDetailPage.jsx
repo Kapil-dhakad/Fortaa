@@ -22,7 +22,7 @@ import {
   fetchServiceProviderDetailApi,
   bookServiceOfferingApi,
 } from '../../services/dashboard.service';
-import { processWebPayment, parsePriceToInr } from '../../services/payment.service';
+import { processWebPayment, parsePriceToInr, fetchPaymentCheckoutEnabled } from '../../services/payment.service';
 import userAvatarImg from '../../assets/dashboard/user_avatar_rahul.png';
 import './ServiceOfferingDetailPage.css';
 import './ServicesPage.css';
@@ -55,6 +55,11 @@ export default function ServiceOfferingDetailPage() {
   // Booking Modal State
   const [bookingOpen, setBookingOpen] = useState(false);
   const [bookingSubmitting, setBookingSubmitting] = useState(false);
+  const [checkoutEnabled, setCheckoutEnabled] = useState(false);
+
+  useEffect(() => {
+    fetchPaymentCheckoutEnabled().then(setCheckoutEnabled);
+  }, []);
   const [bookingForm, setBookingForm] = useState({
     customerName: storedUser.name || '',
     customerPhone: storedUser.mobileNumber || '',
@@ -478,7 +483,7 @@ export default function ServiceOfferingDetailPage() {
                   <button type="submit" className="srv-btn-primary" disabled={bookingSubmitting}>
                     {bookingSubmitting
                       ? 'Processing...'
-                      : parsePriceToInr(selectedPkg?.price) > 0
+                      : checkoutEnabled && parsePriceToInr(selectedPkg?.price) > 0
                       ? `Pay ${selectedPkg.price} & Book`
                       : 'Confirm Booking'}
                   </button>

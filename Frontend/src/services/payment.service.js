@@ -39,6 +39,20 @@ export function loadRazorpayScript() {
   });
 }
 
+let cachedCheckoutFlag = null;
+
+export async function fetchPaymentCheckoutEnabled() {
+  if (cachedCheckoutFlag !== null) return cachedCheckoutFlag;
+  try {
+    const res = await fetch('/api/payments/config', { credentials: 'include' });
+    const data = await res.json().catch(() => ({}));
+    cachedCheckoutFlag = Boolean(res.ok && data?.checkoutEnabled);
+    return cachedCheckoutFlag;
+  } catch {
+    return false;
+  }
+}
+
 export async function createPaymentOrderApi(payload) {
   const res = await fetch('/api/payments/create-order', {
     method: 'POST',

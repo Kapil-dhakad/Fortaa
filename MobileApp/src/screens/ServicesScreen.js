@@ -29,7 +29,7 @@ import {
   bookServiceOfferingApi,
   getServiceConversationsApi,
 } from '../services/api';
-import { processMobilePayment, parsePriceToInr } from '../services/payment';
+import { processMobilePayment, parsePriceToInr, fetchMobileCheckoutEnabled } from '../services/payment';
 
 function showNotice(title, message) {
   if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.alert === 'function') {
@@ -122,6 +122,11 @@ export default function ServicesScreen({
   const [serviceChatOpen, setServiceChatOpen] = useState(false);
   const [chatProvider, setChatProvider] = useState(null);
   const [serviceChatUnread, setServiceChatUnread] = useState(0);
+  const [checkoutEnabled, setCheckoutEnabled] = useState(false);
+
+  useEffect(() => {
+    fetchMobileCheckoutEnabled().then(setCheckoutEnabled);
+  }, []);
 
   const openServiceChatForProvider = (prov = null) => {
     if (!currentUserId) {
@@ -692,7 +697,7 @@ export default function ServicesScreen({
                     <Text style={styles.fullPurpleText}>
                       {bookingBusy
                         ? 'Processing...'
-                        : parsePriceToInr(bookingItem?.price) > 0
+                        : checkoutEnabled && parsePriceToInr(bookingItem?.price) > 0
                         ? `Pay ${bookingItem.price} & Book`
                         : 'Confirm Booking'}
                     </Text>

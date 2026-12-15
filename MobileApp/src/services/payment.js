@@ -16,6 +16,20 @@ export function parsePriceToInr(rawPrice) {
   return Number.isFinite(num) && num > 0 ? Math.round(num * 100) / 100 : 0;
 }
 
+let cachedMobileCheckoutFlag = null;
+
+export async function fetchMobileCheckoutEnabled() {
+  if (cachedMobileCheckoutFlag !== null) return cachedMobileCheckoutFlag;
+  try {
+    const res = await fetch(`${BASE_URL}/api/payments/config`);
+    const data = await res.json().catch(() => ({}));
+    cachedMobileCheckoutFlag = Boolean(res.ok && data?.checkoutEnabled);
+    return cachedMobileCheckoutFlag;
+  } catch {
+    return false;
+  }
+}
+
 async function createMobileOrder(payload) {
   const res = await fetch(`${BASE_URL}/api/payments/create-order`, {
     method: 'POST',

@@ -25,7 +25,7 @@ import {
   toggleOpportunityInterestApi,
   createOpportunityApi,
 } from '../services/api';
-import { processMobilePayment } from '../services/payment';
+import { processMobilePayment, fetchMobileCheckoutEnabled } from '../services/payment';
 
 function showNotice(title, message) {
   if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.alert === 'function') {
@@ -109,6 +109,11 @@ export default function OpportunityScreen({
   // Detail & Create Modals
   const [selectedOpp, setSelectedOpp] = useState(null);
   const [interestBusy, setInterestBusy] = useState(false);
+  const [checkoutEnabled, setCheckoutEnabled] = useState(false);
+
+  useEffect(() => {
+    fetchMobileCheckoutEnabled().then(setCheckoutEnabled);
+  }, []);
   const [detailTab, setDetailTab] = useState('Overview');
   const [savedOppIds, setSavedOppIds] = useState([]);
   const [createOpen, setCreateOpen] = useState(false);
@@ -1058,7 +1063,7 @@ export default function OpportunityScreen({
                   <Text style={styles.detailInterestText}>
                     {selectedOpp.is_interested
                       ? 'Joined Opportunity ✓'
-                      : !isItemFree(selectedOpp)
+                      : checkoutEnabled && !isItemFree(selectedOpp)
                       ? `Pay ₹${selectedOpp.price || selectedOpp.price_amount} & Join →`
                       : 'Join Opportunity →'}
                   </Text>
