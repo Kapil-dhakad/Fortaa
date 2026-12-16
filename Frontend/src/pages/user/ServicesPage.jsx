@@ -20,6 +20,8 @@ import {
   FiFilter,
   FiPlus,
   FiMessageSquare,
+  FiMapPin,
+  FiUpload,
 } from 'react-icons/fi';
 import UserHeader from '../../components/layout/UserHeader';
 import UserSidebar from '../../components/layout/UserSidebar';
@@ -29,9 +31,13 @@ import ServiceChatDrawer from '../../components/services/ServiceChatDrawer';
 import {
   fetchServiceProvidersOverview,
   registerServiceProviderApi,
-  toggleFollowServiceProviderApi,
   fetchServiceConversationsApi,
+  sendProviderPhoneOtpApi,
+  verifyProviderPhoneOtpApi,
+  sendProviderEmailOtpApi,
+  verifyProviderEmailOtpApi,
 } from '../../services/dashboard.service';
+import { uploadSingleImage } from '../../services/upload.service';
 import { joinChat, subscribeToServiceChatEvents } from '../../services/socket.service';
 import ctaRocketImg from '../../assets/figma/cta_rocket.png';
 import servicesHeroArtwork from '../../assets/dashboard/services_hero_artwork.jpg';
@@ -53,17 +59,194 @@ function formatCompactCount(num) {
   return String(n);
 }
 
+const SPECIALIZATION_OPTIONS = [
+  'Digital Marketing Specialist',
+  'SEO & Content Strategist',
+  'Social Media Marketing Expert',
+  'Web & App Developer',
+  'Business & Direct Selling Coach',
+  'Sales & Lead Generation Expert',
+  'Health & Wellness Advisor',
+  'Financial & Tax Consultant',
+  'Legal & Compliance Advisor',
+  'Graphic & Video Designer',
+  'Other',
+];
+
+const COUNTRY_OPTIONS = [
+  'India',
+  'United Arab Emirates',
+  'United States',
+  'United Kingdom',
+  'Singapore',
+  'Canada',
+  'Australia',
+  'Other',
+];
+
+const COUNTRY_DISTRICTS = {
+  India: [
+    'Indore',
+    'Bhopal',
+    'Ujjain',
+    'Dewas',
+    'Jabalpur',
+    'Gwalior',
+    'Ratlam',
+    'Sagar',
+    'Rewa',
+    'Satna',
+    'Mumbai',
+    'Pune',
+    'Nagpur',
+    'Nashik',
+    'Thane',
+    'Delhi',
+    'Gurugram',
+    'Gautam Buddha Nagar',
+    'Faridabad',
+    'Ghaziabad',
+    'Bengaluru Urban',
+    'Mysuru',
+    'Hyderabad',
+    'Chennai',
+    'Coimbatore',
+    'Ahmedabad',
+    'Surat',
+    'Vadodara',
+    'Rajkot',
+    'Jaipur',
+    'Jodhpur',
+    'Udaipur',
+    'Kota',
+    'Lucknow',
+    'Kanpur',
+    'Varanasi',
+    'Agra',
+    'Kolkata',
+    'Patna',
+    'Ranchi',
+    'Khordha',
+    'Chandigarh',
+    'Ludhiana',
+    'Amritsar',
+    'Ernakulam',
+    'Raipur',
+    'Dehradun',
+  ],
+  'United Arab Emirates': ['Dubai', 'Abu Dhabi', 'Sharjah'],
+  'United States': ['New York', 'Los Angeles', 'Chicago', 'San Francisco', 'Austin'],
+  'United Kingdom': ['London', 'Manchester', 'Birmingham'],
+  Singapore: ['Singapore'],
+  Canada: ['Toronto', 'Vancouver', 'Calgary'],
+  Australia: ['Sydney', 'Melbourne', 'Brisbane'],
+};
+
+const DISTRICT_CITIES = {
+  Indore: ['Indore', 'Mhow', 'Pithampur', 'Sanwer', 'Depalpur'],
+  Bhopal: ['Bhopal', 'Berasia', 'Kolar'],
+  Ujjain: ['Ujjain', 'Nagda', 'Barnagar', 'Khachrod'],
+  Dewas: ['Dewas', 'Sonkatch', 'Bagli'],
+  Jabalpur: ['Jabalpur', 'Sihora', 'Patan'],
+  Gwalior: ['Gwalior', 'Dabra'],
+  Ratlam: ['Ratlam', 'Jaora', 'Alot'],
+  Sagar: ['Sagar', 'Bina', 'Khurai'],
+  Rewa: ['Rewa', 'Mauganj'],
+  Satna: ['Satna', 'Maihar'],
+  Mumbai: ['Mumbai', 'Andheri', 'Bandra', 'Borivali'],
+  Pune: ['Pune', 'Pimpri-Chinchwad', 'Lonavala'],
+  Nagpur: ['Nagpur', 'Kamptee'],
+  Nashik: ['Nashik', 'Malegaon'],
+  Thane: ['Thane', 'Kalyan', 'Navi Mumbai'],
+  Delhi: ['New Delhi', 'South Delhi', 'Dwarka', 'Rohini'],
+  Gurugram: ['Gurugram', 'Sohna', 'Manesar'],
+  'Gautam Buddha Nagar': ['Noida', 'Greater Noida', 'Dadri'],
+  Faridabad: ['Faridabad', 'Ballabgarh'],
+  Ghaziabad: ['Ghaziabad', 'Modinagar'],
+  'Bengaluru Urban': ['Bengaluru', 'Yelahanka', 'Electronic City'],
+  Mysuru: ['Mysuru', 'Nanjangud'],
+  Hyderabad: ['Hyderabad', 'Secunderabad', 'Madhapur'],
+  Chennai: ['Chennai', 'Tambaram', 'Velachery'],
+  Coimbatore: ['Coimbatore', 'Pollachi'],
+  Ahmedabad: ['Ahmedabad', 'Sanand'],
+  Surat: ['Surat', 'Bardoli'],
+  Vadodara: ['Vadodara', 'Savli'],
+  Rajkot: ['Rajkot', 'Gondal'],
+  Jaipur: ['Jaipur', 'Sanganer', 'Chomu'],
+  Jodhpur: ['Jodhpur', 'Phalodi'],
+  Udaipur: ['Udaipur', 'Salumbar'],
+  Kota: ['Kota', 'Ramganj Mandi'],
+  Lucknow: ['Lucknow', 'Mohanlalganj'],
+  Kanpur: ['Kanpur', 'Bilhaur'],
+  Varanasi: ['Varanasi', 'Ramnagar'],
+  Agra: ['Agra', 'Fatehabad'],
+  Kolkata: ['Kolkata', 'Salt Lake', 'New Town'],
+  Patna: ['Patna', 'Danapur', 'Bihta'],
+  Ranchi: ['Ranchi', 'Bundu'],
+  Khordha: ['Bhubaneswar', 'Khordha', 'Jatni'],
+  Chandigarh: ['Chandigarh', 'Mohali', 'Panchkula'],
+  Ludhiana: ['Ludhiana', 'Khanna'],
+  Amritsar: ['Amritsar', 'Ajnala'],
+  Ernakulam: ['Kochi', 'Aluva', 'Kakkanad'],
+  Raipur: ['Raipur', 'Naya Raipur'],
+  Dehradun: ['Dehradun', 'Rishikesh', 'Mussoorie'],
+  Dubai: ['Dubai', 'Deira', 'Jumeirah'],
+  'Abu Dhabi': ['Abu Dhabi', 'Al Ain'],
+  Sharjah: ['Sharjah'],
+  London: ['London', 'Westminster', 'Croydon'],
+  Manchester: ['Manchester'],
+  Birmingham: ['Birmingham'],
+  'New York': ['New York', 'Brooklyn', 'Manhattan'],
+  'Los Angeles': ['Los Angeles', 'Santa Monica'],
+  Chicago: ['Chicago'],
+  'San Francisco': ['San Francisco', 'San Jose'],
+  Austin: ['Austin'],
+  Singapore: ['Singapore'],
+  Toronto: ['Toronto', 'Mississauga', 'Brampton'],
+  Vancouver: ['Vancouver', 'Surrey'],
+  Calgary: ['Calgary'],
+  Sydney: ['Sydney', 'Parramatta'],
+  Melbourne: ['Melbourne'],
+  Brisbane: ['Brisbane'],
+};
+
+const ALL_FALLBACK_CITIES = Array.from(new Set(Object.values(DISTRICT_CITIES).flat()));
+
+const EMPTY_SERVICE_ROW = {
+  title: '',
+  description: '',
+  priceMin: '',
+  priceMax: '',
+  demoUrl: '',
+};
+
 const DEFAULT_PROVIDER_FORM = {
-  name: '',
-  specialization: '',
+  businessName: '',
+  specialization: 'Digital Marketing Specialist',
+  customSpecialization: '',
   category: 'Business Services',
-  location: '',
+  city: 'Indore',
+  customCity: '',
+  district: 'Indore',
+  customDistrict: '',
+  country: 'India',
+  customCountry: '',
   phone: '',
   email: '',
-  experienceYears: '',
+  workingSince: '',
+  websiteUrl: '',
+  avatarUrl: '',
   bio: '',
   tags: '',
-  services: [{ title: '', price: '' }],
+  services: [{ ...EMPTY_SERVICE_ROW }],
+};
+
+const INITIAL_OTP_STATE = {
+  sent: false,
+  code: '',
+  sending: false,
+  verifying: false,
+  verified: false,
 };
 
 export default function ServicesPage() {
@@ -94,11 +277,15 @@ export default function ServicesPage() {
   // Become a Provider Modal
   const [providerModalOpen, setProviderModalOpen] = useState(false);
   const [submittingProvider, setSubmittingProvider] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
   const [providerForm, setProviderForm] = useState(() => ({
     ...DEFAULT_PROVIDER_FORM,
-    name: storedUser.name || '',
+    businessName: '',
+    phone: storedUser.mobileNumber || storedUser.phone || '',
     email: storedUser.email || '',
   }));
+  const [phoneOtpState, setPhoneOtpState] = useState(INITIAL_OTP_STATE);
+  const [emailOtpState, setEmailOtpState] = useState(INITIAL_OTP_STATE);
 
   // Dedicated Embedded Service Section Chat (URL-driven via ?view=chats)
   const [chatProvider, setChatProvider] = useState(null);
@@ -226,60 +413,186 @@ export default function ServicesPage() {
     setSortBy('Most Popular');
   };
 
-  const handleToggleFollow = async (e, provider) => {
-    e.stopPropagation();
-    try {
-      const res = await toggleFollowServiceProviderApi(provider.id, currentUserId);
-      setProviders((prev) =>
-        prev.map((item) =>
-          Number(item.id) === Number(provider.id)
-            ? { ...item, is_following: res.following, followers_count: res.followers_count }
-            : item
-        )
-      );
-      toast.success(
-        res.following ? `Following ${provider.name}!` : `Unfollowed ${provider.name}.`
-      );
-    } catch (err) {
-      toast.error(err.message || 'Could not update follow');
-    }
-  };
-
   const handleOpenProvider = (provider) => {
     if (!provider?.id) return;
     navigate(`/services/provider/${provider.id}`, { state: { provider } });
   };
 
-  const handleRegisterProvider = async (e) => {
-    e.preventDefault();
-    if (!providerForm.name.trim() || !providerForm.specialization.trim()) {
-      toast.error('Please enter your name and specialization');
+  const districtOptions = [
+    ...(COUNTRY_DISTRICTS[providerForm.country] || Object.keys(DISTRICT_CITIES)),
+    'Other',
+  ];
+
+  const distCities =
+    providerForm.district && providerForm.district !== 'Other'
+      ? DISTRICT_CITIES[providerForm.district] || []
+      : [];
+  const countryDists = COUNTRY_DISTRICTS[providerForm.country] || [];
+  const countryCities = countryDists.flatMap((d) => DISTRICT_CITIES[d] || []);
+  const cityOptions = [
+    ...Array.from(
+      new Set([
+        ...distCities,
+        ...(countryCities.length > 0 ? countryCities : ALL_FALLBACK_CITIES),
+      ])
+    ),
+    'Other',
+  ];
+
+  const handleSendPhoneOtp = async () => {
+    const cleanDigits = String(providerForm.phone || '').replace(/\D/g, '');
+    if (cleanDigits.length < 10) {
+      toast.error('Please enter a valid 10-digit phone number');
       return;
     }
+    setPhoneOtpState((s) => ({ ...s, sending: true }));
+    try {
+      const res = await sendProviderPhoneOtpApi(providerForm.phone);
+      setPhoneOtpState((s) => ({ ...s, sent: true, sending: false, verified: false }));
+      toast.success(
+        res?.simulated
+          ? 'OTP ready! Enter test OTP 1111 to verify.'
+          : 'Verification code sent to your WhatsApp!'
+      );
+    } catch (err) {
+      setPhoneOtpState((s) => ({ ...s, sending: false }));
+      toast.error(err.message || 'Failed to send phone OTP');
+    }
+  };
+
+  const handleVerifyPhoneOtp = async () => {
+    if (!phoneOtpState.code.trim()) {
+      toast.error('Enter OTP (use 1111 for testing)');
+      return;
+    }
+    setPhoneOtpState((s) => ({ ...s, verifying: true }));
+    try {
+      await verifyProviderPhoneOtpApi(providerForm.phone, phoneOtpState.code.trim());
+      setPhoneOtpState({ sent: false, code: '', sending: false, verifying: false, verified: true });
+      toast.success('Phone number verified!');
+    } catch (err) {
+      setPhoneOtpState((s) => ({ ...s, verifying: false }));
+      toast.error(err.message || 'Invalid phone OTP');
+    }
+  };
+
+  const handleSendEmailOtp = async () => {
+    const cleanEmail = String(providerForm.email || '').trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      toast.error('Please enter a valid email address');
+      return;
+    }
+    setEmailOtpState((s) => ({ ...s, sending: true }));
+    try {
+      await sendProviderEmailOtpApi(cleanEmail);
+      setEmailOtpState((s) => ({ ...s, sent: true, sending: false, verified: false }));
+      toast.success('6-digit OTP sent to your email!');
+    } catch (err) {
+      setEmailOtpState((s) => ({ ...s, sending: false }));
+      toast.error(err.message || 'Failed to send email OTP');
+    }
+  };
+
+  const handleVerifyEmailOtp = async () => {
+    if (!emailOtpState.code.trim()) {
+      toast.error('Enter the 6-digit email OTP');
+      return;
+    }
+    setEmailOtpState((s) => ({ ...s, verifying: true }));
+    try {
+      await verifyProviderEmailOtpApi(providerForm.email.trim(), emailOtpState.code.trim());
+      setEmailOtpState({ sent: false, code: '', sending: false, verifying: false, verified: true });
+      toast.success('Email verified!');
+    } catch (err) {
+      setEmailOtpState((s) => ({ ...s, verifying: false }));
+      toast.error(err.message || 'Invalid email OTP');
+    }
+  };
+
+  const handleRegisterProvider = async (e) => {
+    e.preventDefault();
+    const resolvedBusinessName = providerForm.businessName.trim();
+    const resolvedSpecialization =
+      providerForm.specialization === 'Other'
+        ? providerForm.customSpecialization.trim()
+        : providerForm.specialization.trim();
+    const resolvedCity =
+      providerForm.city === 'Other' ? providerForm.customCity.trim() : providerForm.city.trim();
+    const resolvedDistrict =
+      providerForm.district === 'Other'
+        ? providerForm.customDistrict.trim()
+        : providerForm.district.trim();
+    const resolvedCountry =
+      providerForm.country === 'Other'
+        ? providerForm.customCountry.trim()
+        : providerForm.country.trim();
+
+    if (!resolvedBusinessName || !resolvedSpecialization) {
+      toast.error('Please enter your Business Name and Specialization');
+      return;
+    }
+    if (!resolvedCity || !resolvedCountry) {
+      toast.error('Please select City and Country');
+      return;
+    }
+    if (!phoneOtpState.verified || !emailOtpState.verified) {
+      toast.error('Please verify both Phone and Email before registering');
+      return;
+    }
+
     setSubmittingProvider(true);
     try {
       const cleanedServices = (providerForm.services || [])
         .map((s) => ({
           title: String(s?.title || '').trim(),
-          price: String(s?.price || '').trim(),
+          description: String(s?.description || '').trim(),
+          priceMin: String(s?.priceMin || '').trim(),
+          priceMax: String(s?.priceMax || '').trim(),
+          price: [String(s?.priceMin || '').trim(), String(s?.priceMax || '').trim()]
+            .filter(Boolean)
+            .join(' - '),
+          demoUrl: String(s?.demoUrl || '').trim(),
         }))
         .filter((s) => s.title.length > 0);
+
+      const composedLocation = [resolvedCity, resolvedDistrict, resolvedCountry]
+        .filter(Boolean)
+        .join(', ');
+
       const created = await registerServiceProviderApi({
-        ...providerForm,
+        businessName: resolvedBusinessName,
+        name: resolvedBusinessName,
+        specialization: resolvedSpecialization,
+        category: providerForm.category,
+        city: resolvedCity,
+        district: resolvedDistrict,
+        country: resolvedCountry,
+        location: composedLocation,
+        phone: providerForm.phone.trim(),
+        email: providerForm.email.trim(),
+        phoneVerified: phoneOtpState.verified,
+        emailVerified: emailOtpState.verified,
+        workingSince: providerForm.workingSince.trim(),
+        websiteUrl: providerForm.websiteUrl.trim(),
+        bio: providerForm.bio.trim(),
+        tags: providerForm.tags,
         services: cleanedServices,
         startingServiceTitle: cleanedServices[0]?.title || '',
         startingServicePrice: cleanedServices[0]?.price || '',
         userId: currentUserId,
-        avatarUrl: storedUser.avatarUrl || undefined,
+        avatarUrl: providerForm.avatarUrl.trim() || undefined,
       });
       setProviders((prev) => [created, ...prev]);
       setProviderModalOpen(false);
       setProviderForm({
         ...DEFAULT_PROVIDER_FORM,
-        name: storedUser.name || '',
+        businessName: '',
+        phone: storedUser.mobileNumber || storedUser.phone || '',
         email: storedUser.email || '',
-        services: [{ title: '', price: '' }],
+        services: [{ ...EMPTY_SERVICE_ROW }],
       });
+      setPhoneOtpState(INITIAL_OTP_STATE);
+      setEmailOtpState(INITIAL_OTP_STATE);
       toast.success('Welcome! Your Service Provider profile is live 🎉');
     } catch (err) {
       toast.error(err.message || 'Failed to register service provider');
@@ -559,14 +872,18 @@ export default function ServicesPage() {
                             <div className="srv-card-stat-line">
                               <FiStar size={12} color="#F59E0B" />
                               <span>
-                                <strong>{prov.rating}</strong> ({formatCompactCount(prov.reviews_count)} Reviews)
+                                <strong>{Number(prov.rating || 0).toFixed(1)}</strong> ({formatCompactCount(prov.reviews_count)} Reviews)
                               </span>
                             </div>
 
-                            <div className="srv-card-stat-line">
-                              <FiUsers size={12} color="#6220FE" />
-                              <span>{formatCompactCount(prov.followers_count)} Followers</span>
-                            </div>
+                            {!!prov.location && (
+                              <div className="srv-card-stat-line">
+                                <FiMapPin size={12} color="#6220FE" />
+                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                                  {prov.location}
+                                </span>
+                              </div>
+                            )}
 
                             <div className="srv-card-tags">
                               {(Array.isArray(prov.tags) ? prov.tags.slice(0, 2) : ['Expert']).map((tag) => (
@@ -577,10 +894,13 @@ export default function ServicesPage() {
                             <div className="srv-card-actions">
                               <button
                                 type="button"
-                                className={`srv-btn-follow-card ${prov.is_following ? 'following' : ''}`}
-                                onClick={(e) => handleToggleFollow(e, prov)}
+                                className="srv-btn-follow-card"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleOpenProvider(prov);
+                                }}
                               >
-                                {prov.is_following ? 'Following ✓' : 'Follow'}
+                                View More →
                               </button>
                               <button
                                 type="button"
@@ -647,10 +967,13 @@ export default function ServicesPage() {
                           </div>
                           <button
                             type="button"
-                            className={`srv-mini-follow-btn ${prov.is_following ? 'following' : ''}`}
-                            onClick={(e) => handleToggleFollow(e, prov)}
+                            className="srv-mini-follow-btn"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOpenProvider(prov);
+                            }}
                           >
-                            {prov.is_following ? 'Following' : 'Follow'}
+                            View More
                           </button>
                         </div>
                       ))
@@ -782,28 +1105,124 @@ export default function ServicesPage() {
                 </button>
               </div>
               <form className="srv-modal-body" onSubmit={handleRegisterProvider}>
+                <div className="srv-field">
+                  <label>Brand Logo (Optional)</label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    {providerForm.avatarUrl ? (
+                      <img
+                        src={providerForm.avatarUrl}
+                        alt="Brand Logo"
+                        style={{
+                          width: 48,
+                          height: 48,
+                          borderRadius: 10,
+                          objectFit: 'cover',
+                          border: '1.5px solid #D8B4FE',
+                        }}
+                      />
+                    ) : (
+                      <div
+                        style={{
+                          width: 48,
+                          height: 48,
+                          borderRadius: 10,
+                          background: '#F3EEFF',
+                          color: '#6220FE',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontWeight: 700,
+                          fontSize: 16,
+                        }}
+                      >
+                        {(providerForm.businessName || 'B').slice(0, 1).toUpperCase()}
+                      </div>
+                    )}
+                    <label
+                      htmlFor="sp-brand-logo-file"
+                      className="srv-otp-trigger-btn"
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}
+                    >
+                      <FiUpload size={13} />
+                      <span>{uploadingLogo ? 'Uploading...' : 'Upload Logo'}</span>
+                    </label>
+                    <input
+                      id="sp-brand-logo-file"
+                      type="file"
+                      accept="image/*"
+                      style={{ display: 'none' }}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        setUploadingLogo(true);
+                        try {
+                          const url = await uploadSingleImage(file, 'services');
+                          setProviderForm((p) => ({ ...p, avatarUrl: url }));
+                          toast.success('Brand logo uploaded!');
+                        } catch (err) {
+                          toast.error(err.message || 'Logo upload failed');
+                        } finally {
+                          setUploadingLogo(false);
+                          e.target.value = '';
+                        }
+                      }}
+                    />
+                    {!!providerForm.avatarUrl && (
+                      <button
+                        type="button"
+                        className="srv-remove-service-row-btn"
+                        onClick={() => setProviderForm((p) => ({ ...p, avatarUrl: '' }))}
+                      >
+                        Remove
+                      </button>
+                    )}
+                  </div>
+                </div>
+
                 <div className="srv-form-2col">
                   <div className="srv-field">
-                    <label htmlFor="sp-name">Full Name *</label>
+                    <label htmlFor="sp-business-name">Business Name *</label>
                     <input
-                      id="sp-name"
+                      id="sp-business-name"
                       required
-                      value={providerForm.name}
-                      onChange={(e) => setProviderForm((p) => ({ ...p, name: e.target.value }))}
-                      placeholder="e.g. Amit Verma"
+                      value={providerForm.businessName}
+                      onChange={(e) => setProviderForm((p) => ({ ...p, businessName: e.target.value }))}
+                      placeholder="e.g. GrowthEdge Solutions"
                     />
                   </div>
                   <div className="srv-field">
                     <label htmlFor="sp-spec">Specialization *</label>
-                    <input
+                    <select
                       id="sp-spec"
                       required
                       value={providerForm.specialization}
-                      onChange={(e) => setProviderForm((p) => ({ ...p, specialization: e.target.value }))}
-                      placeholder="e.g. Digital Marketing Specialist"
-                    />
+                      onChange={(e) =>
+                        setProviderForm((p) => ({ ...p, specialization: e.target.value }))
+                      }
+                    >
+                      {SPECIALIZATION_OPTIONS.map((spec) => (
+                        <option key={spec} value={spec}>
+                          {spec}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
+
+                {providerForm.specialization === 'Other' && (
+                  <div className="srv-field">
+                    <label htmlFor="sp-custom-spec">Custom Specialization *</label>
+                    <input
+                      id="sp-custom-spec"
+                      required
+                      value={providerForm.customSpecialization}
+                      onChange={(e) =>
+                        setProviderForm((p) => ({ ...p, customSpecialization: e.target.value }))
+                      }
+                      placeholder="Specify your area of expertise"
+                    />
+                  </div>
+                )}
 
                 <div className="srv-form-2col">
                   <div className="srv-field">
@@ -819,35 +1238,261 @@ export default function ServicesPage() {
                     </select>
                   </div>
                   <div className="srv-field">
-                    <label htmlFor="sp-loc">Location</label>
+                    <label htmlFor="sp-working-since">Company Working Since</label>
                     <input
-                      id="sp-loc"
-                      value={providerForm.location}
-                      onChange={(e) => setProviderForm((p) => ({ ...p, location: e.target.value }))}
-                      placeholder="Indore, Madhya Pradesh"
+                      id="sp-working-since"
+                      value={providerForm.workingSince}
+                      onChange={(e) =>
+                        setProviderForm((p) => ({ ...p, workingSince: e.target.value }))
+                      }
+                      placeholder="e.g. 2020 or Jan 2021"
                     />
                   </div>
                 </div>
 
-                <div className="srv-form-2col">
+                <div className="srv-form-3col">
                   <div className="srv-field">
-                    <label htmlFor="sp-phone">Phone</label>
-                    <input
-                      id="sp-phone"
-                      value={providerForm.phone}
-                      onChange={(e) => setProviderForm((p) => ({ ...p, phone: e.target.value }))}
-                      placeholder="+91 98765 43210"
-                    />
+                    <label htmlFor="sp-city">City *</label>
+                    <select
+                      id="sp-city"
+                      required
+                      value={providerForm.city}
+                      onChange={(e) => setProviderForm((p) => ({ ...p, city: e.target.value }))}
+                    >
+                      <option value="">Select City</option>
+                      {cityOptions.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                   <div className="srv-field">
-                    <label htmlFor="sp-email">Email</label>
-                    <input
-                      id="sp-email"
-                      type="email"
-                      value={providerForm.email}
-                      onChange={(e) => setProviderForm((p) => ({ ...p, email: e.target.value }))}
-                      placeholder="you@example.com"
-                    />
+                    <label htmlFor="sp-district">District</label>
+                    <select
+                      id="sp-district"
+                      value={providerForm.district}
+                      onChange={(e) => {
+                        const nextDist = e.target.value;
+                        const firstCity = (DISTRICT_CITIES[nextDist] || [])[0];
+                        setProviderForm((p) => ({
+                          ...p,
+                          district: nextDist,
+                          city: nextDist === 'Other' ? 'Other' : firstCity || p.city,
+                        }));
+                      }}
+                    >
+                      <option value="">Select District</option>
+                      {districtOptions.map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="srv-field">
+                    <label htmlFor="sp-country">Country *</label>
+                    <select
+                      id="sp-country"
+                      required
+                      value={providerForm.country}
+                      onChange={(e) => {
+                        const nextCountry = e.target.value;
+                        const firstDist = (COUNTRY_DISTRICTS[nextCountry] || [])[0] || '';
+                        const firstCity = (DISTRICT_CITIES[firstDist] || [])[0] || '';
+                        setProviderForm((p) => ({
+                          ...p,
+                          country: nextCountry,
+                          district: nextCountry === 'Other' ? 'Other' : firstDist,
+                          city: nextCountry === 'Other' ? 'Other' : firstCity,
+                        }));
+                      }}
+                    >
+                      {COUNTRY_OPTIONS.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {(providerForm.country === 'Other' ||
+                  providerForm.district === 'Other' ||
+                  providerForm.city === 'Other') && (
+                  <div className="srv-form-3col">
+                    {providerForm.country === 'Other' && (
+                      <div className="srv-field">
+                        <label htmlFor="sp-custom-country">Country Name *</label>
+                        <input
+                          id="sp-custom-country"
+                          required
+                          value={providerForm.customCountry}
+                          onChange={(e) =>
+                            setProviderForm((p) => ({ ...p, customCountry: e.target.value }))
+                          }
+                          placeholder="Enter country"
+                        />
+                      </div>
+                    )}
+                    {providerForm.district === 'Other' && (
+                      <div className="srv-field">
+                        <label htmlFor="sp-custom-district">District Name</label>
+                        <input
+                          id="sp-custom-district"
+                          value={providerForm.customDistrict}
+                          onChange={(e) =>
+                            setProviderForm((p) => ({ ...p, customDistrict: e.target.value }))
+                          }
+                          placeholder="Enter district"
+                        />
+                      </div>
+                    )}
+                    {providerForm.city === 'Other' && (
+                      <div className="srv-field">
+                        <label htmlFor="sp-custom-city">City Name *</label>
+                        <input
+                          id="sp-custom-city"
+                          required
+                          value={providerForm.customCity}
+                          onChange={(e) =>
+                            setProviderForm((p) => ({ ...p, customCity: e.target.value }))
+                          }
+                          placeholder="Enter city"
+                        />
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="srv-field">
+                  <label htmlFor="sp-website">Company Website (Optional)</label>
+                  <input
+                    id="sp-website"
+                    type="text"
+                    value={providerForm.websiteUrl}
+                    onChange={(e) => setProviderForm((p) => ({ ...p, websiteUrl: e.target.value }))}
+                    placeholder="https://yourcompany.com"
+                  />
+                </div>
+
+                <div className="srv-form-2col">
+                  <div className="srv-field">
+                    <label htmlFor="sp-phone">Phone *</label>
+                    <div className="srv-otp-input-row">
+                      <input
+                        id="sp-phone"
+                        required
+                        value={providerForm.phone}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setProviderForm((p) => ({ ...p, phone: val }));
+                          setPhoneOtpState(INITIAL_OTP_STATE);
+                        }}
+                        placeholder="+91 98765 43210"
+                      />
+                      {phoneOtpState.verified ? (
+                        <span className="srv-otp-verified-pill">
+                          <FiCheckCircle size={13} /> Verified
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="srv-otp-trigger-btn"
+                          disabled={phoneOtpState.sending}
+                          onClick={handleSendPhoneOtp}
+                        >
+                          {phoneOtpState.sending
+                            ? 'Sending...'
+                            : phoneOtpState.sent
+                            ? 'Resend OTP'
+                            : 'Verify OTP'}
+                        </button>
+                      )}
+                    </div>
+                    {phoneOtpState.sent && !phoneOtpState.verified && (
+                      <>
+                        <div className="srv-otp-verify-box">
+                          <input
+                            type="text"
+                            maxLength={6}
+                            value={phoneOtpState.code}
+                            onChange={(e) =>
+                              setPhoneOtpState((s) => ({ ...s, code: e.target.value }))
+                            }
+                            placeholder="Enter OTP (1111)"
+                          />
+                          <button
+                            type="button"
+                            className="srv-otp-confirm-btn"
+                            disabled={phoneOtpState.verifying}
+                            onClick={handleVerifyPhoneOtp}
+                          >
+                            {phoneOtpState.verifying ? 'Checking...' : 'Confirm'}
+                          </button>
+                        </div>
+                        <div className="srv-otp-hint">
+                          Test OTP: <strong>1111</strong>
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  <div className="srv-field">
+                    <label htmlFor="sp-email">Email *</label>
+                    <div className="srv-otp-input-row">
+                      <input
+                        id="sp-email"
+                        type="email"
+                        required
+                        value={providerForm.email}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setProviderForm((p) => ({ ...p, email: val }));
+                          setEmailOtpState(INITIAL_OTP_STATE);
+                        }}
+                        placeholder="you@example.com"
+                      />
+                      {emailOtpState.verified ? (
+                        <span className="srv-otp-verified-pill">
+                          <FiCheckCircle size={13} /> Verified
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="srv-otp-trigger-btn"
+                          disabled={emailOtpState.sending}
+                          onClick={handleSendEmailOtp}
+                        >
+                          {emailOtpState.sending
+                            ? 'Sending...'
+                            : emailOtpState.sent
+                            ? 'Resend OTP'
+                            : 'Verify OTP'}
+                        </button>
+                      )}
+                    </div>
+                    {emailOtpState.sent && !emailOtpState.verified && (
+                      <div className="srv-otp-verify-box">
+                        <input
+                          type="text"
+                          maxLength={6}
+                          value={emailOtpState.code}
+                          onChange={(e) =>
+                            setEmailOtpState((s) => ({ ...s, code: e.target.value }))
+                          }
+                          placeholder="Enter 6-digit OTP"
+                        />
+                        <button
+                          type="button"
+                          className="srv-otp-confirm-btn"
+                          disabled={emailOtpState.verifying}
+                          onClick={handleVerifyEmailOtp}
+                        >
+                          {emailOtpState.verifying ? 'Checking...' : 'Confirm'}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -860,7 +1505,7 @@ export default function ServicesPage() {
                       onClick={() =>
                         setProviderForm((p) => ({
                           ...p,
-                          services: [...(p.services || []), { title: '', price: '' }],
+                          services: [...(p.services || []), { ...EMPTY_SERVICE_ROW }],
                         }))
                       }
                     >
@@ -869,11 +1514,28 @@ export default function ServicesPage() {
                     </button>
                   </div>
                   {(providerForm.services || []).map((srvItem, idx) => (
-                    <div key={idx} className="srv-service-multi-row">
+                    <div key={idx} className="srv-service-multi-card">
+                      <div className="srv-service-multi-card-head">
+                        <span className="srv-service-multi-card-num">Service #{idx + 1}</span>
+                        {(providerForm.services || []).length > 1 && (
+                          <button
+                            type="button"
+                            className="srv-remove-service-row-btn"
+                            title="Remove service"
+                            onClick={() =>
+                              setProviderForm((p) => ({
+                                ...p,
+                                services: p.services.filter((_, i) => i !== idx),
+                              }))
+                            }
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+
                       <div className="srv-field">
-                        <label htmlFor={`sp-srv-title-${idx}`}>
-                          Service Title {idx + 1}
-                        </label>
+                        <label htmlFor={`sp-srv-title-${idx}`}>Service Name *</label>
                         <input
                           id={`sp-srv-title-${idx}`}
                           value={srvItem.title}
@@ -881,42 +1543,89 @@ export default function ServicesPage() {
                             const val = e.target.value;
                             setProviderForm((p) => ({
                               ...p,
-                              services: p.services.map((it, i) => (i === idx ? { ...it, title: val } : it)),
+                              services: p.services.map((it, i) =>
+                                i === idx ? { ...it, title: val } : it
+                              ),
                             }));
                           }}
                           placeholder="e.g. SEO Audit & Growth Plan"
                         />
                       </div>
+
                       <div className="srv-field">
-                        <label htmlFor={`sp-srv-price-${idx}`}>Starting Price</label>
-                        <input
-                          id={`sp-srv-price-${idx}`}
-                          value={srvItem.price}
+                        <label htmlFor={`sp-srv-desc-${idx}`}>Description</label>
+                        <textarea
+                          id={`sp-srv-desc-${idx}`}
+                          rows={2}
+                          value={srvItem.description}
                           onChange={(e) => {
                             const val = e.target.value;
                             setProviderForm((p) => ({
                               ...p,
-                              services: p.services.map((it, i) => (i === idx ? { ...it, price: val } : it)),
+                              services: p.services.map((it, i) =>
+                                i === idx ? { ...it, description: val } : it
+                              ),
                             }));
                           }}
-                          placeholder="₹2,999"
+                          placeholder="Describe deliverables, scope, or results clients get..."
                         />
                       </div>
-                      {(providerForm.services || []).length > 1 && (
-                        <button
-                          type="button"
-                          className="srv-remove-service-row-btn"
-                          title="Remove service"
-                          onClick={() =>
+
+                      <div className="srv-form-2col">
+                        <div className="srv-field">
+                          <label htmlFor={`sp-srv-min-${idx}`}>Starting Price *</label>
+                          <input
+                            id={`sp-srv-min-${idx}`}
+                            value={srvItem.priceMin}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setProviderForm((p) => ({
+                                ...p,
+                                services: p.services.map((it, i) =>
+                                  i === idx ? { ...it, priceMin: val } : it
+                                ),
+                              }));
+                            }}
+                            placeholder="e.g. ₹2,999"
+                          />
+                        </div>
+                        <div className="srv-field">
+                          <label htmlFor={`sp-srv-max-${idx}`}>End Price</label>
+                          <input
+                            id={`sp-srv-max-${idx}`}
+                            value={srvItem.priceMax}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setProviderForm((p) => ({
+                                ...p,
+                                services: p.services.map((it, i) =>
+                                  i === idx ? { ...it, priceMax: val } : it
+                                ),
+                              }));
+                            }}
+                            placeholder="e.g. ₹9,999"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="srv-field">
+                        <label htmlFor={`sp-srv-demo-${idx}`}>Service Demo Link (Optional)</label>
+                        <input
+                          id={`sp-srv-demo-${idx}`}
+                          type="text"
+                          value={srvItem.demoUrl}
+                          onChange={(e) => {
+                            const val = e.target.value;
                             setProviderForm((p) => ({
                               ...p,
-                              services: p.services.filter((_, i) => i !== idx),
-                            }))
-                          }
-                        >
-                          ✕
-                        </button>
-                      )}
+                              services: p.services.map((it, i) =>
+                                i === idx ? { ...it, demoUrl: val } : it
+                              ),
+                            }));
+                          }}
+                          placeholder="https://youtube.com/... or portfolio/demo URL"
+                        />
+                      </div>
                     </div>
                   ))}
                 </div>

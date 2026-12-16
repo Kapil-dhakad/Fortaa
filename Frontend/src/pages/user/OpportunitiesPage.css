@@ -70,11 +70,38 @@
 }
 
 /* ── Desktop Hero Banner (Frame 307: 141px, blue/teal wave + circular target badge) ── */
+@keyframes oppAuroraShift {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes oppFloatGlow {
+  0%, 100% { transform: translateY(0px) scale(1); opacity: 0.72; }
+  50% { transform: translateY(-6px) scale(1.06); opacity: 1; }
+}
+
+@keyframes oppCardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes oppBadgePulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.45); }
+  50% { box-shadow: 0 0 0 7px rgba(56, 189, 248, 0); }
+}
+
 .opp-hero-banner {
   width: 100%;
-  min-height: 141px;
-  border-radius: 10px;
-  padding: 18px 24px;
+  min-height: 152px;
+  border-radius: 16px;
+  padding: 20px 26px;
   box-sizing: border-box;
   position: relative;
   overflow: hidden;
@@ -82,11 +109,27 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
+  border: 1px solid rgba(56, 189, 248, 0.36);
   background:
-    radial-gradient(ellipse at 72% 18%, rgba(0, 212, 255, 0.42) 0%, rgba(0, 119, 182, 0.16) 44%, transparent 72%),
-    radial-gradient(ellipse at 25% 85%, rgba(16, 185, 229, 0.35) 0%, transparent 60%),
-    linear-gradient(122deg, #020817 0%, #032B49 42%, #046894 78%, #02203A 100%);
-  box-shadow: 0 8px 22px rgba(3, 43, 73, 0.18);
+    radial-gradient(ellipse at 78% 18%, rgba(34, 211, 238, 0.44) 0%, rgba(14, 165, 233, 0.14) 44%, transparent 72%),
+    radial-gradient(ellipse at 18% 85%, rgba(129, 140, 248, 0.42) 0%, transparent 62%),
+    linear-gradient(125deg, #050B24 0%, #1E1B4B 42%, #0284C7 82%, #082F49 100%);
+  background-size: 160% 160%;
+  animation: oppAuroraShift 14s ease infinite;
+  box-shadow: 0 14px 34px rgba(2, 132, 199, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.opp-hero-banner::after {
+  content: '';
+  position: absolute;
+  width: 220px;
+  height: 220px;
+  right: 12%;
+  top: -70px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.34) 0%, transparent 68%);
+  pointer-events: none;
+  animation: oppFloatGlow 6s ease-in-out infinite;
 }
 
 .opp-hero-wave {
@@ -414,22 +457,35 @@
 }
 
 .opp-card {
-  background: #FFFFFF;
-  border-radius: 10px;
-  border: 1px solid #EAE9F4;
+  background: linear-gradient(180deg, #FFFFFF 0%, #F7FBFF 100%);
+  border-radius: 16px;
+  border: 1px solid rgba(56, 189, 248, 0.22);
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  min-height: 288px;
-  box-shadow: 0 2px 10px rgba(35, 35, 86, 0.04);
-  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  min-height: 294px;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease, border-color 0.28s ease;
+  animation: oppCardEnter 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
   cursor: pointer;
 }
 
 .opp-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 10px 24px rgba(79, 36, 255, 0.11);
-  border-color: #D4C5FE;
+  transform: translateY(-6px);
+  box-shadow: 0 18px 38px rgba(2, 132, 199, 0.18), 0 4px 14px rgba(79, 70, 229, 0.12);
+  border-color: rgba(14, 165, 233, 0.65);
+}
+
+.opp-card-banner-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.opp-card:hover .opp-card-banner-img {
+  transform: scale(1.06);
 }
 
 .opp-card.list-item {
@@ -630,15 +686,15 @@
 }
 
 .opp-view-details-btn {
-  min-width: 110px;
-  height: 30px;
-  padding: 0 10px;
-  border-radius: 5px;
-  border: 1px solid #8B17F8;
-  background: linear-gradient(270deg, #9F21FE 0%, #4F24FF 100%);
+  min-width: 114px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: linear-gradient(135deg, #0284C7 0%, #4F46E5 58%, #7C3AED 100%);
   color: #FFFFFF;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: 600;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -646,12 +702,14 @@
   cursor: pointer;
   flex-shrink: 0;
   white-space: nowrap;
-  transition: opacity 0.15s ease, transform 0.15s ease;
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.28);
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease, filter 0.2s ease;
 }
 
 .opp-view-details-btn:hover {
-  opacity: 0.94;
-  transform: translateY(-1px);
+  filter: brightness(1.08);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px rgba(79, 70, 229, 0.34);
 }
 
 /* ── Empty / Skeleton States ── */

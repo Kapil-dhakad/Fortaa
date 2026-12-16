@@ -52,6 +52,11 @@ const {
   getProviderBookings,
   updateServiceBookingStatus,
   addServiceReview,
+  toggleLikeServiceReview,
+  deleteServiceReview,
+  addPortfolioItem,
+  deletePortfolioItem,
+  getProviderVisitors,
 } = require('../controller/services.controller');
 
 const {
@@ -95,6 +100,11 @@ router.get('/service-providers/:id', optionalAuth, getServiceProviderById);
 router.patch('/service-providers/:id', optionalAuth, updateServiceProvider);
 router.post('/service-providers/:id/follow', optionalAuth, toggleFollowServiceProvider);
 router.post('/service-providers/:id/reviews', optionalAuth, addServiceReview);
+router.post('/services/reviews/:reviewId/like', optionalAuth, toggleLikeServiceReview);
+router.delete('/services/reviews/:reviewId', optionalAuth, deleteServiceReview);
+router.post('/service-providers/:id/portfolio', optionalAuth, addPortfolioItem);
+router.delete('/service-providers/:id/portfolio/:itemId', optionalAuth, deletePortfolioItem);
+router.get('/service-providers/:id/visitors', optionalAuth, getProviderVisitors);
 router.post('/service-providers/:id/offerings', optionalAuth, createServiceOffering);
 router.get('/service-providers/:id/bookings', optionalAuth, getProviderBookings);
 

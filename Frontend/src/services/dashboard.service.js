@@ -259,6 +259,32 @@ export async function createOpportunityApi(payload) {
   return data.opportunity;
 }
 
+export async function updateOpportunityApi(opportunityId, payload) {
+  const res = await fetch(`${BASE_URL}/opportunities/${opportunityId}`, {
+    method: 'PATCH',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to update opportunity (HTTP ${res.status})`);
+  }
+  return data.opportunity;
+}
+
+export async function deleteOpportunityApi(opportunityId, userId) {
+  const res = await fetch(`${BASE_URL}/opportunities/${opportunityId}`, {
+    method: 'DELETE',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ userId }),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to delete opportunity (HTTP ${res.status})`);
+  }
+  return data;
+}
+
 export async function toggleOpportunityInterestApi(opportunityId, userId, note) {
   const res = await fetch(`${BASE_URL}/opportunities/${opportunityId}/interest`, {
     method: 'POST',
@@ -355,6 +381,58 @@ export async function registerServiceProviderApi(payload) {
   return data.provider;
 }
 
+export async function sendProviderPhoneOtpApi(phone) {
+  const res = await fetch('/api/users/send-whatsapp-otp', {
+    method: 'POST',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ phone }),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to send phone OTP (HTTP ${res.status})`);
+  }
+  return data;
+}
+
+export async function verifyProviderPhoneOtpApi(phone, otp) {
+  const res = await fetch('/api/users/verify-whatsapp-otp', {
+    method: 'POST',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ phone, otp }),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Invalid phone OTP (HTTP ${res.status})`);
+  }
+  return data;
+}
+
+export async function sendProviderEmailOtpApi(email) {
+  const res = await fetch('/api/users/send-email-otp', {
+    method: 'POST',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ email, allowExisting: true, purpose: 'service_provider' }),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to send email OTP (HTTP ${res.status})`);
+  }
+  return data;
+}
+
+export async function verifyProviderEmailOtpApi(email, otp) {
+  const res = await fetch('/api/users/verify-email-otp', {
+    method: 'POST',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ email, otp }),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Invalid email OTP (HTTP ${res.status})`);
+  }
+  return data;
+}
+
 export async function createServiceOfferingApi(providerId, payload) {
   const res = await fetch(`${BASE_URL}/service-providers/${providerId}/offerings`, {
     method: 'POST',
@@ -366,6 +444,84 @@ export async function createServiceOfferingApi(providerId, payload) {
     throw new Error(data?.message || `Failed to create service (HTTP ${res.status})`);
   }
   return data.offering;
+}
+
+export async function updateServiceProviderApi(providerId, payload) {
+  const res = await fetch(`${BASE_URL}/service-providers/${providerId}`, {
+    method: 'PATCH',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to update profile (HTTP ${res.status})`);
+  }
+  return data.provider;
+}
+
+export async function updateServiceOfferingApi(offeringId, payload) {
+  const res = await fetch(`${BASE_URL}/services/offerings/${offeringId}`, {
+    method: 'PATCH',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to update service (HTTP ${res.status})`);
+  }
+  return data.offering;
+}
+
+export async function deleteServiceOfferingApi(offeringId, userId) {
+  const res = await fetch(`${BASE_URL}/services/offerings/${offeringId}`, {
+    method: 'DELETE',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ userId }),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to delete service (HTTP ${res.status})`);
+  }
+  return data;
+}
+
+export async function toggleLikeServiceReviewApi(reviewId, userId) {
+  const res = await fetch(`${BASE_URL}/services/reviews/${reviewId}/like`, {
+    method: 'POST',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ userId }),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to like review (HTTP ${res.status})`);
+  }
+  return data;
+}
+
+export async function addServicePortfolioItemApi(providerId, payload) {
+  const res = await fetch(`${BASE_URL}/service-providers/${providerId}/portfolio`, {
+    method: 'POST',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to add portfolio item (HTTP ${res.status})`);
+  }
+  return data.item;
+}
+
+export async function deleteServicePortfolioItemApi(providerId, itemId, userId) {
+  const res = await fetch(`${BASE_URL}/service-providers/${providerId}/portfolio/${itemId}`, {
+    method: 'DELETE',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ userId }),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to delete portfolio item (HTTP ${res.status})`);
+  }
+  return data;
 }
 
 export async function toggleFollowServiceProviderApi(providerId, userId) {

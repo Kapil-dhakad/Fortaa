@@ -106,6 +106,10 @@ const userModel = {
       ? explicitNumeric
       : await generateUniqueNumericMemberId(db);
 
+    const normalizedSkills = Array.isArray(data.skills)
+      ? data.skills.map((s) => String(s).trim()).filter(Boolean).join(', ')
+      : (data.skills ? String(data.skills).trim() : null);
+
     if (db.isConnected()) {
       const queryText = `
         INSERT INTO users (
@@ -113,10 +117,11 @@ const userModel = {
           mobile_number, whatsapp_number, dob, gender, referral_id,
           business_name, company_brand, business_category,
           designation, experience, website_social,
+          location, bio, skills,
           mobile_verified, email_verified,
           govt_id_url, business_doc_url, catalog_url, avatar_url
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)
         RETURNING *;
       `;
       const values = [
@@ -136,6 +141,9 @@ const userModel = {
         data.designation || null,
         data.experience || null,
         data.websiteSocial || null,
+        data.location ? String(data.location).trim() : null,
+        data.bio ? String(data.bio).trim() : null,
+        normalizedSkills || null,
         data.mobileVerified ?? true,
         data.emailVerified ?? true,
         data.govtIdUrl || data.govt_id_url || null,
@@ -164,6 +172,9 @@ const userModel = {
         designation: data.designation || null,
         experience: data.experience || null,
         website_social: data.websiteSocial || null,
+        location: data.location ? String(data.location).trim() : null,
+        bio: data.bio ? String(data.bio).trim() : null,
+        skills: normalizedSkills || null,
         mobile_verified: data.mobileVerified ?? true,
         email_verified: data.emailVerified ?? true,
         avatar_url: data.avatarUrl || data.avatar_url || null,

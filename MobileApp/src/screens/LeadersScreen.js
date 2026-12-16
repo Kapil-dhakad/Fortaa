@@ -271,6 +271,18 @@ export default function LeadersScreen({
 
     const roleName = item.designation || item.role || item.accountTypeName || tier.label;
     const company = item.company_brand || item.companyBrand || '';
+    const location = (item.location || '').trim();
+    const rawExperience = (item.experience || '').trim();
+    const experience = /^\d+\+?$/.test(rawExperience)
+      ? `${rawExperience} Yrs Exp`
+      : rawExperience;
+    const category = (item.business_category || '').trim();
+    const parsedSkills = item.skills
+      ? (typeof item.skills === 'string'
+        ? item.skills.split(',').map((s) => s.trim()).filter(Boolean)
+        : (Array.isArray(item.skills) ? item.skills : []))
+      : [];
+    const displayTags = parsedSkills.length > 0 ? parsedSkills.slice(0, 2) : (category ? [category] : []);
 
     return (
       <TouchableOpacity
@@ -337,6 +349,22 @@ export default function LeadersScreen({
             </Text>
           </View>
 
+          {/* Location & Experience Meta Row */}
+          {(location || experience) ? (
+            <View style={styles.leadCardMetaRow}>
+              {location ? (
+                <Text style={styles.leadCardMetaText} numberOfLines={1}>
+                  📍 {location}
+                </Text>
+              ) : null}
+              {experience ? (
+                <Text style={styles.leadCardMetaText} numberOfLines={1}>
+                  💼 {experience}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
+
           {/* Stats Row (3 Columns: Followers, Following, Post) */}
           <View style={styles.leadCardStatsRow}>
             <View style={styles.leadCardStatCol}>
@@ -353,11 +381,25 @@ export default function LeadersScreen({
             </View>
           </View>
 
-          {/* Optional Quote / Bio */}
+          {/* Quote / Bio */}
           {item.bio ? (
-            <Text style={styles.leadCardQuote} numberOfLines={1}>
+            <Text style={styles.leadCardQuote} numberOfLines={2}>
               “{item.bio}”
             </Text>
+          ) : null}
+
+          {/* Skill / Category Tags Row */}
+          {displayTags.length > 0 ? (
+            <View style={styles.leadCardTagsRow}>
+              {displayTags.map((tag, tIdx) => (
+                <View key={`${tag}-${tIdx}`} style={styles.leadCardTagPill}>
+                  <Text style={styles.leadCardTagText} numberOfLines={1}>
+                    {tIdx === 0 ? '🎯 ' : '📈 '}
+                    {tag}
+                  </Text>
+                </View>
+              ))}
+            </View>
           ) : null}
 
           {/* Actions: Follow & Message Side by Side */}
@@ -729,11 +771,43 @@ const styles = StyleSheet.create({
 
   // Card Body
   leadCardBody: {
+    flex: 1,
     paddingHorizontal: 8,
     paddingTop: 4,
     paddingBottom: 10,
     backgroundColor: '#F7FBFE',
     gap: 3,
+  },
+  leadCardMetaRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+  },
+  leadCardMetaText: {
+    fontSize: 9.5,
+    fontWeight: '500',
+    color: '#4B5563',
+    flexShrink: 1,
+  },
+  leadCardTagsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 1,
+  },
+  leadCardTagPill: {
+    backgroundColor: '#F3E8FF',
+    borderRadius: 4,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    maxWidth: '100%',
+  },
+  leadCardTagText: {
+    fontSize: 9,
+    fontWeight: '600',
+    color: '#7E22CE',
   },
   leadCardName: {
     fontSize: 14,
@@ -798,7 +872,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginTop: 4,
+    marginTop: 'auto',
+    paddingTop: 4,
   },
   actionBtnWrap: {
     flex: 1,

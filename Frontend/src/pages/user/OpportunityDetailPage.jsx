@@ -19,6 +19,10 @@ import {
   FiFileText,
   FiTarget,
   FiKey,
+  FiEdit2,
+  FiTrash2,
+  FiDownload,
+  FiUpload,
 } from 'react-icons/fi';
 import UserHeader from '../../components/layout/UserHeader';
 import UserSidebar from '../../components/layout/UserSidebar';
@@ -29,13 +33,17 @@ import {
   fetchOpportunityDetailApi,
   toggleOpportunityInterestApi,
   toggleOpportunityBookmarkApi,
+  updateOpportunityApi,
+  deleteOpportunityApi,
 } from '../../services/dashboard.service';
+import { uploadDocument, uploadSingleImage } from '../../services/upload.service';
 import { processWebPayment, fetchPaymentCheckoutEnabled } from '../../services/payment.service';
 import oppDetailThumbDefault from '../../assets/dashboard/opp_detail_thumb_default.png';
 import userAvatarImg from '../../assets/dashboard/user_avatar_rahul.png';
 import './OpportunityDetailPage.css';
+import './OpportunitiesPage.css';
 
-const DETAIL_TABS = ['Overview', 'Details', 'Requirements', 'Plans', 'Gallery', 'FAQS'];
+const DETAIL_TABS = ['Business Plan', 'Details', 'Requirements', 'Plans', 'Gallery', 'FAQS'];
 
 function getBadgeColor(badge) {
   const b = String(badge || 'Trending').toLowerCase();
@@ -63,9 +71,32 @@ export default function OpportunityDetailPage() {
   const [opportunity, setOpportunity] = useState(location.state?.opportunity || null);
   const [allOpportunities, setAllOpportunities] = useState([]);
   const [loading, setLoading] = useState(!location.state?.opportunity);
-  const [activeSectionTab, setActiveSectionTab] = useState('Overview');
+  const [activeSectionTab, setActiveSectionTab] = useState('Business Plan');
   const [joining, setJoining] = useState(false);
   const [checkoutEnabled, setCheckoutEnabled] = useState(false);
+
+  // Edit Opportunity Modal State
+  const [editOpen, setEditOpen] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [uploadingCover, setUploadingCover] = useState(false);
+  const [editForm, setEditForm] = useState({
+    title: '',
+    category: 'Business',
+    badge: 'New',
+    location: '',
+    startDate: '',
+    eventDate: '',
+    minInvestment: '',
+    isFree: true,
+    priceAmount: '',
+    whatsappGroupUrl: '',
+    documentUrl: '',
+    documentName: '',
+    description: '',
+    highlights: '',
+    imageUrl: '',
+  });
 
   useEffect(() => {
     fetchPaymentCheckoutEnabled().then(setCheckoutEnabled);
@@ -233,13 +264,97 @@ export default function OpportunityDetailPage() {
     return Array.isArray(opportunity?.highlights) ? opportunity.highlights : [];
   }, [opportunity]);
 
+  const canManageOpportunity = Boolean(
+    isUserAuthenticated &&
+      opportunity &&
+      (!opportunity.host_id || Number(opportunity.host_id) === Number(currentUserId))
+  );
+
+  const openEditModal = () => {
+    if (!opportunity) return;
+    setEditForm({
+      title: opportunity.title || '',
+      category: opportunity.category || 'Business',
+      badge: opportunity.badge || 'New',
+      location: opportunity.location || '',
+      startDate: opportunity.start_date || '',
+      eventDate: opportunity.event_date || '',
+      minInvestment:
+        opportunity.min_investment ||
+        (opportunity.is_free ? '' : String(opportunity.price || '')),
+      isFree: Boolean(opportunity.is_free),
+      priceAmount: opportunity.price_amount ? String(opportunity.price_amount) : '',
+      whatsappGroupUrl: opportunity.whatsapp_group_url || '',
+      documentUrl: opportunity.document_url || '',
+      documentName: opportunity.document_name || '',
+      description: opportunity.description || '',
+      highlights: Array.isArray(opportunity.highlights) ? opportunity.highlights.join('\n') : '',
+      imageUrl: opportunity.image_url || '',
+    });
+    setEditOpen(true);
+  };
+
+  const handleSaveEditSubmit = async (e) => {
+    e.preventDefault();
+    if (!opportunity?.id || !editForm.title.trim()) {
+      toast.error('Opportunity title is required');
+      return;
+    }
+    setSavingEdit(true);
+    try {
+      const updated = await updateOpportunityApi(opportunity.id, {
+        title: editForm.title.trim(),
+        category: editForm.category,
+        badge: editForm.badge,
+        location: editForm.location.trim() || 'Online',
+        startDate: editForm.startDate.trim(),
+        eventDate: editForm.eventDate.trim() || 'Upcoming',
+        minInvestment: editForm.minInvestment.trim(),
+        isFree: editForm.isFree,
+        priceAmount: editForm.isFree ? 0 : Number(editForm.priceAmount) || 0,
+        price: editForm.isFree
+          ? 'Free'
+          : (Number(editForm.priceAmount) || 0).toLocaleString('en-IN'),
+        whatsappGroupUrl: editForm.whatsappGroupUrl.trim(),
+        documentUrl: editForm.documentUrl.trim(),
+        documentName: editForm.documentName.trim(),
+        description: editForm.description.trim(),
+        highlights: editForm.highlights,
+        imageUrl: editForm.imageUrl.trim() || undefined,
+        userId: currentUserId,
+      });
+      setOpportunity((prev) => (prev ? { ...prev, ...updated } : updated));
+      setEditOpen(false);
+      toast.success('Opportunity updated!');
+    } catch (err) {
+      toast.error(err.message || 'Failed to update opportunity');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleDeleteOpportunity = async () => {
+    if (!opportunity?.id) return;
+    if (typeof window !== 'undefined' && !window.confirm(`Delete "${opportunity.title}"?`)) return;
+    try {
+      await deleteOpportunityApi(opportunity.id, currentUserId);
+      toast.success('Opportunity deleted');
+      navigate('/opportunities');
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete opportunity');
+    }
+  };
+
   const isFree =
     !opportunity ||
     opportunity.is_free ||
     Number(opportunity.price_amount) === 0 ||
     String(opportunity.price || '').toLowerCase() === 'free';
 
-  const investmentText = isFree ? 'No Investment' : `₹${opportunity?.price || opportunity?.price_amount}`;
+  const investmentText =
+    opportunity?.min_investment ||
+    (isFree ? 'Not specified' : `₹${opportunity?.price || opportunity?.price_amount}`);
+  const startDateText = opportunity?.start_date || opportunity?.event_date || 'Not specified';
   const registeredNum = Number(opportunity?.interested_count) || 0;
   const viewsNum = Number(opportunity?.views_count) || 0;
 
@@ -335,6 +450,27 @@ export default function OpportunityDetailPage() {
                           </div>
 
                           <div className="oppd-hero-actions">
+                            {canManageOpportunity && (
+                              <>
+                                <button
+                                  type="button"
+                                  className="oppd-hero-action-btn"
+                                  onClick={openEditModal}
+                                >
+                                  <FiEdit2 size={15} />
+                                  <span>Edit</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="oppd-hero-action-btn"
+                                  style={{ background: '#FEF2F2', color: '#DC2626', borderColor: '#FECACA' }}
+                                  onClick={handleDeleteOpportunity}
+                                >
+                                  <FiTrash2 size={15} />
+                                  <span>Delete</span>
+                                </button>
+                              </>
+                            )}
                             <button
                               type="button"
                               className={`oppd-hero-action-btn ${isSaved ? 'saved' : ''}`}
@@ -356,7 +492,7 @@ export default function OpportunityDetailPage() {
 
                         {opportunity.category && (
                           <p className="oppd-hero-tagline">
-                            Category: {opportunity.category}
+                            Plan Type: {opportunity.category}
                           </p>
                         )}
 
@@ -371,11 +507,11 @@ export default function OpportunityDetailPage() {
                           </span>
                           <span className="oppd-hero-meta-item">
                             <FiCalendar size={16} />
-                            <span>{opportunity.duration || opportunity.event_date || 'Flexible'}</span>
+                            <span>Start Date: {startDateText}</span>
                           </span>
                           <span className="oppd-hero-meta-item">
                             <FiShield size={16} />
-                            <span>{investmentText}</span>
+                            <span>Mini Investment: {investmentText}</span>
                           </span>
                         </div>
 
@@ -410,7 +546,7 @@ export default function OpportunityDetailPage() {
                           </div>
                           <div>
                             <div className="oppd-stat-val">{viewsNum.toLocaleString('en-IN')}</div>
-                            <div className="oppd-stat-lbl">Views</div>
+                            <div className="oppd-stat-lbl">Visits</div>
                           </div>
                         </div>
 
@@ -420,26 +556,51 @@ export default function OpportunityDetailPage() {
                           </div>
                           <div>
                             <div className="oppd-stat-val">{opportunity.event_date || 'Upcoming'}</div>
-                            <div className="oppd-stat-lbl">Schedule</div>
+                            <div className="oppd-stat-lbl">Upcoming Date</div>
                           </div>
                         </div>
                       </div>
 
-                      <button
-                        type="button"
-                        className={`oppd-join-cta-btn ${opportunity.is_interested ? 'joined' : ''}`}
-                        disabled={joining}
-                        onClick={handleJoinOpportunity}
-                      >
-                        <span>
-                          {opportunity.is_interested
-                            ? 'Joined Opportunity ✓'
-                            : checkoutEnabled && !isFree
-                            ? `Pay ₹${opportunity.price || opportunity.price_amount} & Join`
-                            : 'Join Opportunity'}
-                        </span>
-                        {!opportunity.is_interested && <FiArrowRight size={17} />}
-                      </button>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className={`oppd-join-cta-btn ${opportunity.is_interested ? 'joined' : ''}`}
+                          disabled={joining}
+                          onClick={handleJoinOpportunity}
+                        >
+                          <span>
+                            {opportunity.is_interested
+                              ? 'Registered ✓'
+                              : checkoutEnabled && !isFree
+                              ? `Pay ₹${opportunity.price || opportunity.price_amount} & Register`
+                              : 'Register Now'}
+                          </span>
+                          {!opportunity.is_interested && <FiArrowRight size={17} />}
+                        </button>
+                        {!!opportunity.whatsapp_group_url && (
+                          <a
+                            href={opportunity.whatsapp_group_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{
+                              height: 44,
+                              padding: '0 16px',
+                              borderRadius: 10,
+                              background: '#16A34A',
+                              color: '#FFFFFF',
+                              fontSize: 13.5,
+                              fontWeight: 700,
+                              textDecoration: 'none',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 7,
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            <span>💬 Join WhatsApp Group</span>
+                          </a>
+                        )}
+                      </div>
                     </section>
 
                     {/* SECTION TABS */}
@@ -463,16 +624,66 @@ export default function OpportunityDetailPage() {
                         <div className="oppd-overview-card">
                           <h2 className="oppd-overview-heading">{activeSectionTab}</h2>
 
-                          {activeSectionTab === 'Overview' && (
+                          {activeSectionTab === 'Business Plan' && (
                             <>
                               <div className="oppd-subheading-row">
                                 <FiTarget size={21} color="#232356" />
-                                <h3 className="oppd-subheading-text">About This Opportunity</h3>
+                                <h3 className="oppd-subheading-text">About This Business Plan</h3>
                               </div>
 
                               <p className="oppd-overview-para">
-                                {opportunity.description || 'No additional description provided by the host.'}
+                                {opportunity.description || 'No business plan description provided by the host yet.'}
                               </p>
+
+                              {!!opportunity.document_url && (
+                                <div
+                                  style={{
+                                    marginTop: 10,
+                                    marginBottom: 10,
+                                    padding: '12px 14px',
+                                    borderRadius: 10,
+                                    background: '#F5F0FF',
+                                    border: '1px solid #DDD6FE',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    gap: 10,
+                                    flexWrap: 'wrap',
+                                  }}
+                                >
+                                  <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                                    <FiFileText size={20} color="#6220FE" />
+                                    <div>
+                                      <strong style={{ fontSize: 13.5, color: '#140744', display: 'block' }}>
+                                        {opportunity.document_name || 'Business Plan PDF / Brochure'}
+                                      </strong>
+                                      <span style={{ fontSize: 11.5, color: '#64748B' }}>
+                                        Official attached document
+                                      </span>
+                                    </div>
+                                  </div>
+                                  <a
+                                    href={opportunity.document_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    style={{
+                                      padding: '7px 13px',
+                                      borderRadius: 7,
+                                      background: '#6220FE',
+                                      color: '#FFFFFF',
+                                      fontSize: 12.5,
+                                      fontWeight: 700,
+                                      textDecoration: 'none',
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 5,
+                                    }}
+                                  >
+                                    <FiDownload size={13} />
+                                    <span>View / Download PDF</span>
+                                  </a>
+                                </div>
+                              )}
 
                               {checklistItems.length > 0 && (
                                 <>
@@ -503,7 +714,7 @@ export default function OpportunityDetailPage() {
                                 <strong>{opportunity.title}</strong>
                               </div>
                               <div className="oppd-info-row">
-                                <span>Category</span>
+                                <span>Plan Type</span>
                                 <strong>{opportunity.category || 'Business'}</strong>
                               </div>
                               <div className="oppd-info-row">
@@ -511,12 +722,16 @@ export default function OpportunityDetailPage() {
                                 <strong>{opportunity.location || 'Online'}</strong>
                               </div>
                               <div className="oppd-info-row">
-                                <span>Schedule Date</span>
+                                <span>Start Date</span>
+                                <strong>{startDateText}</strong>
+                              </div>
+                              <div className="oppd-info-row">
+                                <span>Upcoming Date</span>
                                 <strong>{opportunity.event_date || 'Upcoming'}</strong>
                               </div>
                               <div className="oppd-info-row">
-                                <span>Entry Fee</span>
-                                <strong>{isFree ? 'Free' : `₹${opportunity.price}`}</strong>
+                                <span>Mini Investment</span>
+                                <strong>{investmentText}</strong>
                               </div>
                             </div>
                           )}
@@ -738,7 +953,7 @@ export default function OpportunityDetailPage() {
                     </div>
                     <div className="oppd-detail-table">
                       <div className="oppd-detail-row">
-                        <span className="oppd-detail-key">Category</span>
+                        <span className="oppd-detail-key">Plan Type</span>
                         <span className="oppd-detail-val">{opportunity.category || 'Business'}</span>
                       </div>
                       <div className="oppd-detail-row">
@@ -746,15 +961,15 @@ export default function OpportunityDetailPage() {
                         <span className="oppd-detail-val">{opportunity.location || 'Online'}</span>
                       </div>
                       <div className="oppd-detail-row">
-                        <span className="oppd-detail-key">Duration</span>
-                        <span className="oppd-detail-val">{opportunity.duration || 'Flexible'}</span>
+                        <span className="oppd-detail-key">Start Date</span>
+                        <span className="oppd-detail-val">{startDateText}</span>
                       </div>
                       <div className="oppd-detail-row">
-                        <span className="oppd-detail-key">Investment</span>
+                        <span className="oppd-detail-key">Mini Investment</span>
                         <span className="oppd-detail-val">{investmentText}</span>
                       </div>
                       <div className="oppd-detail-row">
-                        <span className="oppd-detail-key">Start Date</span>
+                        <span className="oppd-detail-key">Upcoming Date</span>
                         <span className="oppd-detail-val">{opportunity.event_date || 'Upcoming'}</span>
                       </div>
                     </div>
@@ -819,6 +1034,211 @@ export default function OpportunityDetailPage() {
             </div>
           </div>
         </div>
+
+        {/* EDIT OPPORTUNITY MODAL */}
+        {editOpen && (
+          <div className="opp-modal-backdrop" onClick={() => setEditOpen(false)}>
+            <div className="opp-modal-dialog" onClick={(e) => e.stopPropagation()}>
+              <div className="opp-form-header">
+                <h3>Edit Opportunity</h3>
+                <button
+                  type="button"
+                  className="opp-form-close"
+                  onClick={() => setEditOpen(false)}
+                >
+                  ✕
+                </button>
+              </div>
+              <form className="opp-form-body" onSubmit={handleSaveEditSubmit}>
+                <div className="opp-field">
+                  <label>Opportunity Title *</label>
+                  <input
+                    required
+                    value={editForm.title}
+                    onChange={(e) => setEditForm((p) => ({ ...p, title: e.target.value }))}
+                  />
+                </div>
+                <div className="opp-form-row-2">
+                  <div className="opp-field">
+                    <label>Plan Type</label>
+                    <select
+                      value={editForm.category}
+                      onChange={(e) => setEditForm((p) => ({ ...p, category: e.target.value }))}
+                    >
+                      {['Business', 'Digital', 'Leadership', 'Financial', 'Health & wellness', 'Tech'].map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="opp-field">
+                    <label>Badge</label>
+                    <select
+                      value={editForm.badge}
+                      onChange={(e) => setEditForm((p) => ({ ...p, badge: e.target.value }))}
+                    >
+                      <option value="New">New</option>
+                      <option value="Hot">Hot</option>
+                      <option value="Popular">Popular</option>
+                      <option value="Trending">Trending</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="opp-form-row-2">
+                  <div className="opp-field">
+                    <label>Start Date</label>
+                    <input
+                      value={editForm.startDate}
+                      onChange={(e) => setEditForm((p) => ({ ...p, startDate: e.target.value }))}
+                    />
+                  </div>
+                  <div className="opp-field">
+                    <label>Upcoming Date</label>
+                    <input
+                      value={editForm.eventDate}
+                      onChange={(e) => setEditForm((p) => ({ ...p, eventDate: e.target.value }))}
+                    />
+                  </div>
+                </div>
+                <div className="opp-form-row-2">
+                  <div className="opp-field">
+                    <label>Location</label>
+                    <input
+                      value={editForm.location}
+                      onChange={(e) => setEditForm((p) => ({ ...p, location: e.target.value }))}
+                    />
+                  </div>
+                  <div className="opp-field">
+                    <label>Mini Investment</label>
+                    <input
+                      value={editForm.minInvestment}
+                      onChange={(e) => setEditForm((p) => ({ ...p, minInvestment: e.target.value }))}
+                    />
+                  </div>
+                </div>
+                <div className="opp-field">
+                  <label>WhatsApp Group Link</label>
+                  <input
+                    value={editForm.whatsappGroupUrl}
+                    onChange={(e) => setEditForm((p) => ({ ...p, whatsappGroupUrl: e.target.value }))}
+                    placeholder="https://chat.whatsapp.com/..."
+                  />
+                </div>
+                <div className="opp-form-row-2">
+                  <div className="opp-field">
+                    <label>Documents / PDF Upload</label>
+                    <label
+                      htmlFor="edit-opp-doc"
+                      style={{
+                        padding: '7px 11px',
+                        borderRadius: 7,
+                        border: '1px solid #6220FE',
+                        background: '#F5F0FF',
+                        color: '#6220FE',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                      }}
+                    >
+                      <FiUpload size={13} />
+                      <span>{uploadingDoc ? 'Uploading...' : editForm.documentName || 'Upload PDF / Doc'}</span>
+                    </label>
+                    <input
+                      id="edit-opp-doc"
+                      type="file"
+                      accept=".pdf,.doc,.docx,application/pdf"
+                      style={{ display: 'none' }}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        setUploadingDoc(true);
+                        try {
+                          const url = await uploadDocument(file, 'business_docs');
+                          if (url) {
+                            setEditForm((p) => ({ ...p, documentUrl: url, documentName: file.name }));
+                            toast.success('Document uploaded!');
+                          }
+                        } finally {
+                          setUploadingDoc(false);
+                          e.target.value = '';
+                        }
+                      }}
+                    />
+                  </div>
+                  <div className="opp-field">
+                    <label>Cover Image</label>
+                    <label
+                      htmlFor="edit-opp-cover"
+                      style={{
+                        padding: '7px 11px',
+                        borderRadius: 7,
+                        border: '1px solid #CBD5E1',
+                        background: '#F8FAFC',
+                        color: '#232356',
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                      }}
+                    >
+                      <FiUpload size={13} />
+                      <span>{uploadingCover ? 'Uploading...' : 'Change Cover'}</span>
+                    </label>
+                    <input
+                      id="edit-opp-cover"
+                      type="file"
+                      accept="image/*"
+                      style={{ display: 'none' }}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        setUploadingCover(true);
+                        try {
+                          const url = await uploadSingleImage(file, 'opportunities');
+                          if (url) {
+                            setEditForm((p) => ({ ...p, imageUrl: url }));
+                            toast.success('Cover image uploaded!');
+                          }
+                        } finally {
+                          setUploadingCover(false);
+                          e.target.value = '';
+                        }
+                      }}
+                    />
+                  </div>
+                </div>
+                <div className="opp-field">
+                  <label>Business Plan</label>
+                  <textarea
+                    rows={3}
+                    value={editForm.description}
+                    onChange={(e) => setEditForm((p) => ({ ...p, description: e.target.value }))}
+                  />
+                </div>
+                <div className="opp-field">
+                  <label>Key Highlights (one per line)</label>
+                  <textarea
+                    rows={2}
+                    value={editForm.highlights}
+                    onChange={(e) => setEditForm((p) => ({ ...p, highlights: e.target.value }))}
+                  />
+                </div>
+                <div className="opp-modal-actions">
+                  <button type="button" className="opp-modal-secondary-btn" onClick={() => setEditOpen(false)}>
+                    Cancel
+                  </button>
+                  <button type="submit" className="opp-modal-primary-btn" disabled={savingEdit}>
+                    {savingEdit ? 'Saving...' : 'Save Changes'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
 
         <UserMobileBottomNav active="Opportunity" />
       </div>

@@ -12,6 +12,8 @@ import {
   FiUsers,
   FiArrowLeft,
   FiShield,
+  FiPlayCircle,
+  FiExternalLink,
 } from 'react-icons/fi';
 import UserHeader from '../../components/layout/UserHeader';
 import UserSidebar from '../../components/layout/UserSidebar';
@@ -247,14 +249,40 @@ export default function ServiceOfferingDetailPage() {
                   </div>
 
                   <div className="sod-hero-cta-box">
-                    <div className="sod-hero-price-label">Starting at</div>
+                    <div className="sod-hero-price-label">
+                      {service?.price_min && service?.price_max ? 'Price Range' : 'Starting at'}
+                    </div>
                     <div className="sod-hero-price-val">
-                      {service?.price || 'Contact for quote'}{' '}
+                      {service?.price_min && service?.price_max
+                        ? `${service.price_min} – ${service.price_max}`
+                        : service?.price || 'Contact for quote'}{' '}
                       <span>{service?.price ? service?.price_unit || '/Project' : ''}</span>
                     </div>
                     <button type="button" className="sod-primary-btn" onClick={() => setBookingOpen(true)}>
                       Book Now ➜
                     </button>
+                    {!!service?.demo_url && (
+                      <a
+                        href={service.demo_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="sod-outline-btn"
+                        style={{
+                          marginTop: 8,
+                          textDecoration: 'none',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          gap: 6,
+                          width: '100%',
+                          boxSizing: 'border-box',
+                        }}
+                      >
+                        <FiPlayCircle size={15} />
+                        <span>View Service Demo</span>
+                        <FiExternalLink size={12} />
+                      </a>
+                    )}
                   </div>
                 </div>
               </section>
@@ -296,7 +324,9 @@ export default function ServiceOfferingDetailPage() {
                       <span className="sod-summary-tier">{service?.title || 'Package'}</span>
                     </div>
                     <div className="sod-summary-price">
-                      {service?.price || 'Contact for quote'}{' '}
+                      {service?.price_min && service?.price_max
+                        ? `${service.price_min} – ${service.price_max}`
+                        : service?.price || 'Contact for quote'}{' '}
                       <span>{service?.price ? service?.price_unit || '/Project' : ''}</span>
                     </div>
                     <div className="sod-summary-rows">

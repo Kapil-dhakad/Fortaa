@@ -95,9 +95,12 @@
   align-items: center;
   gap: 18px;
   background:
-    linear-gradient(95deg, rgba(2, 10, 42, 0.92) 0%, rgba(4, 24, 72, 0.84) 55%, rgba(2, 8, 28, 0.88) 100%),
+    radial-gradient(circle at 82% 20%, rgba(34, 211, 238, 0.28) 0%, transparent 45%),
+    linear-gradient(120deg, rgba(5, 11, 36, 0.94) 0%, rgba(30, 27, 75, 0.88) 54%, rgba(2, 132, 199, 0.84) 100%),
     url('../../assets/dashboard/opp_detail_hero_bg.png') center / cover no-repeat;
-  box-shadow: 0 10px 24px rgba(10, 20, 60, 0.2);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  border-radius: 18px !important;
+  box-shadow: 0 16px 38px rgba(2, 132, 199, 0.22), 0 0 0 1px rgba(56, 189, 248, 0.14);
 }
 
 .oppd-hero-thumb-wrap {
@@ -277,10 +280,22 @@
   gap: 10px;
 }
 
+@keyframes oppdReveal {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .oppd-stat-pill {
-  background: #FFFFFF;
-  border: 1px solid #E5E7F2;
-  border-radius: 9px;
+  background: linear-gradient(180deg, #FFFFFF 0%, #F5FAFF 100%);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  border-radius: 12px;
+  transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease;
   padding: 9px 12px;
   display: flex;
   align-items: center;
@@ -313,10 +328,12 @@
 
 .oppd-join-cta-btn {
   height: 52px;
-  padding: 0 22px;
-  border-radius: 9px;
-  border: 1px solid #8B17F8;
-  background: linear-gradient(270deg, #9F21FE 0%, #4F24FF 100%);
+  padding: 0 24px;
+  border-radius: 14px;
+  border: 1px solid rgba(56, 189, 248, 0.48);
+  background: linear-gradient(135deg, #0284C7 0%, #4F46E5 55%, #7C3AED 100%);
+  box-shadow: 0 10px 24px rgba(2, 132, 199, 0.3);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, filter 0.22s ease;
   color: #FFFFFF;
   font-size: 15px;
   font-weight: 600;
@@ -356,29 +373,31 @@
 
 .oppd-section-tab {
   min-width: 96px;
-  height: 36px;
+  height: 38px;
   padding: 0 18px;
-  border-radius: 7px;
-  border: 1px solid #D5D9E8;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 189, 248, 0.25);
   background: #FFFFFF;
-  color: #232356;
+  color: #0F172A;
   font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: all 0.15s ease;
+  transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .oppd-section-tab:hover {
-  border-color: #6220FE;
-  color: #6220FE;
+  border-color: #0284C7;
+  color: #0284C7;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(2, 132, 199, 0.14);
 }
 
 .oppd-section-tab.active {
-  background: linear-gradient(270deg, #8B17F8 0%, #5B24FF 100%);
-  border-color: #6220FE;
+  background: linear-gradient(135deg, #0284C7 0%, #4F46E5 100%);
+  border-color: #0284C7;
   color: #FFFFFF;
-  box-shadow: 0 3px 10px rgba(98, 32, 254, 0.22);
+  box-shadow: 0 6px 16px rgba(2, 132, 199, 0.28);
 }
 
 /* ── LOWER 2-COLUMN SPLIT (Overview Left ~615px + Leader/Share Right ~275px) ── */
@@ -398,14 +417,16 @@
 
 /* Frame 147 Overview Card */
 .oppd-overview-card {
-  background: #FFFFFF;
-  border: 1px solid #D9D9D9;
-  border-radius: 10px;
-  padding: 16px 18px 20px;
+  background: linear-gradient(180deg, #FFFFFF 0%, #F8FBFF 100%);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  border-radius: 16px;
+  padding: 18px 20px 22px;
   display: flex;
   flex-direction: column;
   gap: 14px;
   box-sizing: border-box;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+  animation: oppdReveal 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .oppd-overview-heading {
@@ -445,8 +466,9 @@
 }
 
 .oppd-feature-tile {
-  background: #F1F3FF;
-  border-radius: 6px;
+  background: linear-gradient(180deg, #F0F9FF 0%, #EEF2FF 100%);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  border-radius: 12px;
   padding: 12px 6px;
   min-height: 104px;
   display: flex;
@@ -456,6 +478,13 @@
   gap: 8px;
   text-align: center;
   box-sizing: border-box;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.22s ease;
+}
+
+.oppd-feature-tile:hover {
+  transform: translateY(-4px);
+  border-color: #0284C7;
+  box-shadow: 0 10px 20px rgba(2, 132, 199, 0.14);
 }
 
 .oppd-feature-tile-icon {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   StyleSheet,
   Text,
@@ -15,15 +15,22 @@ import {
   RefreshControl,
   Dimensions,
   Platform,
+  Linking,
+  Animated,
 } from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import * as ImagePicker from 'expo-image-picker';
 import UserHeader from '../components/UserHeader';
 import {
   getOpportunitiesApi,
   getOpportunityDetailApi,
   toggleOpportunityInterestApi,
   createOpportunityApi,
+  updateOpportunityApi,
+  deleteOpportunityApi,
+  uploadOpportunityDocumentApi,
+  uploadMediaApi,
 } from '../services/api';
 import { processMobilePayment, fetchMobileCheckoutEnabled } from '../services/payment';
 
@@ -110,23 +117,39 @@ export default function OpportunityScreen({
   const [selectedOpp, setSelectedOpp] = useState(null);
   const [interestBusy, setInterestBusy] = useState(false);
   const [checkoutEnabled, setCheckoutEnabled] = useState(false);
+  const heroFadeAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     fetchMobileCheckoutEnabled().then(setCheckoutEnabled);
-  }, []);
-  const [detailTab, setDetailTab] = useState('Overview');
+    Animated.timing(heroFadeAnim, {
+      toValue: 1,
+      duration: 520,
+      useNativeDriver: true,
+    }).start();
+  }, [heroFadeAnim]);
+  const [detailTab, setDetailTab] = useState('Business Plan');
   const [savedOppIds, setSavedOppIds] = useState([]);
   const [createOpen, setCreateOpen] = useState(false);
+  const [editingOppId, setEditingOppId] = useState(null);
   const [creating, setCreating] = useState(false);
+  const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [uploadingCover, setUploadingCover] = useState(false);
   const [createForm, setCreateForm] = useState({
     title: '',
     category: 'Business',
     badge: 'New',
     location: '',
+    startDate: '',
     eventDate: '',
+    minInvestment: '',
     isFree: true,
     priceAmount: '',
+    whatsappGroupUrl: '',
+    documentUrl: '',
+    documentName: '',
+    imageUrl: '',
     description: '',
+    highlights: '',
   });
 
   const loadOpportunities = useCallback(async (isRefresh = false) => {
@@ -217,7 +240,7 @@ export default function OpportunityScreen({
 
   const openOpportunityDetail = async (opp) => {
     if (!opp?.id) return;
-    setDetailTab('Overview');
+    setDetailTab('Business Plan');
     setSelectedOpp(opp);
     try {
       const detail = await getOpportunityDetailApi(opp.id, currentUserId);
@@ -321,6 +344,117 @@ export default function OpportunityScreen({
     }
   };
 
+  const openMobileCreateModal = () => {
+    setEditingOppId(null);
+    setCreateForm({
+      title: '',
+      category: 'Business',
+      badge: 'New',
+      location: '',
+      startDate: '',
+      eventDate: '',
+      minInvestment: '',
+      isFree: true,
+      priceAmount: '',
+      whatsappGroupUrl: '',
+      documentUrl: '',
+      documentName: '',
+      imageUrl: '',
+      description: '',
+      highlights: '',
+    });
+    setCreateOpen(true);
+  };
+
+  const openMobileEditModal = (opp) => {
+    setEditingOppId(opp.id);
+    setCreateForm({
+      title: opp.title || '',
+      category: opp.category || 'Business',
+      badge: opp.badge || 'New',
+      location: opp.location || '',
+      startDate: opp.start_date || '',
+      eventDate: opp.event_date || '',
+      minInvestment: opp.min_investment || (isItemFree(opp) ? '' : String(opp.price || '')),
+      isFree: isItemFree(opp),
+      priceAmount: opp.price_amount ? String(opp.price_amount) : '',
+      whatsappGroupUrl: opp.whatsapp_group_url || '',
+      documentUrl: opp.document_url || '',
+      documentName: opp.document_name || '',
+      imageUrl: opp.image_url || '',
+      description: opp.description || '',
+      highlights: Array.isArray(opp.highlights) ? opp.highlights.join('\n') : '',
+    });
+    setCreateOpen(true);
+  };
+
+  const handleMobileDeleteOpp = (opp) => {
+    const runDelete = async () => {
+      try {
+        await deleteOpportunityApi(opp.id, currentUserId);
+        setOpportunities((prev) => prev.filter((it) => Number(it.id) !== Number(opp.id)));
+        if (selectedOpp && Number(selectedOpp.id) === Number(opp.id)) {
+          setSelectedOpp(null);
+        }
+        showNotice('Deleted', `"${opp.title}" removed.`);
+      } catch (err) {
+        showNotice('Error', err?.message || 'Could not delete opportunity.');
+      }
+    };
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      if (window.confirm(`Delete "${opp.title}"?`)) runDelete();
+    } else {
+      Alert.alert('Delete Opportunity', `Delete "${opp.title}"?`, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: runDelete },
+      ]);
+    }
+  };
+
+  const handlePickDocumentFile = async () => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      const inp = document.createElement('input');
+      inp.type = 'file';
+      inp.accept = '.pdf,.doc,.docx,application/pdf';
+      inp.onchange = async (e) => {
+        const file = e.target?.files?.[0];
+        if (!file) return;
+        setUploadingDoc(true);
+        try {
+          const url = await uploadOpportunityDocumentApi(file, file.type, file.name);
+          setCreateForm((p) => ({ ...p, documentUrl: url, documentName: file.name }));
+          showNotice('Uploaded ✓', `"${file.name}" attached.`);
+        } catch (err) {
+          showNotice('Upload Failed', err?.message || 'Could not upload document.');
+        } finally {
+          setUploadingDoc(false);
+        }
+      };
+      inp.click();
+    } else {
+      showNotice('Document URL', 'On mobile native, paste your PDF / Google Drive brochure link below.');
+    }
+  };
+
+  const handlePickCoverImage = async () => {
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        showNotice('Permission Needed', 'Please allow photo library access.');
+        return;
+      }
+      const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.85 });
+      if (res.canceled || !res.assets?.[0]?.uri) return;
+      setUploadingCover(true);
+      const url = await uploadMediaApi(res.assets[0].uri, false);
+      if (url) setCreateForm((p) => ({ ...p, imageUrl: url }));
+    } catch (err) {
+      showNotice('Upload Failed', err?.message || 'Could not upload cover image.');
+    } finally {
+      setUploadingCover(false);
+    }
+  };
+
   const handleCreateOpp = async () => {
     if (!createForm.title.trim()) {
       showNotice('Missing Title', 'Please enter an opportunity title.');
@@ -328,36 +462,62 @@ export default function OpportunityScreen({
     }
     setCreating(true);
     try {
-      const created = await createOpportunityApi({
+      const payload = {
         title: createForm.title.trim(),
         category: createForm.category,
         badge: createForm.badge,
         location: createForm.location || 'Online',
-        eventDate: createForm.eventDate || 'Upcoming',
+        startDate: createForm.startDate.trim(),
+        eventDate: createForm.eventDate.trim() || 'Upcoming',
+        minInvestment: createForm.minInvestment.trim(),
         isFree: createForm.isFree,
         priceAmount: createForm.isFree ? 0 : Number(createForm.priceAmount) || 0,
         price: createForm.isFree ? 'Free' : (Number(createForm.priceAmount) || 0).toLocaleString('en-IN'),
+        whatsappGroupUrl: createForm.whatsappGroupUrl.trim(),
+        documentUrl: createForm.documentUrl.trim(),
+        documentName: createForm.documentName.trim(),
+        imageUrl: createForm.imageUrl.trim() || undefined,
         description: createForm.description.trim(),
+        highlights: createForm.highlights.trim(),
+        userId: currentUserId,
         hostId: currentUserId,
         hostName: user?.name || 'Fortaa Leader',
         hostHandle: user?.designation || user?.email?.split('@')[0] || 'partner',
         hostAvatar: user?.avatarUrl || null,
-      });
-      setOpportunities((prev) => [created, ...prev]);
+      };
+      if (editingOppId) {
+        const updated = await updateOpportunityApi(editingOppId, payload);
+        setOpportunities((prev) => prev.map((it) => (Number(it.id) === Number(editingOppId) ? updated : it)));
+        if (selectedOpp && Number(selectedOpp.id) === Number(editingOppId)) {
+          setSelectedOpp(updated);
+        }
+        showNotice('Updated ✓', 'Opportunity updated successfully!');
+      } else {
+        const created = await createOpportunityApi(payload);
+        setOpportunities((prev) => [created, ...prev]);
+        showNotice('Published 🎉', 'Your opportunity is now live for the Fortaa community.');
+      }
       setCreateOpen(false);
+      setEditingOppId(null);
       setCreateForm({
         title: '',
         category: 'Business',
         badge: 'New',
         location: '',
+        startDate: '',
         eventDate: '',
+        minInvestment: '',
         isFree: true,
         priceAmount: '',
+        whatsappGroupUrl: '',
+        documentUrl: '',
+        documentName: '',
+        imageUrl: '',
         description: '',
+        highlights: '',
       });
-      showNotice('Published 🎉', 'Your opportunity is now live for the Fortaa community.');
     } catch (err) {
-      showNotice('Error', err.message || 'Could not publish opportunity.');
+      showNotice('Error', err.message || 'Could not save opportunity.');
     } finally {
       setCreating(false);
     }
@@ -389,7 +549,7 @@ export default function OpportunityScreen({
             />
           )}
           <LinearGradient
-            colors={['#4F24FF', '#9F21FE']}
+            colors={['#0284C7', '#4F46E5']}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 0 }}
             style={styles.categoryBadgePill}
@@ -458,7 +618,7 @@ export default function OpportunityScreen({
 
             <TouchableOpacity activeOpacity={0.85} onPress={() => openOpportunityDetail(item)}>
               <LinearGradient
-                colors={['#4F24FF', '#9F21FE']}
+                colors={['#0284C7', '#4F46E5', '#7C3AED']}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 0 }}
                 style={styles.viewBtn}
@@ -474,33 +634,47 @@ export default function OpportunityScreen({
 
   const renderListHeader = () => (
     <View>
-      {/* Top Dark Blue/Purple Hero Banner matching Mobile Figma */}
-      <LinearGradient
-        colors={['#2E0362', '#10286C', '#071133']}
-        start={{ x: 0.2, y: 0 }}
-        end={{ x: 0.9, y: 1 }}
-        style={styles.heroBanner}
+      {/* Top Aurora Midnight-Cyan Hero Banner */}
+      <Animated.View
+        style={{
+          opacity: heroFadeAnim,
+          transform: [
+            {
+              translateY: heroFadeAnim.interpolate({
+                inputRange: [0, 1],
+                outputRange: [12, 0],
+              }),
+            },
+          ],
+        }}
       >
-        <View style={styles.heroRow}>
-          <LinearGradient colors={['#D946EF', '#7C3AED']} style={styles.heroCircle}>
-            <Feather name="target" size={24} color="#FFFFFF" />
-          </LinearGradient>
-          <View style={styles.heroTextCol}>
-            <Text style={styles.heroTitle}>Opportunities</Text>
-            <Text style={styles.heroSubtitle}>
-              Discover your next big opportunity and take your growth to the next level.
-            </Text>
+        <LinearGradient
+          colors={['#050B24', '#1E1B4B', '#0284C7']}
+          start={{ x: 0.1, y: 0 }}
+          end={{ x: 0.95, y: 1 }}
+          style={styles.heroBanner}
+        >
+          <View style={styles.heroRow}>
+            <LinearGradient colors={['#06B6D4', '#4F46E5']} style={styles.heroCircle}>
+              <Feather name="target" size={24} color="#FFFFFF" />
+            </LinearGradient>
+            <View style={styles.heroTextCol}>
+              <Text style={styles.heroTitle}>Opportunities</Text>
+              <Text style={styles.heroSubtitle}>
+                Discover your next big opportunity and take your growth to the next level.
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={styles.heroPostBtn}
+              activeOpacity={0.85}
+              onPress={openMobileCreateModal}
+            >
+              <Feather name="plus" size={14} color="#FFFFFF" />
+              <Text style={styles.heroPostBtnText}>Post</Text>
+            </TouchableOpacity>
           </View>
-          <TouchableOpacity
-            style={styles.heroPostBtn}
-            activeOpacity={0.85}
-            onPress={() => setCreateOpen(true)}
-          >
-            <Feather name="plus" size={14} color="#FFFFFF" />
-            <Text style={styles.heroPostBtnText}>Post</Text>
-          </TouchableOpacity>
-        </View>
-      </LinearGradient>
+        </LinearGradient>
+      </Animated.View>
 
       {/* Rounded White Content Sheet */}
       <View style={styles.sheetTop}>
@@ -799,13 +973,26 @@ export default function OpportunityScreen({
                 style={styles.detailBackBtn}
                 onPress={() => {
                   setSelectedOpp(null);
-                  setDetailTab('Overview');
+                  setDetailTab('Business Plan');
                 }}
               >
                 <Feather name="arrow-left" size={18} color="#232356" />
                 <Text style={styles.detailBackText}>Back to Opportunities</Text>
               </TouchableOpacity>
               <View style={{ flexDirection: 'row', gap: 8 }}>
+                {Boolean(currentUserId && (!selectedOpp.host_id || Number(selectedOpp.host_id) === Number(currentUserId))) && (
+                  <>
+                    <TouchableOpacity style={styles.detailMiniBtn} onPress={() => openMobileEditModal(selectedOpp)}>
+                      <Feather name="edit-2" size={14} color="#6220FE" />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.detailMiniBtn, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
+                      onPress={() => handleMobileDeleteOpp(selectedOpp)}
+                    >
+                      <Feather name="trash-2" size={14} color="#DC2626" />
+                    </TouchableOpacity>
+                  </>
+                )}
                 <TouchableOpacity
                   style={styles.detailMiniBtn}
                   onPress={() => {
@@ -830,9 +1017,9 @@ export default function OpportunityScreen({
             </View>
 
             <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 12, gap: 12, paddingBottom: 24 }}>
-              {/* Dark Navy Hero Card */}
+              {/* Aurora Detail Hero Card */}
               <LinearGradient
-                colors={['#030B2E', '#082056', '#041236']}
+                colors={['#050B24', '#1E1B4B', '#0284C7']}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 1 }}
                 style={styles.detailHeroCard}
@@ -859,7 +1046,7 @@ export default function OpportunityScreen({
                       </Text>
                     </View>
                     <Text style={styles.detailHeroMeta} numberOfLines={2}>
-                      {selectedOpp.category || 'Business'} • {selectedOpp.location || 'Online'} • {isItemFree(selectedOpp) ? 'No Investment' : `₹${selectedOpp.price}`}
+                      Plan Type: {selectedOpp.category || 'Business'} • {selectedOpp.location || 'Online'} • Mini Investment: {selectedOpp.min_investment || (isItemFree(selectedOpp) ? 'Not specified' : `₹${selectedOpp.price}`)}
                     </Text>
                   </View>
                 </View>
@@ -882,22 +1069,22 @@ export default function OpportunityScreen({
                   <Text style={styles.detailStatVal}>{(Number(selectedOpp.interested_count) || 0).toLocaleString('en-IN')}</Text>
                 </View>
                 <View style={styles.detailStatBox}>
-                  <Text style={styles.detailStatLbl}>VIEWS</Text>
+                  <Text style={styles.detailStatLbl}>VISITS</Text>
                   <Text style={styles.detailStatVal}>{(Number(selectedOpp.views_count) || 0).toLocaleString('en-IN')}</Text>
                 </View>
                 <View style={styles.detailStatBox}>
-                  <Text style={styles.detailStatLbl}>DURATION</Text>
-                  <Text style={styles.detailStatVal}>{selectedOpp.duration || 'Flexible'}</Text>
+                  <Text style={styles.detailStatLbl}>START DATE</Text>
+                  <Text style={styles.detailStatVal}>{selectedOpp.start_date || selectedOpp.event_date || 'Not specified'}</Text>
                 </View>
                 <View style={styles.detailStatBox}>
-                  <Text style={styles.detailStatLbl}>SCHEDULE</Text>
+                  <Text style={styles.detailStatLbl}>UPCOMING DATE</Text>
                   <Text style={styles.detailStatVal}>{selectedOpp.event_date || 'Upcoming'}</Text>
                 </View>
               </View>
 
               {/* Horizontal Detail Tabs */}
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                {['Overview', 'Details', 'Requirements', 'Plans', 'FAQS'].map((t) => {
+                {['Business Plan', 'Details', 'Requirements', 'Plans', 'FAQS'].map((t) => {
                   const act = detailTab === t;
                   return (
                     <TouchableOpacity
@@ -915,11 +1102,37 @@ export default function OpportunityScreen({
               <View style={styles.detailCardBox}>
                 <Text style={styles.detailSectionTitle}>{detailTab}</Text>
 
-                {detailTab === 'Overview' && (
+                {detailTab === 'Business Plan' && (
                   <>
                     <Text style={styles.detailDesc}>
-                      {selectedOpp.description || 'No description provided yet.'}
+                      {selectedOpp.description || 'No business plan description provided yet.'}
                     </Text>
+
+                    {!!selectedOpp.document_url && (
+                      <TouchableOpacity
+                        style={{
+                          marginTop: 6,
+                          padding: 10,
+                          borderRadius: 9,
+                          backgroundColor: '#F5F0FF',
+                          borderWidth: 1,
+                          borderColor: '#DDD6FE',
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                        }}
+                        onPress={() => Linking.openURL(selectedOpp.document_url).catch(() => {})}
+                      >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 }}>
+                          <Feather name="file-text" size={16} color="#6220FE" />
+                          <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#140744' }} numberOfLines={1}>
+                            {selectedOpp.document_name || 'Business Plan PDF'}
+                          </Text>
+                        </View>
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#6220FE' }}>View PDF ↗</Text>
+                      </TouchableOpacity>
+                    )}
 
                     {Array.isArray(selectedOpp.highlights) && selectedOpp.highlights.length > 0 && (
                       <>
@@ -937,12 +1150,12 @@ export default function OpportunityScreen({
 
                 {detailTab === 'Details' && (
                   <View style={{ gap: 8 }}>
-                    <Text style={styles.hlText}>• Category: {selectedOpp.category || 'Business'}</Text>
+                    <Text style={styles.hlText}>• Plan Type: {selectedOpp.category || 'Business'}</Text>
                     <Text style={styles.hlText}>• Mode / Location: {selectedOpp.location || 'Online'}</Text>
-                    <Text style={styles.hlText}>• Duration: {selectedOpp.duration || 'Flexible'}</Text>
+                    <Text style={styles.hlText}>• Start Date: {selectedOpp.start_date || selectedOpp.event_date || 'Not specified'}</Text>
+                    <Text style={styles.hlText}>• Upcoming Date: {selectedOpp.event_date || 'Upcoming'}</Text>
                     <Text style={styles.hlText}>• Eligibility: {selectedOpp.eligibility || 'Open to All'}</Text>
-                    <Text style={styles.hlText}>• Entry Fee: {isItemFree(selectedOpp) ? 'No Investment (Free)' : `₹${selectedOpp.price}`}</Text>
-                    <Text style={styles.hlText}>• Schedule Date: {selectedOpp.event_date || 'Upcoming'}</Text>
+                    <Text style={styles.hlText}>• Mini Investment: {selectedOpp.min_investment || (isItemFree(selectedOpp) ? 'Not specified' : `₹${selectedOpp.price}`)}</Text>
                   </View>
                 )}
 
@@ -1030,7 +1243,7 @@ export default function OpportunityScreen({
                         style={styles.topRowCard}
                         onPress={() => {
                           setSelectedOpp(rel);
-                          setDetailTab('Overview');
+                          setDetailTab('Business Plan');
                         }}
                       >
                         <Image
@@ -1055,20 +1268,35 @@ export default function OpportunityScreen({
                 onPress={() => handleToggleInterest(selectedOpp)}
               >
                 <LinearGradient
-                  colors={selectedOpp.is_interested ? ['#16A34A', '#15803D'] : ['#4F24FF', '#9F21FE']}
+                  colors={selectedOpp.is_interested ? ['#16A34A', '#15803D'] : ['#0284C7', '#4F46E5', '#7C3AED']}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 0 }}
                   style={styles.detailInterestBtn}
                 >
                   <Text style={styles.detailInterestText}>
                     {selectedOpp.is_interested
-                      ? 'Joined Opportunity ✓'
+                      ? 'Registered ✓'
                       : checkoutEnabled && !isItemFree(selectedOpp)
-                      ? `Pay ₹${selectedOpp.price || selectedOpp.price_amount} & Join →`
-                      : 'Join Opportunity →'}
+                      ? `Pay ₹${selectedOpp.price || selectedOpp.price_amount} & Register →`
+                      : 'Register Now →'}
                   </Text>
                 </LinearGradient>
               </TouchableOpacity>
+              {!!selectedOpp.whatsapp_group_url && (
+                <TouchableOpacity
+                  style={{
+                    height: 44,
+                    paddingHorizontal: 12,
+                    borderRadius: 10,
+                    backgroundColor: '#16A34A',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                  onPress={() => Linking.openURL(selectedOpp.whatsapp_group_url).catch(() => {})}
+                >
+                  <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 12.5 }}>💬 WhatsApp</Text>
+                </TouchableOpacity>
+              )}
               <TouchableOpacity style={styles.detailShareBtn} onPress={() => handleShareOpp(selectedOpp)}>
                 <Feather name="share-2" size={17} color="#232356" />
               </TouchableOpacity>
@@ -1077,12 +1305,12 @@ export default function OpportunityScreen({
         )}
       </Modal>
 
-      {/* CREATE OPPORTUNITY MODAL */}
+      {/* CREATE / EDIT OPPORTUNITY MODAL */}
       <Modal visible={createOpen} transparent animationType="slide" onRequestClose={() => setCreateOpen(false)}>
         <View style={styles.sheetBackdrop}>
           <View style={styles.filterSheet}>
             <View style={styles.filterSheetHead}>
-              <Text style={styles.sheetHeading}>Post Opportunity</Text>
+              <Text style={styles.sheetHeading}>{editingOppId ? 'Edit Opportunity' : 'Post Opportunity'}</Text>
               <TouchableOpacity onPress={() => setCreateOpen(false)}>
                 <Feather name="x" size={20} color="#232356" />
               </TouchableOpacity>
@@ -1099,7 +1327,7 @@ export default function OpportunityScreen({
               </View>
 
               <View>
-                <Text style={styles.filterLabel}>Category</Text>
+                <Text style={styles.filterLabel}>Plan Type</Text>
                 <View style={styles.pillWrap}>
                   {CATEGORY_TABS.slice(1).map((c) => (
                     <TouchableOpacity
@@ -1117,6 +1345,27 @@ export default function OpportunityScreen({
 
               <View style={styles.twoColInputs}>
                 <View style={{ flex: 1 }}>
+                  <Text style={styles.filterLabel}>Start Date</Text>
+                  <TextInput
+                    style={styles.inputField}
+                    placeholder="e.g. 01 Nov 2026"
+                    value={createForm.startDate}
+                    onChangeText={(t) => setCreateForm((p) => ({ ...p, startDate: t }))}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.filterLabel}>Upcoming Date</Text>
+                  <TextInput
+                    style={styles.inputField}
+                    placeholder="25 Oct 2026"
+                    value={createForm.eventDate}
+                    onChangeText={(t) => setCreateForm((p) => ({ ...p, eventDate: t }))}
+                  />
+                </View>
+              </View>
+
+              <View style={styles.twoColInputs}>
+                <View style={{ flex: 1 }}>
                   <Text style={styles.filterLabel}>Location</Text>
                   <TextInput
                     style={styles.inputField}
@@ -1126,12 +1375,12 @@ export default function OpportunityScreen({
                   />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.filterLabel}>Date</Text>
+                  <Text style={styles.filterLabel}>Mini Investment</Text>
                   <TextInput
                     style={styles.inputField}
-                    placeholder="25 Oct 2026"
-                    value={createForm.eventDate}
-                    onChangeText={(t) => setCreateForm((p) => ({ ...p, eventDate: t }))}
+                    placeholder="e.g. ₹999 or Free"
+                    value={createForm.minInvestment}
+                    onChangeText={(t) => setCreateForm((p) => ({ ...p, minInvestment: t }))}
                   />
                 </View>
               </View>
@@ -1169,11 +1418,58 @@ export default function OpportunityScreen({
               </View>
 
               <View>
-                <Text style={styles.filterLabel}>Description</Text>
+                <Text style={styles.filterLabel}>WhatsApp Group Link (For Register Now)</Text>
+                <TextInput
+                  style={styles.inputField}
+                  placeholder="https://chat.whatsapp.com/..."
+                  autoCapitalize="none"
+                  value={createForm.whatsappGroupUrl}
+                  onChangeText={(t) => setCreateForm((p) => ({ ...p, whatsappGroupUrl: t }))}
+                />
+              </View>
+
+              <View style={styles.twoColInputs}>
+                <View style={{ flex: 1 }}>
+                  <TouchableOpacity
+                    style={[styles.choiceChip, { justifyContent: 'center', borderColor: '#6220FE', backgroundColor: '#F5F0FF' }]}
+                    disabled={uploadingDoc}
+                    onPress={handlePickDocumentFile}
+                  >
+                    <Text style={[styles.choiceText, { color: '#6220FE' }]}>
+                      {uploadingDoc ? 'Uploading...' : createForm.documentName ? `📄 ${createForm.documentName}` : '📄 Upload PDF / Doc'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <TouchableOpacity
+                    style={[styles.choiceChip, { justifyContent: 'center' }]}
+                    disabled={uploadingCover}
+                    onPress={handlePickCoverImage}
+                  >
+                    <Text style={styles.choiceText}>
+                      {uploadingCover ? 'Uploading...' : createForm.imageUrl ? '🖼️ Cover Ready ✓' : '🖼️ Upload Cover'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              <View>
+                <Text style={styles.filterLabel}>Document / PDF Link (Optional)</Text>
+                <TextInput
+                  style={styles.inputField}
+                  placeholder="Or paste PDF / brochure URL..."
+                  autoCapitalize="none"
+                  value={createForm.documentUrl}
+                  onChangeText={(t) => setCreateForm((p) => ({ ...p, documentUrl: t }))}
+                />
+              </View>
+
+              <View>
+                <Text style={styles.filterLabel}>Business Plan</Text>
                 <TextInput
                   style={[styles.inputField, { height: 78, textAlignVertical: 'top' }]}
                   multiline
-                  placeholder="Describe the opportunity..."
+                  placeholder="Describe the business plan and earning structure..."
                   value={createForm.description}
                   onChangeText={(t) => setCreateForm((p) => ({ ...p, description: t }))}
                 />
@@ -1186,7 +1482,7 @@ export default function OpportunityScreen({
               onPress={handleCreateOpp}
             >
               <Text style={styles.applySheetBtnText}>
-                {creating ? 'Publishing...' : 'Publish Opportunity'}
+                {creating ? 'Saving...' : editingOppId ? 'Save Changes' : 'Publish Opportunity'}
               </Text>
             </TouchableOpacity>
           </View>
@@ -1302,8 +1598,8 @@ const styles = StyleSheet.create({
     borderColor: '#DDD8EA',
   },
   catPillActive: {
-    backgroundColor: '#6220FE',
-    borderColor: '#6220FE',
+    backgroundColor: '#0284C7',
+    borderColor: '#0284C7',
   },
   catLabel: {
     fontSize: 11.5,
@@ -1388,15 +1684,15 @@ const styles = StyleSheet.create({
   },
   card: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 10,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#EAE9F4',
+    borderColor: 'rgba(56, 189, 248, 0.25)',
     overflow: 'hidden',
-    elevation: 2,
-    shadowColor: '#232356',
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
+    elevation: 4,
+    shadowColor: '#0284C7',
+    shadowOpacity: 0.12,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
   },
   cardList: {
     marginHorizontal: 12,
@@ -1519,9 +1815,9 @@ const styles = StyleSheet.create({
     color: '#64748B',
   },
   viewBtn: {
-    paddingHorizontal: 7,
-    height: 24,
-    borderRadius: 5,
+    paddingHorizontal: 10,
+    height: 26,
+    borderRadius: 999,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1763,11 +2059,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 8,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: '#F5FAFF',
     borderWidth: 1,
-    borderColor: '#EAE9F4',
-    borderRadius: 10,
-    padding: 10,
+    borderColor: 'rgba(56, 189, 248, 0.25)',
+    borderRadius: 14,
+    padding: 12,
   },
   detailStatBox: {
     width: '47%',

@@ -98,76 +98,10 @@ async function getConversations(req, res) {
       category: 'Direct',
     }));
 
-    // 3. Fetch groups joined by this user with real last message & unread counts
-    let userGroupsList = [];
-    try {
-      const userGroupsRes = await db.query(
-        `SELECT 
-           g.id, 
-           g.name, 
-           g.category, 
-           g.description, 
-           g.icon_url, 
-           g.members, 
-           gm.joined_at,
-           lm.text as last_msg_text,
-           lm.created_at as last_msg_time,
-           COALESCE(unread.count, 0)::int as unread_count
-         FROM groups g
-         JOIN group_members gm ON gm.group_id = g.id
-         LEFT JOIN LATERAL (
-           SELECT m.text, m.created_at
-           FROM messages m
-           WHERE m.group_id = g.id
-             AND NOT ($1 = ANY(COALESCE(m.deleted_for, '{}')))
-           ORDER BY m.created_at DESC
-           LIMIT 1
-         ) lm ON TRUE
-         LEFT JOIN (
-           SELECT group_id, COUNT(*)::int as count
-           FROM messages
-           WHERE group_id IS NOT NULL
-             AND sender_id != $1
-             AND NOT ($1 = ANY(COALESCE(read_by, '{}')))
-             AND NOT ($1 = ANY(COALESCE(deleted_for, '{}')))
-           GROUP BY group_id
-         ) unread ON unread.group_id = g.id
-         WHERE gm.user_id = $1
-         ORDER BY COALESCE(lm.created_at, gm.joined_at) DESC;`,
-        [userId]
-      );
-      userGroupsList = userGroupsRes.rows.map((g) => {
-        let preview = g.last_msg_text || g.description || 'Welcome to the group!';
-        try {
-          if (preview && preview.startsWith('{"') && preview.includes('"attachment"')) {
-            const parsed = JSON.parse(preview);
-            preview = parsed.text || (parsed.attachment ? `📎 ${parsed.attachment.name || 'File'}` : '');
-          }
-        } catch {}
-
-        return {
-          user_id: `group_${g.id}`,
-          group_id: g.id,
-          name: g.name,
-          role: g.category || 'Group',
-          category: 'Group',
-          is_group: true,
-          company_brand: 'Fortaa Community',
-          avatar_url: g.icon_url || null,
-          last_message_text: preview,
-          last_message_time: g.last_msg_time || g.joined_at,
-          unread_count: Number(g.unread_count) || 0,
-          is_new_contact: false,
-        };
-      });
-    } catch (gErr) {
-      console.warn('userGroups fetch error:', gErr.message);
-    }
-
-    // Instagram style: conversations ONLY contains actual active conversations & joined groups!
+    // Groups stay completely separate inside the Groups section (not mixed into 1-on-1 Messages)
     return res.status(200).json({
       success: true,
-      conversations: [...formattedConversations, ...userGroupsList],
+      conversations: formattedConversations,
       suggestions,
     });
   } catch (error) {
@@ -383,15 +317,75 @@ async function getChatHistory(req, res) {
  */
 async function sendMessageHttp(req, res) {
   try {
-    const { senderId, receiverId, text, attachment } = req.body;
+    const { senderId, receiverId, groupId, text, attachment } = req.body;
     const cleanText = (text || '').trim();
-    if (!senderId || !receiverId || (!cleanText && !attachment)) {
-      return res.status(400).json({ success: false, message: 'senderId, receiverId and text or attachment required' });
+    const isGroup = Boolean(groupId || (receiverId && String(receiverId).startsWith('group_')));
+    const gid = isGroup ? Number(groupId || String(receiverId).replace('group_', '')) : null;
+
+    if (!senderId || (!receiverId && !gid) || (!cleanText && !attachment)) {
+      return res.status(400).json({ success: false, message: 'senderId, target and text or attachment required' });
     }
 
     const payloadToSave = attachment
       ? JSON.stringify({ text: cleanText, attachment })
       : cleanText;
+
+    if (isGroup && gid && !Number.isNaN(gid)) {
+      let savedRow = null;
+      let senderMeta = { name: 'Member', avatar_url: null };
+      if (db.isDBConnected()) {
+        const memberRes = await db.query(
+          `SELECT 1 FROM group_members WHERE group_id = $1 AND user_id = $2
+           UNION
+           SELECT 1 FROM groups WHERE id = $1 AND created_by = $2
+           LIMIT 1;`,
+          [gid, Number(senderId)]
+        );
+        if (memberRes.rows.length === 0) {
+          return res.status(403).json({ success: false, message: 'Join this group to send messages.' });
+        }
+
+        const insertRes = await db.query(
+          `INSERT INTO messages (sender_id, group_id, text, is_read)
+           VALUES ($1, $2, $3, FALSE)
+           RETURNING id, sender_id, group_id, text, is_read, created_at`,
+          [Number(senderId), gid, payloadToSave]
+        );
+        savedRow = insertRes.rows[0];
+        const uRes = await db.query('SELECT name, avatar_url FROM users WHERE id = $1', [Number(senderId)]);
+        if (uRes.rows[0]) senderMeta = uRes.rows[0];
+      } else {
+        savedRow = {
+          id: Date.now(),
+          sender_id: Number(senderId),
+          group_id: gid,
+          text: payloadToSave,
+          is_read: false,
+          created_at: new Date().toISOString(),
+        };
+      }
+
+      const finalGroupMsg = {
+        ...savedRow,
+        receiver_id: `group_${gid}`,
+        group_id: gid,
+        sender_name: senderMeta.name,
+        sender_avatar: senderMeta.avatar_url,
+        text: cleanText,
+        attachment: attachment || null,
+        status: 'sent',
+      };
+
+      try {
+        const { getIO } = require('../socket/chat.socket');
+        const io = getIO();
+        if (io) {
+          io.to(`group_${gid}`).emit('new_message', finalGroupMsg);
+        }
+      } catch {}
+
+      return res.status(201).json({ success: true, message: finalGroupMsg });
+    }
 
     if (!db.isDBConnected()) {
       return res.status(200).json({

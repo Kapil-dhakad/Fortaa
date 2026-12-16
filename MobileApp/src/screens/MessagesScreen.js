@@ -60,6 +60,7 @@ export default function MessagesScreen({
   activeChatPartner,
   onBackToConversations,
   onChatPartnerOpen,
+  onOpenGroupInvite,
 }) {
   const [selectedPartner, setSelectedPartner] = useState(activeChatPartner || null);
   const insets = useSafeAreaInsets();
@@ -1083,6 +1084,23 @@ export default function MessagesScreen({
                                 {item.attachment.name || 'Video'}
                               </Text>
                             </View>
+                          ) : item.attachment.type === 'group_invite' ? (
+                            <TouchableOpacity
+                              style={styles.groupInviteCard}
+                              activeOpacity={0.85}
+                              onPress={() => onOpenGroupInvite && onOpenGroupInvite(item.attachment.groupId)}
+                            >
+                              <Text style={styles.groupInviteBadge}>GROUP INVITE</Text>
+                              <Text style={styles.groupInviteTitle} numberOfLines={1}>
+                                {item.attachment.groupName || 'Fortaa Group'}
+                              </Text>
+                              <Text style={styles.groupInviteSub} numberOfLines={1}>
+                                {item.attachment.category || 'Community'} • {item.attachment.membersCount || 1} members
+                              </Text>
+                              <View style={styles.groupInviteBtn}>
+                                <Text style={styles.groupInviteBtnText}>View Group & Posts →</Text>
+                              </View>
+                            </TouchableOpacity>
                           ) : (
                             <View style={styles.attachmentDocBox}>
                               <Feather name="file-text" size={24} color="#FFFFFF" />
@@ -1210,6 +1228,23 @@ export default function MessagesScreen({
                                 {item.attachment.name || 'Video'}
                               </Text>
                             </View>
+                          ) : item.attachment.type === 'group_invite' ? (
+                            <TouchableOpacity
+                              style={styles.groupInviteCard}
+                              activeOpacity={0.85}
+                              onPress={() => onOpenGroupInvite && onOpenGroupInvite(item.attachment.groupId)}
+                            >
+                              <Text style={styles.groupInviteBadge}>GROUP INVITE</Text>
+                              <Text style={styles.groupInviteTitle} numberOfLines={1}>
+                                {item.attachment.groupName || 'Fortaa Group'}
+                              </Text>
+                              <Text style={styles.groupInviteSub} numberOfLines={1}>
+                                {item.attachment.category || 'Community'} • {item.attachment.membersCount || 1} members
+                              </Text>
+                              <View style={styles.groupInviteBtn}>
+                                <Text style={styles.groupInviteBtnText}>View Group & Posts →</Text>
+                              </View>
+                            </TouchableOpacity>
                           ) : (
                             <View style={[styles.attachmentDocBox, { backgroundColor: '#F1F5F9' }]}>
                               <Feather name="file-text" size={24} color="#EF4444" />
@@ -2971,5 +3006,41 @@ const styles = StyleSheet.create({
     color: '#64748B',
     fontSize: 14,
     fontWeight: '500',
+  },
+  groupInviteCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#DDD6FE',
+    padding: 10,
+    width: 215,
+    gap: 3,
+  },
+  groupInviteBadge: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: '#6B11D7',
+    letterSpacing: 0.4,
+  },
+  groupInviteTitle: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#1E1B4B',
+  },
+  groupInviteSub: {
+    fontSize: 11,
+    color: '#64748B',
+  },
+  groupInviteBtn: {
+    marginTop: 5,
+    backgroundColor: '#F5F3FF',
+    borderRadius: 7,
+    paddingVertical: 6,
+    alignItems: 'center',
+  },
+  groupInviteBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#6B11D7',
   },
 });

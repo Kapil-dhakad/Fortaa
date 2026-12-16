@@ -82,6 +82,8 @@ ALTER TABLE posts ADD COLUMN IF NOT EXISTS shares_count INTEGER DEFAULT 0;
 ALTER TABLE posts ADD COLUMN IF NOT EXISTS video_url TEXT;
 ALTER TABLE posts ADD COLUMN IF NOT EXISTS media_type VARCHAR(20) DEFAULT 'image';
 ALTER TABLE posts ADD COLUMN IF NOT EXISTS poll_data TEXT;
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS group_id INTEGER REFERENCES groups(id) ON DELETE CASCADE;
+CREATE INDEX IF NOT EXISTS idx_posts_group_id ON posts(group_id);
 
 -- Post Comments Table
 CREATE TABLE IF NOT EXISTS post_comments (
@@ -151,6 +153,14 @@ CREATE TABLE IF NOT EXISTS service_providers (
 ALTER TABLE service_providers ADD COLUMN IF NOT EXISTS status VARCHAR(30) DEFAULT 'approved';
 ALTER TABLE service_providers ADD COLUMN IF NOT EXISTS social_links JSONB DEFAULT '{}'::jsonb;
 ALTER TABLE service_providers ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE service_providers ADD COLUMN IF NOT EXISTS business_name VARCHAR(180);
+ALTER TABLE service_providers ADD COLUMN IF NOT EXISTS city VARCHAR(100);
+ALTER TABLE service_providers ADD COLUMN IF NOT EXISTS district VARCHAR(100);
+ALTER TABLE service_providers ADD COLUMN IF NOT EXISTS country VARCHAR(100);
+ALTER TABLE service_providers ADD COLUMN IF NOT EXISTS working_since VARCHAR(40);
+ALTER TABLE service_providers ADD COLUMN IF NOT EXISTS website_url TEXT;
+ALTER TABLE service_providers ADD COLUMN IF NOT EXISTS phone_verified BOOLEAN DEFAULT FALSE;
+ALTER TABLE service_providers ADD COLUMN IF NOT EXISTS email_verified BOOLEAN DEFAULT FALSE;
 
 CREATE INDEX IF NOT EXISTS idx_service_providers_category ON service_providers(category);
 CREATE INDEX IF NOT EXISTS idx_service_providers_rating ON service_providers(rating DESC);
@@ -184,6 +194,9 @@ ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS revisions VARCHAR(80);
 ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS deliverables TEXT[];
 ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS is_active BOOLEAN DEFAULT TRUE;
 ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS price_min VARCHAR(80);
+ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS price_max VARCHAR(80);
+ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS demo_url TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_service_offerings_provider ON service_offerings(provider_id);
 
@@ -222,10 +235,49 @@ CREATE TABLE IF NOT EXISTS service_reviews (
   reviewer_avatar TEXT,
   rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
   comment TEXT NOT NULL,
+  likes_count INTEGER DEFAULT 0,
   created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
+ALTER TABLE service_reviews ADD COLUMN IF NOT EXISTS likes_count INTEGER DEFAULT 0;
+ALTER TABLE service_providers ADD COLUMN IF NOT EXISTS visits_count INTEGER DEFAULT 0;
+
 CREATE INDEX IF NOT EXISTS idx_service_reviews_provider ON service_reviews(provider_id, created_at DESC);
+
+-- Service Review Likes Table
+CREATE TABLE IF NOT EXISTS service_review_likes (
+  id SERIAL PRIMARY KEY,
+  review_id INTEGER NOT NULL REFERENCES service_reviews(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(review_id, user_id)
+);
+
+-- Service Portfolio Items (Category-wise Photos & Videos)
+CREATE TABLE IF NOT EXISTS service_portfolio_items (
+  id SERIAL PRIMARY KEY,
+  provider_id INTEGER NOT NULL REFERENCES service_providers(id) ON DELETE CASCADE,
+  title VARCHAR(180),
+  category VARCHAR(100) NOT NULL DEFAULT 'Projects',
+  media_type VARCHAR(20) NOT NULL DEFAULT 'photo',
+  media_url TEXT NOT NULL,
+  description TEXT,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_service_portfolio_provider ON service_portfolio_items(provider_id, created_at DESC);
+
+-- Service Provider Profile Visits
+CREATE TABLE IF NOT EXISTS service_provider_visits (
+  id SERIAL PRIMARY KEY,
+  provider_id INTEGER NOT NULL REFERENCES service_providers(id) ON DELETE CASCADE,
+  visitor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  visitor_name VARCHAR(150) NOT NULL DEFAULT 'Guest Visitor',
+  visitor_avatar TEXT,
+  visited_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_service_visits_provider ON service_provider_visits(provider_id, visited_at DESC);
 
 -- Service Provider Follows Table
 CREATE TABLE IF NOT EXISTS service_provider_follows (
@@ -361,6 +413,11 @@ ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS faqs JSONB;
 ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS is_featured BOOLEAN DEFAULT FALSE;
 ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS deadline TIMESTAMP WITH TIME ZONE;
 ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP;
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS start_date VARCHAR(80);
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS min_investment VARCHAR(100);
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS whatsapp_group_url TEXT;
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS document_url TEXT;
+ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS document_name VARCHAR(200);
 
 CREATE INDEX IF NOT EXISTS idx_opportunities_category ON opportunities(category);
 CREATE INDEX IF NOT EXISTS idx_opportunities_status_cat ON opportunities(status, category);

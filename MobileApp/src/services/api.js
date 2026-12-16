@@ -96,12 +96,15 @@ export async function registerApi(formData) {
   return data;
 }
 
-// 3b. Send Email Verification OTP (Signup)
-export async function sendEmailOtpApi(email) {
+// 3b. Send Email Verification OTP (Signup or Service Provider)
+export async function sendEmailOtpApi(email, options = {}) {
   const res = await fetch(`${BASE_URL}/api/users/send-email-otp`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: (email || '').trim().toLowerCase() }),
+    body: JSON.stringify({
+      email: (email || '').trim().toLowerCase(),
+      ...(options.allowExisting ? { allowExisting: true, purpose: options.purpose || 'service_provider' } : {}),
+    }),
   });
 
   const data = await res.json();
@@ -111,7 +114,7 @@ export async function sendEmailOtpApi(email) {
   return data;
 }
 
-// 3c. Verify Email OTP (Signup)
+// 3c. Verify Email OTP
 export async function verifyEmailOtpApi(email, otp) {
   const res = await fetch(`${BASE_URL}/api/users/verify-email-otp`, {
     method: 'POST',
@@ -125,6 +128,39 @@ export async function verifyEmailOtpApi(email, otp) {
   const data = await res.json();
   if (!res.ok || !data.success) {
     throw new Error(data.message || 'Invalid verification code.');
+  }
+  return data;
+}
+
+// 3d. Send WhatsApp/Phone Verification OTP
+export async function sendWhatsAppOtpApi(phone) {
+  const res = await fetch(`${BASE_URL}/api/users/send-whatsapp-otp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: (phone || '').trim() }),
+  });
+
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.message || 'Failed to send phone OTP.');
+  }
+  return data;
+}
+
+// 3e. Verify WhatsApp/Phone OTP
+export async function verifyWhatsAppOtpApi(phone, otp) {
+  const res = await fetch(`${BASE_URL}/api/users/verify-whatsapp-otp`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      phone: (phone || '').trim(),
+      otp: (otp || '').trim(),
+    }),
+  });
+
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.message || 'Invalid phone OTP.');
   }
   return data;
 }
@@ -1451,6 +1487,50 @@ export async function createOpportunityApi(payload) {
   return data.opportunity;
 }
 
+export async function updateOpportunityApi(opportunityId, payload) {
+  const res = await fetch(`${BASE_URL}/api/dashboard/opportunities/${opportunityId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to update opportunity (HTTP ${res.status})`);
+  }
+  return data.opportunity;
+}
+
+export async function deleteOpportunityApi(opportunityId, userId) {
+  const res = await fetch(`${BASE_URL}/api/dashboard/opportunities/${opportunityId}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId }),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to delete opportunity (HTTP ${res.status})`);
+  }
+  return data;
+}
+
+export async function uploadOpportunityDocumentApi(fileOrUri, mimeType = 'application/pdf', originalName = 'business-plan.pdf') {
+  const formData = new FormData();
+  if (typeof fileOrUri === 'object' && fileOrUri !== null && typeof fileOrUri.name === 'string') {
+    formData.append('file', fileOrUri, fileOrUri.name);
+  } else {
+    formData.append('file', { uri: fileOrUri, name: originalName, type: mimeType });
+  }
+  const res = await fetch(`${BASE_URL}/api/upload/document?folder=business_docs`, {
+    method: 'POST',
+    body: formData,
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success || !data.url) {
+    throw new Error(data?.message || `Document upload failed (HTTP ${res.status})`);
+  }
+  return data.url;
+}
+
 // ============================================================================
 // SERVICES MARKETPLACE & SERVICE PROVIDERS APIs
 // ============================================================================
@@ -1482,12 +1562,14 @@ export async function getServiceProviderDetailApi(providerId, userId = null) {
         provider: data.provider,
         services: Array.isArray(data.services) ? data.services : [],
         reviews: Array.isArray(data.reviews) ? data.reviews : [],
+        portfolioItems: Array.isArray(data.portfolioItems) ? data.portfolioItems : [],
+        visitors: Array.isArray(data.visitors) ? data.visitors : [],
       };
     }
   } catch (err) {
     console.warn('getServiceProviderDetailApi error:', err?.message || err);
   }
-  return { provider: null, services: [], reviews: [] };
+  return { provider: null, services: [], reviews: [], portfolioItems: [], visitors: [] };
 }
 
 export async function registerServiceProviderApi(payload) {
@@ -1503,6 +1585,19 @@ export async function registerServiceProviderApi(payload) {
   return data.provider;
 }
 
+export async function updateServiceProviderApi(providerId, payload) {
+  const res = await fetch(`${BASE_URL}/api/dashboard/service-providers/${providerId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to update provider profile (HTTP ${res.status})`);
+  }
+  return data.provider;
+}
+
 export async function createServiceOfferingApi(providerId, payload) {
   const res = await fetch(`${BASE_URL}/api/dashboard/service-providers/${providerId}/offerings`, {
     method: 'POST',
@@ -1514,6 +1609,84 @@ export async function createServiceOfferingApi(providerId, payload) {
     throw new Error(data?.message || `Failed to add service offering (HTTP ${res.status})`);
   }
   return data.offering;
+}
+
+export async function updateServiceOfferingApi(offeringId, payload) {
+  const res = await fetch(`${BASE_URL}/api/dashboard/services/offerings/${offeringId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to update service (HTTP ${res.status})`);
+  }
+  return data.offering;
+}
+
+export async function deleteServiceOfferingApi(offeringId, userId) {
+  const res = await fetch(`${BASE_URL}/api/dashboard/services/offerings/${offeringId}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId }),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to delete service (HTTP ${res.status})`);
+  }
+  return data;
+}
+
+export async function addServiceReviewApi(providerId, payload) {
+  const res = await fetch(`${BASE_URL}/api/dashboard/service-providers/${providerId}/reviews`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to post review (HTTP ${res.status})`);
+  }
+  return data;
+}
+
+export async function toggleLikeServiceReviewApi(reviewId, userId) {
+  const res = await fetch(`${BASE_URL}/api/dashboard/services/reviews/${reviewId}/like`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId }),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to update review like (HTTP ${res.status})`);
+  }
+  return data;
+}
+
+export async function addServicePortfolioItemApi(providerId, payload) {
+  const res = await fetch(`${BASE_URL}/api/dashboard/service-providers/${providerId}/portfolio`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to add portfolio item (HTTP ${res.status})`);
+  }
+  return data.item;
+}
+
+export async function deleteServicePortfolioItemApi(providerId, itemId, userId) {
+  const res = await fetch(`${BASE_URL}/api/dashboard/service-providers/${providerId}/portfolio/${itemId}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId }),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to delete portfolio item (HTTP ${res.status})`);
+  }
+  return data;
 }
 
 export async function toggleFollowServiceProviderApi(providerId, userId = null) {
@@ -1593,6 +1766,177 @@ export async function sendServiceChatMessageApi(conversationId, userId, text) {
     throw new Error(data?.message || `Failed to send message (HTTP ${res.status})`);
   }
   return data.message;
+}
+
+// 45. WhatsApp-style Community Groups APIs
+export async function getAllGroupsApi(userId) {
+  try {
+    const q = userId ? `?userId=${encodeURIComponent(userId)}` : '';
+    const res = await fetch(`${BASE_URL}/api/groups${q}`);
+    const data = await parseJsonSafe(res);
+    return data?.success && Array.isArray(data.groups) ? data.groups : [];
+  } catch (err) {
+    console.warn('getAllGroupsApi error:', err);
+    return [];
+  }
+}
+
+export async function getGroupByIdApi(groupId, userId) {
+  try {
+    const q = userId ? `?userId=${encodeURIComponent(userId)}` : '';
+    const res = await fetch(`${BASE_URL}/api/groups/${encodeURIComponent(groupId)}${q}`);
+    const data = await parseJsonSafe(res);
+    return data?.success ? data.group : null;
+  } catch (err) {
+    console.warn('getGroupByIdApi error:', err);
+    return null;
+  }
+}
+
+export async function joinGroupApi(userId, groupId) {
+  const res = await fetch(`${BASE_URL}/api/groups/join`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId, groupId }),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || 'Failed to join group');
+  }
+  return data;
+}
+
+export async function leaveGroupApi(userId, groupId) {
+  const res = await fetch(`${BASE_URL}/api/groups/leave`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId, groupId }),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || 'Failed to leave group');
+  }
+  return data;
+}
+
+export async function createGroupApi(groupData) {
+  const res = await fetch(`${BASE_URL}/api/groups/create`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(groupData),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || 'Failed to create group');
+  }
+  return data.group;
+}
+
+export async function getGroupMembersApi(groupId) {
+  try {
+    const res = await fetch(`${BASE_URL}/api/groups/${encodeURIComponent(groupId)}/members`);
+    const data = await parseJsonSafe(res);
+    return data?.success ? (data.members || []) : [];
+  } catch (err) {
+    console.warn('getGroupMembersApi error:', err);
+    return [];
+  }
+}
+
+export async function getGroupPostsApi(groupId, userId) {
+  try {
+    const q = userId ? `?userId=${encodeURIComponent(userId)}` : '';
+    const res = await fetch(`${BASE_URL}/api/groups/${encodeURIComponent(groupId)}/posts${q}`);
+    const data = await parseJsonSafe(res);
+    return data?.success && Array.isArray(data.posts) ? data.posts : [];
+  } catch (err) {
+    console.warn('getGroupPostsApi error:', err);
+    return [];
+  }
+}
+
+export async function createGroupPostApi(groupId, postData) {
+  const res = await fetch(`${BASE_URL}/api/groups/${encodeURIComponent(groupId)}/posts`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(postData),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || 'Failed to create post');
+  }
+  return data.post;
+}
+
+export async function shareGroupToUsersApi(groupId, { senderId, recipientIds, note }) {
+  const res = await fetch(`${BASE_URL}/api/groups/${encodeURIComponent(groupId)}/share`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ senderId, recipientIds, note }),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || 'Failed to share group');
+  }
+  return data;
+}
+
+export async function updateGroupMemberRoleApi(groupId, targetUserId, { actorUserId, role }) {
+  const res = await fetch(
+    `${BASE_URL}/api/groups/${encodeURIComponent(groupId)}/members/${encodeURIComponent(targetUserId)}/role`,
+    {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ actorUserId, role }),
+    }
+  );
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || 'Failed to update member role');
+  }
+  return data;
+}
+
+export async function removeGroupMemberApi(groupId, targetUserId, actorUserId) {
+  const res = await fetch(
+    `${BASE_URL}/api/groups/${encodeURIComponent(groupId)}/members/${encodeURIComponent(targetUserId)}?actorUserId=${encodeURIComponent(actorUserId)}`,
+    {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ actorUserId }),
+    }
+  );
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || 'Failed to remove member');
+  }
+  return data;
+}
+
+export async function addGroupMembersApi(groupId, { actorUserId, memberIds }) {
+  const res = await fetch(`${BASE_URL}/api/groups/${encodeURIComponent(groupId)}/members`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ actorUserId, memberIds }),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || 'Failed to add members');
+  }
+  return data;
+}
+
+export async function updateGroupDetailsApi(groupId, { actorUserId, name, description, category }) {
+  const res = await fetch(`${BASE_URL}/api/groups/${encodeURIComponent(groupId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ actorUserId, name, description, category }),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || 'Failed to update group info');
+  }
+  return data;
 }
 
 

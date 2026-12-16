@@ -37,6 +37,9 @@ async function registerUser(req, res) {
       designation,
       experience,
       websiteSocial,
+      location,
+      bio,
+      skills,
       mobileVerified,
       emailVerified,
       govtIdUrl,
@@ -80,6 +83,10 @@ async function registerUser(req, res) {
     const hash = await bcrypt.hash(resolvedPassword, 10);
 
 
+    const normalizedSkills = Array.isArray(skills)
+      ? skills.map((s) => String(s).trim()).filter(Boolean).join(', ')
+      : (skills ? String(skills).trim() : null);
+
     const user = await userModel.create({
       accountType: accountType || 'Individual / Professional',
       name: resolvedName,
@@ -96,6 +103,9 @@ async function registerUser(req, res) {
       designation: designation || null,
       experience: experience || null,
       websiteSocial: websiteSocial || null,
+      location: location ? String(location).trim() : null,
+      bio: bio ? String(bio).trim() : null,
+      skills: normalizedSkills || null,
       mobileVerified: mobileVerified ?? true,
       emailVerified: emailVerified ?? true,
       govtIdUrl: govtIdUrl || null,
@@ -155,6 +165,9 @@ async function registerUser(req, res) {
         businessCategory: user.business_category,
         designation: user.designation,
         experience: user.experience,
+        location: user.location || null,
+        bio: user.bio || null,
+        skills: user.skills || null,
         govtIdUrl: user.govt_id_url,
         avatarUrl: user.avatar_url || user.avatarUrl || null,
         coverUrl: user.cover_url || user.coverUrl || null,

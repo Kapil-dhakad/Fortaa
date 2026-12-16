@@ -8,6 +8,81 @@ const {
 
 const VALID_BOOKING_STATUSES = ['Pending', 'Confirmed', 'In Progress', 'Completed', 'Cancelled'];
 
+let serviceExtendedSchemaPromise = null;
+
+async function ensureServiceExtendedSchema() {
+  if (!db.isDBConnected()) return;
+  if (!serviceExtendedSchemaPromise) {
+    serviceExtendedSchemaPromise = Promise.all([
+      db.query(`ALTER TABLE service_providers ADD COLUMN IF NOT EXISTS business_name VARCHAR(180)`),
+      db.query(`ALTER TABLE service_providers ADD COLUMN IF NOT EXISTS city VARCHAR(100)`),
+      db.query(`ALTER TABLE service_providers ADD COLUMN IF NOT EXISTS district VARCHAR(100)`),
+      db.query(`ALTER TABLE service_providers ADD COLUMN IF NOT EXISTS country VARCHAR(100)`),
+      db.query(`ALTER TABLE service_providers ADD COLUMN IF NOT EXISTS working_since VARCHAR(40)`),
+      db.query(`ALTER TABLE service_providers ADD COLUMN IF NOT EXISTS website_url TEXT`),
+      db.query(`ALTER TABLE service_providers ADD COLUMN IF NOT EXISTS phone_verified BOOLEAN DEFAULT FALSE`),
+      db.query(`ALTER TABLE service_providers ADD COLUMN IF NOT EXISTS email_verified BOOLEAN DEFAULT FALSE`),
+      db.query(`ALTER TABLE service_providers ADD COLUMN IF NOT EXISTS visits_count INTEGER DEFAULT 0`),
+      db.query(`ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS price_min VARCHAR(80)`),
+      db.query(`ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS price_max VARCHAR(80)`),
+      db.query(`ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS demo_url TEXT`),
+      db.query(`ALTER TABLE service_reviews ADD COLUMN IF NOT EXISTS likes_count INTEGER DEFAULT 0`),
+      db.query(`
+        CREATE TABLE IF NOT EXISTS service_review_likes (
+          id SERIAL PRIMARY KEY,
+          review_id INTEGER NOT NULL REFERENCES service_reviews(id) ON DELETE CASCADE,
+          user_id INTEGER NOT NULL,
+          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE(review_id, user_id)
+        )
+      `),
+      db.query(`
+        CREATE TABLE IF NOT EXISTS service_portfolio_items (
+          id SERIAL PRIMARY KEY,
+          provider_id INTEGER NOT NULL REFERENCES service_providers(id) ON DELETE CASCADE,
+          title VARCHAR(180),
+          category VARCHAR(100) NOT NULL DEFAULT 'Projects',
+          media_type VARCHAR(20) NOT NULL DEFAULT 'photo',
+          media_url TEXT NOT NULL,
+          description TEXT,
+          created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        )
+      `),
+      db.query(`
+        CREATE TABLE IF NOT EXISTS service_provider_visits (
+          id SERIAL PRIMARY KEY,
+          provider_id INTEGER NOT NULL REFERENCES service_providers(id) ON DELETE CASCADE,
+          visitor_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+          visitor_name VARCHAR(150) NOT NULL DEFAULT 'Guest Visitor',
+          visitor_avatar TEXT,
+          visited_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+        )
+      `),
+    ]).catch((err) => {
+      serviceExtendedSchemaPromise = null;
+      throw err;
+    });
+  }
+  return serviceExtendedSchemaPromise;
+}
+
+function normalizeHttpUrl(rawUrl) {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+}
+
+function formatPriceRange(priceMin, priceMax, fallbackPrice) {
+  const minVal = String(priceMin || '').trim();
+  const maxVal = String(priceMax || '').trim();
+  const baseVal = String(fallbackPrice || '').trim();
+  if (minVal && maxVal) {
+    return `${minVal} - ${maxVal}`;
+  }
+  return minVal || maxVal || baseVal || 'Contact for quote';
+}
+
 // 1. List Service Providers (server-side filters, search, sort & optional pagination)
 async function getServiceProviders(req, res) {
   try {
@@ -34,6 +109,7 @@ async function getServiceProviders(req, res) {
         currentPage: 1,
       });
     }
+    await ensureServiceExtendedSchema();
 
     const params = [];
     const conditions = [];
@@ -52,7 +128,10 @@ async function getServiceProviders(req, res) {
     }
     if (location && location !== 'All Locations') {
       params.push(`%${String(location).trim()}%`);
-      conditions.push(`sp.location ILIKE $${params.length}`);
+      const locIdx = params.length;
+      conditions.push(
+        `(sp.location ILIKE $${locIdx} OR COALESCE(sp.city,'') ILIKE $${locIdx} OR COALESCE(sp.district,'') ILIKE $${locIdx} OR COALESCE(sp.country,'') ILIKE $${locIdx})`
+      );
     }
     if (minRating && Number(minRating) > 0) {
       params.push(Number(minRating));
@@ -62,7 +141,7 @@ async function getServiceProviders(req, res) {
       params.push(`%${String(search).trim()}%`);
       const idx = params.length;
       conditions.push(
-        `(sp.name ILIKE $${idx} OR sp.specialization ILIKE $${idx} OR COALESCE(sp.bio,'') ILIKE $${idx} OR COALESCE(sp.category,'') ILIKE $${idx})`
+        `(sp.name ILIKE $${idx} OR COALESCE(sp.business_name,'') ILIKE $${idx} OR sp.specialization ILIKE $${idx} OR COALESCE(sp.bio,'') ILIKE $${idx} OR COALESCE(sp.category,'') ILIKE $${idx} OR COALESCE(sp.city,'') ILIKE $${idx} OR COALESCE(sp.district,'') ILIKE $${idx} OR COALESCE(sp.country,'') ILIKE $${idx})`
       );
     }
 
@@ -132,6 +211,7 @@ async function getServiceProviderById(req, res) {
     if (!db.isDBConnected()) {
       return res.status(503).json({ success: false, message: 'Database unavailable' });
     }
+    await ensureServiceExtendedSchema();
 
     const provRes = await db.query(
       activeUserId
@@ -148,30 +228,106 @@ async function getServiceProviderById(req, res) {
     if (provRes.rows.length === 0) {
       return res.status(404).json({ success: false, message: 'Service provider not found' });
     }
+    let providerRow = provRes.rows[0];
+    const isOwner = Boolean(
+      activeUserId && providerRow.user_id && Number(providerRow.user_id) === Number(activeUserId)
+    );
 
-    const [offeringsRes, reviewsRes, breakdownRes] = await Promise.all([
-      db.query(
-        `SELECT * FROM service_offerings
-         WHERE provider_id = $1 AND COALESCE(is_active, TRUE) = TRUE
-         ORDER BY id ASC`,
-        [providerId]
-      ),
-      db.query(
-        'SELECT * FROM service_reviews WHERE provider_id = $1 ORDER BY created_at DESC LIMIT 30',
-        [providerId]
-      ),
+    if (activeUserId && !isOwner) {
+      try {
+        const recentVisit = await db.query(
+          `SELECT id FROM service_provider_visits
+           WHERE provider_id = $1 AND visitor_user_id = $2
+             AND visited_at > NOW() - INTERVAL '5 minutes'
+           LIMIT 1`,
+          [providerId, activeUserId]
+        );
+        if (recentVisit.rows.length === 0) {
+          const visitorRes = await db.query('SELECT name, avatar_url FROM users WHERE id = $1', [activeUserId]);
+          const vUser = visitorRes.rows[0] || {};
+          await db.query(
+            `INSERT INTO service_provider_visits (provider_id, visitor_user_id, visitor_name, visitor_avatar)
+             VALUES ($1,$2,$3,$4)`,
+            [providerId, activeUserId, vUser.name || 'Fortaa Member', vUser.avatar_url || null]
+          );
+          const vUpd = await db.query(
+            `UPDATE service_providers
+             SET visits_count = COALESCE(visits_count, 0) + 1
+             WHERE id = $1
+             RETURNING visits_count`,
+            [providerId]
+          );
+          if (vUpd.rows[0]) {
+            providerRow = { ...providerRow, visits_count: vUpd.rows[0].visits_count };
+          }
+        }
+      } catch (visitErr) {
+        console.warn('record visit warning:', visitErr.message);
+      }
+    }
+
+    const offeringsSql = isOwner
+      ? `SELECT * FROM service_offerings WHERE provider_id = $1 ORDER BY id ASC`
+      : `SELECT * FROM service_offerings WHERE provider_id = $1 AND COALESCE(is_active, TRUE) = TRUE ORDER BY id ASC`;
+
+    const reviewsSql = activeUserId
+      ? `SELECT sr.*,
+          COALESCE(sr.likes_count, 0) AS likes_count,
+          EXISTS (
+            SELECT 1 FROM service_review_likes l WHERE l.review_id = sr.id AND l.user_id = $2
+          ) AS is_liked
+         FROM service_reviews sr
+         WHERE sr.provider_id = $1
+         ORDER BY sr.created_at DESC
+         LIMIT 50`
+      : `SELECT sr.*, COALESCE(sr.likes_count, 0) AS likes_count, FALSE AS is_liked
+         FROM service_reviews sr
+         WHERE sr.provider_id = $1
+         ORDER BY sr.created_at DESC
+         LIMIT 50`;
+
+    const [offeringsRes, reviewsRes, breakdownRes, portfolioRes, visitorsRes] = await Promise.all([
+      db.query(offeringsSql, [providerId]),
+      db.query(reviewsSql, activeUserId ? [providerId, activeUserId] : [providerId]),
       db.query(
         'SELECT rating, COUNT(*)::int AS count FROM service_reviews WHERE provider_id = $1 GROUP BY rating',
         [providerId]
       ),
+      db.query(
+        'SELECT * FROM service_portfolio_items WHERE provider_id = $1 ORDER BY created_at DESC, id DESC',
+        [providerId]
+      ),
+      db.query(
+        'SELECT * FROM service_provider_visits WHERE provider_id = $1 ORDER BY visited_at DESC LIMIT 50',
+        [providerId]
+      ),
     ]);
+
+    const dbPortfolio = portfolioRes.rows || [];
+    const legacyUrls = Array.isArray(providerRow.portfolio) ? providerRow.portfolio : [];
+    const existingUrls = new Set(dbPortfolio.map((item) => item.media_url));
+    const legacyItems = legacyUrls
+      .filter((u) => u && !existingUrls.has(u))
+      .map((u, idx) => ({
+        id: `legacy-${idx}`,
+        provider_id: providerId,
+        title: `Work Sample ${idx + 1}`,
+        category: 'Projects',
+        media_type: /\.(mp4|webm|mov|m4v)(\?|$)/i.test(u) ? 'video' : 'photo',
+        media_url: u,
+        description: '',
+        created_at: providerRow.created_at,
+        is_legacy: true,
+      }));
 
     return res.status(200).json({
       success: true,
-      provider: provRes.rows[0],
+      provider: providerRow,
       services: offeringsRes.rows || [],
       reviews: reviewsRes.rows || [],
       ratingBreakdown: breakdownRes.rows || [],
+      portfolioItems: [...dbPortfolio, ...legacyItems],
+      visitors: visitorsRes.rows || [],
     });
   } catch (error) {
     console.error('getServiceProviderById error:', error);
@@ -191,6 +347,7 @@ async function getServiceOfferingById(req, res) {
     if (!db.isDBConnected()) {
       return res.status(503).json({ success: false, message: 'Database unavailable' });
     }
+    await ensureServiceExtendedSchema();
 
     const offRes = await db.query('SELECT * FROM service_offerings WHERE id = $1', [offeringId]);
     if (offRes.rows.length === 0) {
@@ -233,26 +390,36 @@ async function registerServiceProvider(req, res) {
     const {
       userId,
       name,
+      businessName,
       specialization,
       category = 'Business Services',
-      location = 'Indore, Madhya Pradesh',
+      location = '',
+      city = '',
+      district = '',
+      country = '',
       bio = '',
       avatarUrl,
       tags,
       phone,
       email,
+      phoneVerified = false,
+      emailVerified = false,
+      workingSince = '',
+      websiteUrl = '',
       experienceYears = 0,
       startingServiceTitle,
       startingServicePrice = '',
       services: servicesList,
     } = req.body || {};
 
-    if (!name || !String(name).trim() || !specialization || !String(specialization).trim()) {
-      return res.status(400).json({ success: false, message: 'Name and specialization are required' });
+    const resolvedName = String(businessName || name || '').trim();
+    if (!resolvedName || !specialization || !String(specialization).trim()) {
+      return res.status(400).json({ success: false, message: 'Business name and specialization are required' });
     }
     if (!db.isDBConnected()) {
       return res.status(503).json({ success: false, message: 'Database unavailable' });
     }
+    await ensureServiceExtendedSchema();
 
     let resolvedUid = parsePositiveInt(req.userId) || parsePositiveInt(userId) || null;
     if (resolvedUid) {
@@ -260,24 +427,44 @@ async function registerServiceProvider(req, res) {
       if (userCheck.rows.length === 0) resolvedUid = null;
     }
     const tagArr = sanitizeStringList(tags, ',', [String(category).split(' ')[0]]);
+    const cleanCity = String(city || '').trim();
+    const cleanDistrict = String(district || '').trim();
+    const cleanCountry = String(country || '').trim();
+    const resolvedLocation =
+      [cleanCity, cleanDistrict, cleanCountry].filter(Boolean).join(', ') ||
+      String(location || '').trim() ||
+      'Indore, Madhya Pradesh';
+    const cleanWebsiteUrl = normalizeHttpUrl(websiteUrl);
+    const cleanWorkingSince = String(workingSince || '').trim() || null;
 
     const ins = await db.query(
       `INSERT INTO service_providers (
-        user_id, name, specialization, category, location, rating, reviews_count, followers_count, following_count,
-        bio, avatar_url, tags, is_featured, is_online, is_verified, phone, email, experience_years, portfolio, status
-      ) VALUES ($1,$2,$3,$4,$5,0.0,0,0,0,$6,$7,$8,false,true,true,$9,$10,$11,$12,'approved')
+        user_id, name, business_name, specialization, category, location, city, district, country,
+        rating, reviews_count, followers_count, following_count,
+        bio, avatar_url, tags, is_featured, is_online, is_verified,
+        phone, email, phone_verified, email_verified, working_since, website_url,
+        experience_years, portfolio, status
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,0.0,0,0,0,$10,$11,$12,false,true,true,$13,$14,$15,$16,$17,$18,$19,$20,'approved')
       RETURNING *`,
       [
         resolvedUid,
-        String(name).trim(),
+        resolvedName,
+        resolvedName,
         String(specialization).trim(),
         String(category).trim(),
-        String(location || '').trim(),
+        resolvedLocation,
+        cleanCity || null,
+        cleanDistrict || null,
+        cleanCountry || null,
         String(bio || '').trim(),
-        avatarUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(String(name).trim())}&background=6220FE&color=fff&size=300`,
+        avatarUrl || `https://ui-avatars.com/api/?name=${encodeURIComponent(resolvedName)}&background=6220FE&color=fff&size=300`,
         tagArr,
         phone ? String(phone).trim() : null,
         email ? String(email).trim() : null,
+        Boolean(phoneVerified),
+        Boolean(emailVerified),
+        cleanWorkingSince,
+        cleanWebsiteUrl,
         parseInt(experienceYears, 10) || 0,
         null,
       ]
@@ -286,12 +473,19 @@ async function registerServiceProvider(req, res) {
     const provider = ins.rows[0];
     const requestedServices = Array.isArray(servicesList)
       ? servicesList
-          .map((item) => ({
-            title: String(item?.title || '').trim(),
-            price: String(item?.price || '').trim(),
-            priceUnit: String(item?.priceUnit || '/Project').trim() || '/Project',
-            description: String(item?.description || '').trim(),
-          }))
+          .map((item) => {
+            const pMin = String(item?.priceMin ?? item?.startingPrice ?? '').trim();
+            const pMax = String(item?.priceMax ?? item?.endPrice ?? '').trim();
+            return {
+              title: String(item?.title || '').trim(),
+              description: String(item?.description || '').trim(),
+              priceMin: pMin || null,
+              priceMax: pMax || null,
+              price: formatPriceRange(pMin, pMax, item?.price),
+              priceUnit: String(item?.priceUnit || '/Project').trim() || '/Project',
+              demoUrl: normalizeHttpUrl(item?.demoUrl || item?.demoLink || ''),
+            };
+          })
           .filter((item) => item.title.length > 0)
       : [];
 
@@ -302,23 +496,29 @@ async function registerServiceProvider(req, res) {
     ) {
       requestedServices.push({
         title: String(startingServiceTitle).trim(),
-        price: String(startingServicePrice || '').trim(),
-        priceUnit: '/Project',
         description: '',
+        priceMin: String(startingServicePrice || '').trim() || null,
+        priceMax: null,
+        price: formatPriceRange(startingServicePrice, '', startingServicePrice),
+        priceUnit: '/Project',
+        demoUrl: null,
       });
     }
 
     const createdServices = [];
     for (const srv of requestedServices) {
       const srvIns = await db.query(
-        `INSERT INTO service_offerings (provider_id, title, description, price, price_unit, icon_key)
-         VALUES ($1,$2,$3,$4,$5,'briefcase')
+        `INSERT INTO service_offerings (provider_id, title, description, price, price_min, price_max, demo_url, price_unit, icon_key)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'briefcase')
          RETURNING *`,
         [
           provider.id,
           srv.title,
           srv.description || '',
           srv.price || 'Contact for quote',
+          srv.priceMin,
+          srv.priceMax,
+          srv.demoUrl,
           srv.priceUnit,
         ]
       );
@@ -347,6 +547,7 @@ async function updateServiceProvider(req, res) {
     if (!db.isDBConnected()) {
       return res.status(503).json({ success: false, message: 'Database unavailable' });
     }
+    await ensureServiceExtendedSchema();
 
     const existingRes = await db.query('SELECT * FROM service_providers WHERE id = $1', [providerId]);
     if (existingRes.rows.length === 0) {
@@ -358,27 +559,60 @@ async function updateServiceProvider(req, res) {
     }
 
     const b = req.body || {};
+    const nextBusinessName =
+      b.businessName !== undefined || b.name !== undefined
+        ? String(b.businessName || b.name || '').trim() || existing.name
+        : existing.business_name || existing.name;
+    const nextCity = b.city !== undefined ? String(b.city || '').trim() : existing.city;
+    const nextDistrict = b.district !== undefined ? String(b.district || '').trim() : existing.district;
+    const nextCountry = b.country !== undefined ? String(b.country || '').trim() : existing.country;
+    const composedLoc = [nextCity, nextDistrict, nextCountry].filter(Boolean).join(', ');
+    const nextLocation =
+      b.location !== undefined && String(b.location).trim()
+        ? String(b.location).trim()
+        : composedLoc || existing.location;
+    const nextWebsiteUrl =
+      b.websiteUrl !== undefined ? normalizeHttpUrl(b.websiteUrl) : existing.website_url;
+    const nextWorkingSince =
+      b.workingSince !== undefined ? String(b.workingSince || '').trim() || null : existing.working_since;
+
     const upd = await db.query(
       `UPDATE service_providers
-       SET specialization = $1,
-           category = $2,
-           location = $3,
-           bio = $4,
-           phone = $5,
-           email = $6,
-           experience_years = $7,
-           is_online = $8,
-           social_links = $9,
+       SET name = $1,
+           business_name = $2,
+           specialization = $3,
+           category = $4,
+           location = $5,
+           city = $6,
+           district = $7,
+           country = $8,
+           bio = $9,
+           phone = $10,
+           email = $11,
+           working_since = $12,
+           website_url = $13,
+           avatar_url = $14,
+           experience_years = $15,
+           is_online = $16,
+           social_links = $17,
            updated_at = CURRENT_TIMESTAMP
-       WHERE id = $10
+       WHERE id = $18
        RETURNING *`,
       [
+        nextBusinessName,
+        nextBusinessName,
         b.specialization ? String(b.specialization).trim() : existing.specialization,
         b.category ? String(b.category).trim() : existing.category,
-        b.location ? String(b.location).trim() : existing.location,
+        nextLocation,
+        nextCity || null,
+        nextDistrict || null,
+        nextCountry || null,
         b.bio !== undefined ? String(b.bio).trim() : existing.bio,
         b.phone !== undefined ? String(b.phone).trim() : existing.phone,
         b.email !== undefined ? String(b.email).trim() : existing.email,
+        nextWorkingSince,
+        nextWebsiteUrl,
+        b.avatarUrl !== undefined ? String(b.avatarUrl || '').trim() || existing.avatar_url : existing.avatar_url,
         b.experienceYears !== undefined ? parseInt(b.experienceYears, 10) || existing.experience_years : existing.experience_years,
         typeof b.isOnline === 'boolean' ? b.isOnline : existing.is_online,
         b.socialLinks && typeof b.socialLinks === 'object' ? JSON.stringify(b.socialLinks) : existing.social_links || '{}',
@@ -402,6 +636,9 @@ async function createServiceOffering(req, res) {
       title,
       description = '',
       price,
+      priceMin = '',
+      priceMax = '',
+      demoUrl = '',
       priceUnit = '/Project',
       iconKey = 'briefcase',
       badge = null,
@@ -412,12 +649,17 @@ async function createServiceOffering(req, res) {
       deliverables = [],
     } = req.body || {};
 
-    if (!providerId || !title || !String(title).trim() || !price || !String(price).trim()) {
-      return res.status(400).json({ success: false, message: 'Provider ID, service title, and price are required' });
+    const cleanPriceMin = String(priceMin || '').trim();
+    const cleanPriceMax = String(priceMax || '').trim();
+    const resolvedPrice = formatPriceRange(cleanPriceMin, cleanPriceMax, price);
+
+    if (!providerId || !title || !String(title).trim() || (!String(price || '').trim() && !cleanPriceMin)) {
+      return res.status(400).json({ success: false, message: 'Provider ID, service title, and starting price are required' });
     }
     if (!db.isDBConnected()) {
       return res.status(503).json({ success: false, message: 'Database unavailable' });
     }
+    await ensureServiceExtendedSchema();
 
     const provRes = await db.query('SELECT id, user_id FROM service_providers WHERE id = $1', [providerId]);
     if (provRes.rows.length === 0) {
@@ -428,17 +670,21 @@ async function createServiceOffering(req, res) {
     }
 
     const resolvedDeliverables = sanitizeStringList(deliverables, '\n', []);
+    const cleanDemoUrl = normalizeHttpUrl(demoUrl);
     const ins = await db.query(
       `INSERT INTO service_offerings (
-        provider_id, title, description, price, price_unit, icon_key,
+        provider_id, title, description, price, price_min, price_max, demo_url, price_unit, icon_key,
         badge, tagline, overview, delivery_days, revisions, deliverables
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
       RETURNING *`,
       [
         providerId,
         String(title).trim(),
         String(description || '').trim(),
-        String(price).trim(),
+        resolvedPrice,
+        cleanPriceMin || null,
+        cleanPriceMax || null,
+        cleanDemoUrl,
         String(priceUnit || '/Project').trim(),
         String(iconKey || 'briefcase').trim(),
         badge ? String(badge).trim() : null,
@@ -485,17 +731,31 @@ async function updateServiceOffering(req, res) {
     }
 
     const b = req.body || {};
+    const nextPriceMin = b.priceMin !== undefined ? String(b.priceMin || '').trim() || null : existing.price_min;
+    const nextPriceMax = b.priceMax !== undefined ? String(b.priceMax || '').trim() || null : existing.price_max;
+    const nextPrice =
+      b.priceMin !== undefined || b.priceMax !== undefined || b.price !== undefined
+        ? formatPriceRange(nextPriceMin, nextPriceMax, b.price || existing.price)
+        : existing.price;
+    const nextDemoUrl = b.demoUrl !== undefined ? normalizeHttpUrl(b.demoUrl) : existing.demo_url;
+    const nextDeliveryDays =
+      b.deliveryDays !== undefined ? String(b.deliveryDays || '').trim() || null : existing.delivery_days;
+
     const upd = await db.query(
       `UPDATE service_offerings
-       SET title = $1, description = $2, price = $3, price_unit = $4,
-           is_active = $5, updated_at = CURRENT_TIMESTAMP
-       WHERE id = $6
+       SET title = $1, description = $2, price = $3, price_min = $4, price_max = $5,
+           price_unit = $6, delivery_days = $7, demo_url = $8, is_active = $9, updated_at = CURRENT_TIMESTAMP
+       WHERE id = $10
        RETURNING *`,
       [
         b.title ? String(b.title).trim() : existing.title,
         b.description !== undefined ? String(b.description).trim() : existing.description,
-        b.price ? String(b.price).trim() : existing.price,
+        nextPrice,
+        nextPriceMin,
+        nextPriceMax,
         b.priceUnit ? String(b.priceUnit).trim() : existing.price_unit,
+        nextDeliveryDays,
+        nextDemoUrl,
         typeof b.isActive === 'boolean' ? b.isActive : existing.is_active,
         offeringId,
       ]
@@ -553,6 +813,7 @@ async function toggleFollowServiceProvider(req, res) {
     if (!db.isDBConnected()) {
       return res.status(503).json({ success: false, message: 'Database unavailable' });
     }
+    await ensureServiceExtendedSchema();
 
     const provRes = await db.query('SELECT id, user_id, name FROM service_providers WHERE id = $1', [providerId]);
     if (provRes.rows.length === 0) {
@@ -637,6 +898,7 @@ async function bookServiceOffering(req, res) {
     if (!db.isDBConnected()) {
       return res.status(503).json({ success: false, message: 'Database unavailable' });
     }
+    await ensureServiceExtendedSchema();
 
     const provRes = await db.query('SELECT id, user_id, name FROM service_providers WHERE id = $1', [parsedProviderId]);
     if (provRes.rows.length === 0) {
@@ -797,6 +1059,7 @@ async function addServiceReview(req, res) {
     if (!db.isDBConnected()) {
       return res.status(503).json({ success: false, message: 'Database unavailable' });
     }
+    await ensureServiceExtendedSchema();
 
     const provRes = await db.query('SELECT id, user_id, rating, reviews_count FROM service_providers WHERE id = $1', [providerId]);
     if (provRes.rows.length === 0) {
@@ -847,13 +1110,210 @@ async function addServiceReview(req, res) {
 
     return res.status(201).json({
       success: true,
-      review: ins.rows[0],
+      review: { ...ins.rows[0], likes_count: 0, is_liked: false },
       rating: upd.rows[0]?.rating,
       reviews_count: upd.rows[0]?.reviews_count,
     });
   } catch (error) {
     console.error('addServiceReview error:', error);
     return res.status(500).json({ success: false, message: 'Failed to submit review' });
+  }
+}
+
+// 12. Like / Unlike a Client Review
+async function toggleLikeServiceReview(req, res) {
+  try {
+    const reviewId = parsePositiveInt(req.params.reviewId);
+    const activeUserId = resolveActorUserId(req);
+    if (!reviewId || !activeUserId) {
+      return res.status(400).json({ success: false, message: 'Review ID and user login are required' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+    await ensureServiceExtendedSchema();
+
+    const revRes = await db.query('SELECT id FROM service_reviews WHERE id = $1', [reviewId]);
+    if (revRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Review not found' });
+    }
+
+    const existing = await db.query(
+      'SELECT id FROM service_review_likes WHERE review_id = $1 AND user_id = $2',
+      [reviewId, activeUserId]
+    );
+    let liked = false;
+    if (existing.rows.length > 0) {
+      await db.query('DELETE FROM service_review_likes WHERE review_id = $1 AND user_id = $2', [
+        reviewId,
+        activeUserId,
+      ]);
+    } else {
+      await db.query(
+        'INSERT INTO service_review_likes (review_id, user_id) VALUES ($1,$2) ON CONFLICT (review_id, user_id) DO NOTHING',
+        [reviewId, activeUserId]
+      );
+      liked = true;
+    }
+
+    const countRes = await db.query(
+      'SELECT COUNT(*)::int AS cnt FROM service_review_likes WHERE review_id = $1',
+      [reviewId]
+    );
+    const likesCount = countRes.rows[0]?.cnt ?? 0;
+    await db.query('UPDATE service_reviews SET likes_count = $2 WHERE id = $1', [reviewId, likesCount]);
+
+    return res.status(200).json({ success: true, liked, likes_count: likesCount });
+  } catch (error) {
+    console.error('toggleLikeServiceReview error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to update review like' });
+  }
+}
+
+// 13. Review Deletion Guard (Service Provider Owner CANNOT delete reviews)
+async function deleteServiceReview(req, res) {
+  try {
+    const reviewId = parsePositiveInt(req.params.reviewId);
+    const activeUserId = resolveActorUserId(req);
+    if (!reviewId) {
+      return res.status(400).json({ success: false, message: 'Invalid review ID' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+    await ensureServiceExtendedSchema();
+
+    const revRes = await db.query(
+      `SELECT sr.id, sr.user_id AS reviewer_user_id, sp.user_id AS provider_owner_id
+       FROM service_reviews sr
+       JOIN service_providers sp ON sp.id = sr.provider_id
+       WHERE sr.id = $1`,
+      [reviewId]
+    );
+    if (revRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Review not found' });
+    }
+    const row = revRes.rows[0];
+    if (activeUserId && row.provider_owner_id && Number(row.provider_owner_id) === Number(activeUserId)) {
+      return res.status(403).json({
+        success: false,
+        message: 'Service provider owner cannot delete client reviews.',
+      });
+    }
+    return res.status(403).json({
+      success: false,
+      message: 'Verified client reviews are locked and cannot be deleted.',
+    });
+  } catch (error) {
+    console.error('deleteServiceReview error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to process review request' });
+  }
+}
+
+// 14. Add / Delete Category-wise Portfolio Items (Photos & Videos)
+async function addPortfolioItem(req, res) {
+  try {
+    const providerId = parsePositiveInt(req.params.id);
+    const activeUserId = resolveActorUserId(req);
+    const {
+      title = '',
+      category = 'Projects',
+      mediaType = 'photo',
+      mediaUrl = '',
+      description = '',
+    } = req.body || {};
+
+    const cleanUrl = String(mediaUrl || '').trim();
+    if (!providerId || !cleanUrl) {
+      return res.status(400).json({ success: false, message: 'Provider ID and media URL are required' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+    await ensureServiceExtendedSchema();
+
+    const provRes = await db.query('SELECT id, user_id FROM service_providers WHERE id = $1', [providerId]);
+    if (provRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Service provider not found' });
+    }
+    if (provRes.rows[0].user_id && activeUserId && Number(provRes.rows[0].user_id) !== Number(activeUserId)) {
+      return res.status(403).json({ success: false, message: 'Only the provider owner can update portfolio' });
+    }
+
+    const normalizedType = String(mediaType).toLowerCase() === 'video' ? 'video' : 'photo';
+    const ins = await db.query(
+      `INSERT INTO service_portfolio_items (provider_id, title, category, media_type, media_url, description)
+       VALUES ($1,$2,$3,$4,$5,$6)
+       RETURNING *`,
+      [
+        providerId,
+        String(title || '').trim() || 'Work Sample',
+        String(category || 'Projects').trim() || 'Projects',
+        normalizedType,
+        cleanUrl,
+        String(description || '').trim(),
+      ]
+    );
+
+    return res.status(201).json({ success: true, item: ins.rows[0] });
+  } catch (error) {
+    console.error('addPortfolioItem error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to add portfolio item' });
+  }
+}
+
+async function deletePortfolioItem(req, res) {
+  try {
+    const providerId = parsePositiveInt(req.params.id);
+    const itemId = parsePositiveInt(req.params.itemId);
+    const activeUserId = resolveActorUserId(req);
+    if (!providerId || !itemId) {
+      return res.status(400).json({ success: false, message: 'Invalid portfolio item ID' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+    await ensureServiceExtendedSchema();
+
+    const provRes = await db.query('SELECT id, user_id FROM service_providers WHERE id = $1', [providerId]);
+    if (provRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Service provider not found' });
+    }
+    if (provRes.rows[0].user_id && activeUserId && Number(provRes.rows[0].user_id) !== Number(activeUserId)) {
+      return res.status(403).json({ success: false, message: 'Forbidden' });
+    }
+
+    await db.query('DELETE FROM service_portfolio_items WHERE id = $1 AND provider_id = $2', [
+      itemId,
+      providerId,
+    ]);
+    return res.status(200).json({ success: true, message: 'Portfolio item removed' });
+  } catch (error) {
+    console.error('deletePortfolioItem error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to delete portfolio item' });
+  }
+}
+
+// 15. Provider Visitors List
+async function getProviderVisitors(req, res) {
+  try {
+    const providerId = parsePositiveInt(req.params.id);
+    if (!providerId) {
+      return res.status(400).json({ success: false, message: 'Invalid provider ID' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+    await ensureServiceExtendedSchema();
+
+    const visRes = await db.query(
+      'SELECT * FROM service_provider_visits WHERE provider_id = $1 ORDER BY visited_at DESC LIMIT 50',
+      [providerId]
+    );
+    return res.status(200).json({ success: true, visitors: visRes.rows || [] });
+  } catch (error) {
+    console.error('getProviderVisitors error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load profile visitors' });
   }
 }
 
@@ -872,4 +1332,9 @@ module.exports = {
   getProviderBookings,
   updateServiceBookingStatus,
   addServiceReview,
+  toggleLikeServiceReview,
+  deleteServiceReview,
+  addPortfolioItem,
+  deletePortfolioItem,
+  getProviderVisitors,
 };

@@ -25,6 +25,47 @@ const NAME_REGEX = /^[a-zA-Z\s]{3,50}$/;
 const INDIAN_PHONE_REGEX = /^[6-9]\d{9}$/;
 const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*(),.?":{}|<>_\-+=]).{8,}$/;
 
+const MOBILE_CATEGORIES = [
+  'Health & Wellness',
+  'Beauty & Personal Care',
+  'Lifestyle',
+  'Nutrition',
+  'FMCG',
+  'Technology',
+  'Other',
+];
+
+const MOBILE_DESIGNATIONS = [
+  'Independent Distributor',
+  'Business Leader',
+  'Team Leader',
+  'Silver Leader',
+  'Gold Leader',
+  'Platinum Leader',
+  'Diamond Leader',
+  'Direct Seller / Associate',
+  'Other',
+];
+
+const MOBILE_EXPERIENCES = [
+  'Beginner (< 1 Year)',
+  '1 - 2 Years',
+  '3 - 5 Years',
+  '5 - 10 Years',
+  '10+ Years (Veteran)',
+];
+
+const MOBILE_SKILL_OPTIONS = [
+  'Leadership',
+  'Marketing',
+  'Sales',
+  'Team Building',
+  'Mentorship',
+  'Digital Growth',
+  'Consulting',
+  'Wellness',
+];
+
 function cleanReferralInput(val) {
   return String(val || '')
     .trim()
@@ -52,6 +93,14 @@ export default function SignUpScreen({
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [gender, setGender] = useState('Male');
+  const [companyBrand, setCompanyBrand] = useState('');
+  const [businessCategory, setBusinessCategory] = useState('Health & Wellness');
+  const [designation, setDesignation] = useState('Independent Distributor');
+  const [customDesignation, setCustomDesignation] = useState('');
+  const [experience, setExperience] = useState('1 - 2 Years');
+  const [location, setLocation] = useState('');
+  const [skills, setSkills] = useState('');
+  const [bio, setBio] = useState('');
   const [referralId, setReferralId] = useState(() => cleanReferralInput(initialReferralCode));
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -221,11 +270,31 @@ export default function SignUpScreen({
     }
   };
 
+  const toggleMobileSkill = (skill) => {
+    const current = String(skills || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const exists = current.some((s) => s.toLowerCase() === skill.toLowerCase());
+    if (exists) {
+      setSkills(current.filter((s) => s.toLowerCase() !== skill.toLowerCase()).join(', '));
+    } else if (current.length < 5) {
+      setSkills([...current, skill].join(', '));
+    } else {
+      setErrorMessage('You can select up to 5 key skills.');
+    }
+  };
+
   const handleRegister = async () => {
     const cleanName = name.trim();
     const cleanEmail = email.trim().toLowerCase();
     const cleanMobile = mobileNumber.replace(/[\s\-+()]/g, '').replace(/^91(?=\d{10})/, '').trim();
     const cleanWhatsApp = whatsappNumber.replace(/[\s\-+()]/g, '').replace(/^91(?=\d{10})/, '').trim();
+    const cleanCompany = companyBrand.trim();
+    const resolvedDesignation = designation === 'Other' ? customDesignation.trim() : designation.trim();
+    const cleanLocation = location.trim();
+    const cleanSkills = skills.trim();
+    const cleanBio = bio.trim();
 
     if (!cleanName || !NAME_REGEX.test(cleanName)) {
       setErrorMessage('Full name must contain only letters/spaces and be at least 3 characters.');
@@ -245,6 +314,26 @@ export default function SignUpScreen({
     }
     if (cleanWhatsApp && !INDIAN_PHONE_REGEX.test(cleanWhatsApp)) {
       setErrorMessage('WhatsApp number must be a valid 10-digit Indian mobile number (starting with 6-9).');
+      return;
+    }
+    if (!cleanCompany) {
+      setErrorMessage('Please enter your Company / Brand name.');
+      return;
+    }
+    if (!resolvedDesignation) {
+      setErrorMessage('Please select or enter your Designation.');
+      return;
+    }
+    if (!cleanLocation) {
+      setErrorMessage('Please enter your City / Location.');
+      return;
+    }
+    if (!cleanSkills) {
+      setErrorMessage('Please select or enter at least 1 skill.');
+      return;
+    }
+    if (!cleanBio || cleanBio.length < 10) {
+      setErrorMessage('Please enter a short Bio / Headline (at least 10 characters).');
       return;
     }
     if (!PASSWORD_REGEX.test(password)) {
@@ -273,6 +362,14 @@ export default function SignUpScreen({
       whatsappNumber: cleanWhatsApp || cleanMobile,
       password,
       gender,
+      companyBrand: cleanCompany,
+      businessName: cleanCompany,
+      businessCategory,
+      designation: resolvedDesignation,
+      experience,
+      location: cleanLocation,
+      skills: cleanSkills,
+      bio: cleanBio,
       referralId: cleanReferralInput(referralId),
       emailVerified: true,
       agreeTerms,
@@ -791,6 +888,197 @@ export default function SignUpScreen({
                       </TouchableOpacity>
                     );
                   })}
+                </View>
+              </View>
+
+              {/* Company / Brand */}
+              <View style={styles.fieldBlock}>
+                <Text style={styles.fieldLabel}>
+                  Company / Brand <Text style={styles.requiredStar}>*</Text>
+                </Text>
+                <View style={styles.inputWrapper}>
+                  <Feather name="briefcase" size={18} color="#232356" style={styles.inputIconLeft} />
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="e.g. Forever Living, Amway, Herbalife"
+                    placeholderTextColor="rgba(35, 35, 86, 0.65)"
+                    value={companyBrand}
+                    onChangeText={(text) => {
+                      setCompanyBrand(text);
+                      setErrorMessage('');
+                    }}
+                  />
+                </View>
+              </View>
+
+              {/* Business Category */}
+              <View style={styles.fieldBlock}>
+                <Text style={styles.fieldLabel}>
+                  Business Category <Text style={styles.requiredStar}>*</Text>
+                </Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipScrollRow}>
+                  {MOBILE_CATEGORIES.map((cat) => {
+                    const isActive = businessCategory === cat;
+                    return (
+                      <TouchableOpacity
+                        key={cat}
+                        style={[styles.optionChip, isActive && styles.optionChipActive]}
+                        onPress={() => setBusinessCategory(cat)}
+                        activeOpacity={0.8}
+                      >
+                        <Text style={[styles.optionChipText, isActive && styles.optionChipTextActive]}>
+                          {cat}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+
+              {/* Designation */}
+              <View style={styles.fieldBlock}>
+                <Text style={styles.fieldLabel}>
+                  Designation <Text style={styles.requiredStar}>*</Text>
+                </Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipScrollRow}>
+                  {MOBILE_DESIGNATIONS.map((des) => {
+                    const isActive = designation === des;
+                    return (
+                      <TouchableOpacity
+                        key={des}
+                        style={[styles.optionChip, isActive && styles.optionChipActive]}
+                        onPress={() => setDesignation(des)}
+                        activeOpacity={0.8}
+                      >
+                        <Text style={[styles.optionChipText, isActive && styles.optionChipTextActive]}>
+                          {des}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+                {designation === 'Other' && (
+                  <View style={[styles.inputWrapper, { marginTop: 8 }]}>
+                    <Feather name="award" size={18} color="#232356" style={styles.inputIconLeft} />
+                    <TextInput
+                      style={styles.formInput}
+                      placeholder="Enter your custom designation"
+                      placeholderTextColor="rgba(35, 35, 86, 0.65)"
+                      value={customDesignation}
+                      onChangeText={(text) => {
+                        setCustomDesignation(text);
+                        setErrorMessage('');
+                      }}
+                    />
+                  </View>
+                )}
+              </View>
+
+              {/* Experience */}
+              <View style={styles.fieldBlock}>
+                <Text style={styles.fieldLabel}>
+                  Experience <Text style={styles.requiredStar}>*</Text>
+                </Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipScrollRow}>
+                  {MOBILE_EXPERIENCES.map((exp) => {
+                    const isActive = experience === exp;
+                    return (
+                      <TouchableOpacity
+                        key={exp}
+                        style={[styles.optionChip, isActive && styles.optionChipActive]}
+                        onPress={() => setExperience(exp)}
+                        activeOpacity={0.8}
+                      >
+                        <Text style={[styles.optionChipText, isActive && styles.optionChipTextActive]}>
+                          {exp}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+
+              {/* City / Location */}
+              <View style={styles.fieldBlock}>
+                <Text style={styles.fieldLabel}>
+                  City / Location <Text style={styles.requiredStar}>*</Text>
+                </Text>
+                <View style={styles.inputWrapper}>
+                  <Feather name="map-pin" size={18} color="#232356" style={styles.inputIconLeft} />
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="e.g. Indore, MP"
+                    placeholderTextColor="rgba(35, 35, 86, 0.65)"
+                    value={location}
+                    onChangeText={(text) => {
+                      setLocation(text);
+                      setErrorMessage('');
+                    }}
+                  />
+                </View>
+              </View>
+
+              {/* Key Skills */}
+              <View style={styles.fieldBlock}>
+                <Text style={styles.fieldLabel}>
+                  Key Skills (Pick 1–3) <Text style={styles.requiredStar}>*</Text>
+                </Text>
+                <View style={styles.chipWrapRow}>
+                  {MOBILE_SKILL_OPTIONS.map((skill) => {
+                    const isActive = String(skills || '')
+                      .split(',')
+                      .map((s) => s.trim().toLowerCase())
+                      .includes(skill.toLowerCase());
+                    return (
+                      <TouchableOpacity
+                        key={skill}
+                        style={[styles.optionChip, isActive && styles.optionChipActive]}
+                        onPress={() => toggleMobileSkill(skill)}
+                        activeOpacity={0.8}
+                      >
+                        <Text style={[styles.optionChipText, isActive && styles.optionChipTextActive]}>
+                          {isActive ? '✓ ' : '+ '}
+                          {skill}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+                <View style={[styles.inputWrapper, { marginTop: 6 }]}>
+                  <Feather name="tag" size={18} color="#232356" style={styles.inputIconLeft} />
+                  <TextInput
+                    style={styles.formInput}
+                    placeholder="e.g. Leadership, Marketing, Sales"
+                    placeholderTextColor="rgba(35, 35, 86, 0.65)"
+                    value={skills}
+                    onChangeText={(text) => {
+                      setSkills(text);
+                      setErrorMessage('');
+                    }}
+                  />
+                </View>
+              </View>
+
+              {/* Short Bio / Headline */}
+              <View style={styles.fieldBlock}>
+                <Text style={styles.fieldLabel}>
+                  Short Bio / Headline <Text style={styles.requiredStar}>*</Text>
+                </Text>
+                <View style={[styles.inputWrapper, styles.bioInputWrapper]}>
+                  <TextInput
+                    style={[styles.formInput, styles.bioTextArea]}
+                    placeholder="e.g. Helping people build leadership & income streams."
+                    placeholderTextColor="rgba(35, 35, 86, 0.65)"
+                    multiline
+                    numberOfLines={3}
+                    maxLength={180}
+                    value={bio}
+                    onChangeText={(text) => {
+                      setBio(text);
+                      setErrorMessage('');
+                    }}
+                    textAlignVertical="top"
+                  />
                 </View>
               </View>
 
@@ -1564,5 +1852,44 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '600',
     color: '#64748B',
+  },
+  chipScrollRow: {
+    flexDirection: 'row',
+    gap: 8,
+    paddingVertical: 2,
+  },
+  chipWrapRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+  },
+  optionChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#D8B4FE',
+    backgroundColor: '#FAF5FF',
+  },
+  optionChipActive: {
+    backgroundColor: '#5321E8',
+    borderColor: '#5321E8',
+  },
+  optionChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#5321E8',
+  },
+  optionChipTextActive: {
+    color: '#FFFFFF',
+  },
+  bioInputWrapper: {
+    height: 82,
+    alignItems: 'flex-start',
+    paddingVertical: 8,
+  },
+  bioTextArea: {
+    height: '100%',
+    paddingLeft: 4,
   },
 });

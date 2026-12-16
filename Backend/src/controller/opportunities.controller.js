@@ -8,6 +8,32 @@ const {
 
 const VALID_APPLICATION_STATUSES = ['Pending', 'Shortlisted', 'Accepted', 'Rejected'];
 
+let oppExtendedSchemaPromise = null;
+
+async function ensureOpportunitiesExtendedSchema() {
+  if (!db.isDBConnected()) return;
+  if (!oppExtendedSchemaPromise) {
+    oppExtendedSchemaPromise = Promise.all([
+      db.query(`ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS start_date VARCHAR(80)`),
+      db.query(`ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS min_investment VARCHAR(100)`),
+      db.query(`ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS whatsapp_group_url TEXT`),
+      db.query(`ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS document_url TEXT`),
+      db.query(`ALTER TABLE opportunities ADD COLUMN IF NOT EXISTS document_name VARCHAR(200)`),
+    ]).catch((err) => {
+      oppExtendedSchemaPromise = null;
+      throw err;
+    });
+  }
+  return oppExtendedSchemaPromise;
+}
+
+function normalizeHttpUrl(rawUrl) {
+  const s = String(rawUrl || '').trim();
+  if (!s) return null;
+  if (/^https?:\/\//i.test(s)) return s;
+  return `https://${s}`;
+}
+
 function buildOpportunityUserFlags(userId) {
   if (!userId) {
     return {
@@ -52,6 +78,7 @@ async function getOpportunities(req, res) {
         currentPage: 1,
       });
     }
+    await ensureOpportunitiesExtendedSchema();
 
     const { selectClause, params } = buildOpportunityUserFlags(activeUserId);
     const conditions = [];
@@ -143,6 +170,7 @@ async function getOpportunityById(req, res) {
     if (!db.isDBConnected()) {
       return res.status(503).json({ success: false, message: 'Database unavailable' });
     }
+    await ensureOpportunitiesExtendedSchema();
 
     const activeUserId = resolveActorUserId(req);
     await db.query('UPDATE opportunities SET views_count = COALESCE(views_count, 0) + 1 WHERE id = $1', [oppId]);
@@ -190,7 +218,17 @@ async function createOpportunity(req, res) {
       location = 'Online',
       eventDate,
       event_date,
-      duration = '1 - 3 Months',
+      startDate,
+      start_date,
+      minInvestment,
+      min_investment,
+      whatsappGroupUrl,
+      whatsapp_group_url,
+      documentUrl,
+      document_url,
+      documentName,
+      document_name,
+      duration = '',
       eligibility = 'Open to All',
       price,
       priceAmount,
@@ -224,6 +262,7 @@ async function createOpportunity(req, res) {
     if (!db.isDBConnected()) {
       return res.status(503).json({ success: false, message: 'Database unavailable' });
     }
+    await ensureOpportunitiesExtendedSchema();
 
     const cleanTitle = String(title).trim().slice(0, 195);
     const numericPrice = Number(priceAmount ?? price_amount ?? 0);
@@ -252,14 +291,22 @@ async function createOpportunity(req, res) {
     const resolvedBenefits = sanitizeStringList(benefits, '\n', []);
     const resolvedGallery = sanitizeStringList(gallery, ',', []);
     const resolvedFaqs = Array.isArray(faqs) ? JSON.stringify(faqs) : null;
+    const resolvedStartDate = String(startDate ?? start_date ?? '').trim().slice(0, 75) || null;
+    const resolvedMinInvestment =
+      String(minInvestment ?? min_investment ?? '').trim().slice(0, 95) ||
+      (resolvedIsFree ? null : `₹${displayPrice}`);
+    const resolvedWhatsappUrl = normalizeHttpUrl(whatsappGroupUrl ?? whatsapp_group_url);
+    const resolvedDocUrl = String(documentUrl ?? document_url ?? '').trim() || null;
+    const resolvedDocName = String(documentName ?? document_name ?? '').trim().slice(0, 195) || null;
 
     const insertRes = await db.query(
       `INSERT INTO opportunities (
         title, category, badge, is_new, tags, price, price_amount, is_free,
-        location, event_date, duration, eligibility, description, image_url,
+        location, event_date, start_date, min_investment, whatsapp_group_url, document_url, document_name,
+        duration, eligibility, description, image_url,
         host_id, host_name, host_handle, host_avatar, interested_count,
         highlights, requirements, benefits, gallery, faqs, apply_url, deadline, status
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,'approved')
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,'approved')
       RETURNING *`,
       [
         cleanTitle,
@@ -272,7 +319,12 @@ async function createOpportunity(req, res) {
         resolvedIsFree,
         String(location || 'Online').trim().slice(0, 115),
         String(eventDate || event_date || 'Upcoming').trim().slice(0, 75),
-        String(duration || '').trim().slice(0, 95) || null,
+        resolvedStartDate,
+        resolvedMinInvestment,
+        resolvedWhatsappUrl,
+        resolvedDocUrl,
+        resolvedDocName,
+        String(duration || resolvedStartDate || '').trim().slice(0, 95) || null,
         String(eligibility || '').trim().slice(0, 115) || null,
         String(description || '').trim(),
         String(imageUrl || image_url || '').trim() || null,
@@ -312,31 +364,109 @@ async function updateOpportunity(req, res) {
     if (!db.isDBConnected()) {
       return res.status(503).json({ success: false, message: 'Database unavailable' });
     }
+    await ensureOpportunitiesExtendedSchema();
 
     const existingRes = await db.query('SELECT * FROM opportunities WHERE id = $1', [oppId]);
     if (existingRes.rows.length === 0) {
       return res.status(404).json({ success: false, message: 'Opportunity not found' });
     }
     const existing = existingRes.rows[0];
-    if (existing.host_id && activeUserId && existing.host_id !== activeUserId) {
+    if (existing.host_id && activeUserId && Number(existing.host_id) !== Number(activeUserId)) {
       return res.status(403).json({ success: false, message: 'Only the host can update this opportunity' });
     }
 
     const body = req.body || {};
-    const nextTitle = body.title ? String(body.title).trim() : existing.title;
-    const nextCat = body.category ? String(body.category).trim() : existing.category;
+    const nextTitle = body.title ? String(body.title).trim().slice(0, 195) : existing.title;
+    const nextCat = body.category ? String(body.category).trim().slice(0, 75) : existing.category;
+    const nextBadge = body.badge ? String(body.badge).trim().slice(0, 35) : existing.badge;
     const nextDesc = body.description !== undefined ? String(body.description).trim() : existing.description;
-    const nextLocation = body.location ? String(body.location).trim() : existing.location;
-    const nextEventDate = body.eventDate || body.event_date ? String(body.eventDate || body.event_date).trim() : existing.event_date;
-    const nextStatus = body.status && ['approved', 'closed', 'pending'].includes(body.status) ? body.status : existing.status;
+    const nextLocation = body.location !== undefined ? String(body.location).trim() || 'Online' : existing.location;
+    const nextEventDate =
+      body.eventDate !== undefined || body.event_date !== undefined
+        ? String(body.eventDate ?? body.event_date ?? '').trim() || 'Upcoming'
+        : existing.event_date;
+    const nextStartDate =
+      body.startDate !== undefined || body.start_date !== undefined
+        ? String(body.startDate ?? body.start_date ?? '').trim() || null
+        : existing.start_date;
+    const nextIsFree =
+      typeof body.isFree === 'boolean'
+        ? body.isFree
+        : typeof body.is_free === 'boolean'
+          ? body.is_free
+          : existing.is_free;
+    const nextPriceAmount =
+      body.priceAmount !== undefined || body.price_amount !== undefined
+        ? (nextIsFree ? 0 : Number(body.priceAmount ?? body.price_amount) || 0)
+        : Number(existing.price_amount) || 0;
+    const nextPrice = nextIsFree
+      ? 'Free'
+      : body.price !== undefined
+        ? String(body.price).trim() || nextPriceAmount.toLocaleString('en-IN')
+        : nextPriceAmount > 0
+          ? nextPriceAmount.toLocaleString('en-IN')
+          : existing.price;
+    const nextMinInvestment =
+      body.minInvestment !== undefined || body.min_investment !== undefined
+        ? String(body.minInvestment ?? body.min_investment ?? '').trim() || null
+        : existing.min_investment;
+    const nextWhatsappUrl =
+      body.whatsappGroupUrl !== undefined || body.whatsapp_group_url !== undefined
+        ? normalizeHttpUrl(body.whatsappGroupUrl ?? body.whatsapp_group_url)
+        : existing.whatsapp_group_url;
+    const nextDocUrl =
+      body.documentUrl !== undefined || body.document_url !== undefined
+        ? String(body.documentUrl ?? body.document_url ?? '').trim() || null
+        : existing.document_url;
+    const nextDocName =
+      body.documentName !== undefined || body.document_name !== undefined
+        ? String(body.documentName ?? body.document_name ?? '').trim() || null
+        : existing.document_name;
+    const nextImageUrl =
+      body.imageUrl !== undefined || body.image_url !== undefined
+        ? String(body.imageUrl ?? body.image_url ?? '').trim() || null
+        : existing.image_url;
+    const nextHighlights =
+      body.highlights !== undefined ? sanitizeStringList(body.highlights, '\n', []) : existing.highlights;
+    const nextRequirements =
+      body.requirements !== undefined ? sanitizeStringList(body.requirements, '\n', []) : existing.requirements;
+    const nextBenefits =
+      body.benefits !== undefined ? sanitizeStringList(body.benefits, '\n', []) : existing.benefits;
+    const nextStatus =
+      body.status && ['approved', 'closed', 'pending'].includes(body.status) ? body.status : existing.status;
 
     const upd = await db.query(
       `UPDATE opportunities
-       SET title = $1, category = $2, description = $3, location = $4, event_date = $5,
-           status = $6, updated_at = CURRENT_TIMESTAMP
-       WHERE id = $7
+       SET title = $1, category = $2, badge = $3, description = $4, location = $5,
+           event_date = $6, start_date = $7, min_investment = $8, is_free = $9,
+           price_amount = $10, price = $11, whatsapp_group_url = $12,
+           document_url = $13, document_name = $14, image_url = $15,
+           highlights = $16, requirements = $17, benefits = $18,
+           status = $19, updated_at = CURRENT_TIMESTAMP
+       WHERE id = $20
        RETURNING *`,
-      [nextTitle, nextCat, nextDesc, nextLocation, nextEventDate, nextStatus, oppId]
+      [
+        nextTitle,
+        nextCat,
+        nextBadge,
+        nextDesc,
+        nextLocation,
+        nextEventDate,
+        nextStartDate,
+        nextMinInvestment,
+        nextIsFree,
+        nextPriceAmount,
+        nextPrice,
+        nextWhatsappUrl,
+        nextDocUrl,
+        nextDocName,
+        nextImageUrl,
+        nextHighlights && nextHighlights.length > 0 ? nextHighlights : null,
+        nextRequirements && nextRequirements.length > 0 ? nextRequirements : null,
+        nextBenefits && nextBenefits.length > 0 ? nextBenefits : null,
+        nextStatus,
+        oppId,
+      ]
     );
 
     return res.status(200).json({ success: true, opportunity: upd.rows[0] });
@@ -362,7 +492,7 @@ async function deleteOpportunity(req, res) {
     if (existingRes.rows.length === 0) {
       return res.status(404).json({ success: false, message: 'Opportunity not found' });
     }
-    if (existingRes.rows[0].host_id && activeUserId && existingRes.rows[0].host_id !== activeUserId) {
+    if (existingRes.rows[0].host_id && activeUserId && Number(existingRes.rows[0].host_id) !== Number(activeUserId)) {
       return res.status(403).json({ success: false, message: 'Only the host can delete this opportunity' });
     }
 

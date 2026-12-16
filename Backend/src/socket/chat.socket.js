@@ -128,6 +128,7 @@ function setupChatSocket(io) {
         const gid = isGroup ? (groupId || parseInt(String(receiverId).replace('group_', ''), 10)) : null;
 
         if (isGroup && gid) {
+          let senderMeta = { name: 'Member', avatar_url: null };
           if (db.isDBConnected()) {
             const insertRes = await db.query(
               `INSERT INTO messages (sender_id, group_id, text, is_read)
@@ -136,6 +137,10 @@ function setupChatSocket(io) {
               [Number(senderId), Number(gid), payloadToSave]
             );
             savedMessage = insertRes.rows[0];
+            try {
+              const uRes = await db.query('SELECT name, avatar_url FROM users WHERE id = $1', [Number(senderId)]);
+              if (uRes.rows[0]) senderMeta = uRes.rows[0];
+            } catch {}
           } else {
             savedMessage = {
               id: Date.now(),
@@ -150,6 +155,8 @@ function setupChatSocket(io) {
             ...savedMessage,
             receiver_id: `group_${gid}`,
             group_id: gid,
+            sender_name: senderMeta.name,
+            sender_avatar: senderMeta.avatar_url,
             text: cleanText,
             attachment: attachment || null,
             status: 'sent',

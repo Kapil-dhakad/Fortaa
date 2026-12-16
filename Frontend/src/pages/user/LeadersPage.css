@@ -514,7 +514,22 @@
   flex: 1;
 }
 
-/* Location row (Hyderabad, India: 13px) */
+/* Location & Experience meta row */
+.lead-card-meta-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.lead-card-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .lead-card-location-row {
   display: flex;
   align-items: center;
@@ -524,13 +539,15 @@
 .lead-pin-icon {
   font-size: 13px;
   line-height: 1;
+  flex-shrink: 0;
 }
 
-.lead-card-location-text {
+.lead-card-location-text,
+.lead-card-exp-text {
   font-family: 'Inter', sans-serif;
   font-style: normal;
   font-weight: 500;
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 16px;
   color: #4B5563;
   white-space: nowrap;

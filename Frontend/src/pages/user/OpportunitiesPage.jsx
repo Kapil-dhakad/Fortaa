@@ -20,6 +20,10 @@ import {
   FiTrendingUp,
   FiStar,
   FiAward,
+  FiEdit2,
+  FiTrash2,
+  FiUpload,
+  FiFileText,
 } from 'react-icons/fi';
 import UserHeader from '../../components/layout/UserHeader';
 import UserSidebar from '../../components/layout/UserSidebar';
@@ -28,7 +32,10 @@ import AuthGateModal from '../../components/auth/AuthGateModal';
 import {
   fetchOpportunitiesOverview,
   createOpportunityApi,
+  updateOpportunityApi,
+  deleteOpportunityApi,
 } from '../../services/dashboard.service';
+import { uploadDocument, uploadSingleImage } from '../../services/upload.service';
 import oppPromoBannerImg from '../../assets/dashboard/opp_promo_banner.png';
 import userAvatarImg from '../../assets/dashboard/user_avatar_rahul.png';
 import './OpportunitiesPage.css';
@@ -80,9 +87,14 @@ const DEFAULT_CREATE_FORM = {
   category: 'Business',
   badge: 'New',
   location: '',
+  startDate: '',
   eventDate: '',
+  minInvestment: '',
   isFree: true,
   priceAmount: '',
+  whatsappGroupUrl: '',
+  documentUrl: '',
+  documentName: '',
   description: '',
   highlights: '',
   imageUrl: '',
@@ -119,8 +131,11 @@ export default function OpportunitiesPage() {
 
   // Modals State
   const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [editingOppId, setEditingOppId] = useState(null);
   const [createForm, setCreateForm] = useState(DEFAULT_CREATE_FORM);
   const [creating, setCreating] = useState(false);
+  const [uploadingDoc, setUploadingDoc] = useState(false);
+  const [uploadingCover, setUploadingCover] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -266,6 +281,47 @@ export default function OpportunitiesPage() {
     navigate(`/opportunities/${opp.id}`, { state: { opportunity: opp } });
   };
 
+  const openCreateModal = () => {
+    setEditingOppId(null);
+    setCreateForm(DEFAULT_CREATE_FORM);
+    setCreateModalOpen(true);
+  };
+
+  const openEditModal = (e, opp) => {
+    e.stopPropagation();
+    setEditingOppId(opp.id);
+    setCreateForm({
+      title: opp.title || '',
+      category: opp.category || 'Business',
+      badge: opp.badge || 'New',
+      location: opp.location || '',
+      startDate: opp.start_date || '',
+      eventDate: opp.event_date || '',
+      minInvestment: opp.min_investment || (opp.is_free ? '' : String(opp.price || '')),
+      isFree: Boolean(opp.is_free),
+      priceAmount: opp.price_amount ? String(opp.price_amount) : '',
+      whatsappGroupUrl: opp.whatsapp_group_url || '',
+      documentUrl: opp.document_url || '',
+      documentName: opp.document_name || '',
+      description: opp.description || '',
+      highlights: Array.isArray(opp.highlights) ? opp.highlights.join('\n') : '',
+      imageUrl: opp.image_url || '',
+    });
+    setCreateModalOpen(true);
+  };
+
+  const handleDeleteOpportunity = async (e, opp) => {
+    e.stopPropagation();
+    if (typeof window !== 'undefined' && !window.confirm(`Delete "${opp.title}"?`)) return;
+    try {
+      await deleteOpportunityApi(opp.id, currentUserId);
+      setOpportunities((prev) => prev.filter((it) => it.id !== opp.id));
+      toast.success(`"${opp.title}" deleted`);
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete opportunity');
+    }
+  };
+
   const handleCreateSubmit = async (e) => {
     e.preventDefault();
     if (!createForm.title.trim()) {
@@ -274,33 +330,47 @@ export default function OpportunitiesPage() {
     }
     setCreating(true);
     try {
-      const created = await createOpportunityApi({
+      const payload = {
         title: createForm.title.trim(),
         category: createForm.category,
         badge: createForm.badge,
         location: createForm.location || 'Online',
-        eventDate: createForm.eventDate || 'Upcoming',
+        startDate: createForm.startDate.trim(),
+        eventDate: createForm.eventDate.trim() || 'Upcoming',
+        minInvestment: createForm.minInvestment.trim(),
         isFree: createForm.isFree,
         priceAmount: createForm.isFree ? 0 : Number(createForm.priceAmount) || 0,
         price: createForm.isFree
           ? 'Free'
           : (Number(createForm.priceAmount) || 0).toLocaleString('en-IN'),
+        whatsappGroupUrl: createForm.whatsappGroupUrl.trim(),
+        documentUrl: createForm.documentUrl.trim(),
+        documentName: createForm.documentName.trim(),
         description: createForm.description.trim(),
         highlights: createForm.highlights,
         imageUrl: createForm.imageUrl.trim() || undefined,
+        userId: currentUserId,
         hostId: currentUserId,
         hostName: storedUser.name || 'Fortaa Leader',
         hostHandle: storedUser.designation || storedUser.email?.split('@')[0] || 'partner',
         hostAvatar: storedUser.avatarUrl || undefined,
-      });
-      setOpportunities((prev) => [created, ...prev]);
+      };
+      if (editingOppId) {
+        const updated = await updateOpportunityApi(editingOppId, payload);
+        setOpportunities((prev) => prev.map((it) => (it.id === editingOppId ? updated : it)));
+        toast.success('Opportunity updated!');
+      } else {
+        const created = await createOpportunityApi(payload);
+        setOpportunities((prev) => [created, ...prev]);
+        toast.success('Opportunity published successfully!');
+      }
       setCreateModalOpen(false);
+      setEditingOppId(null);
       setCreateForm(DEFAULT_CREATE_FORM);
       setActiveCategory('All');
       setCurrentPage(1);
-      toast.success('Opportunity published successfully!');
     } catch (err) {
-      toast.error(err.message || 'Failed to publish opportunity');
+      toast.error(err.message || 'Failed to save opportunity');
     } finally {
       setCreating(false);
     }
@@ -378,7 +448,7 @@ export default function OpportunitiesPage() {
                     <button
                       type="button"
                       className="opp-create-hero-btn"
-                      onClick={() => setCreateModalOpen(true)}
+                      onClick={openCreateModal}
                     >
                       <FiPlus size={16} />
                       <span>Post Opportunity</span>
@@ -498,7 +568,7 @@ export default function OpportunitiesPage() {
                             : 'Try clearing a tag or category filter, or post a new opportunity for your network.'}
                         </p>
                         {opportunities.length === 0 ? (
-                          <button type="button" className="opp-reset-btn" onClick={() => setCreateModalOpen(true)}>
+                          <button type="button" className="opp-reset-btn" onClick={openCreateModal}>
                             + Post Opportunity
                           </button>
                         ) : (
@@ -574,17 +644,64 @@ export default function OpportunitiesPage() {
                                   </div>
                                 </div>
 
-                                <button
-                                  type="button"
-                                  className="opp-view-details-btn"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleOpenOpportunity(item);
-                                  }}
-                                >
-                                  <span>View Details</span>
-                                  <FiArrowRight size={12} />
-                                </button>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                                  {Boolean(
+                                    isUserAuthenticated &&
+                                      (!item.host_id || Number(item.host_id) === Number(currentUserId))
+                                  ) && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        title="Edit Opportunity"
+                                        onClick={(e) => openEditModal(e, item)}
+                                        style={{
+                                          width: 28,
+                                          height: 28,
+                                          borderRadius: 6,
+                                          border: '1px solid #D5D9E8',
+                                          background: '#FFFFFF',
+                                          color: '#232356',
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'center',
+                                          cursor: 'pointer',
+                                        }}
+                                      >
+                                        <FiEdit2 size={12} />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        title="Delete Opportunity"
+                                        onClick={(e) => handleDeleteOpportunity(e, item)}
+                                        style={{
+                                          width: 28,
+                                          height: 28,
+                                          borderRadius: 6,
+                                          border: '1px solid #FECACA',
+                                          background: '#FEF2F2',
+                                          color: '#DC2626',
+                                          display: 'inline-flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'center',
+                                          cursor: 'pointer',
+                                        }}
+                                      >
+                                        <FiTrash2 size={12} />
+                                      </button>
+                                    </>
+                                  )}
+                                  <button
+                                    type="button"
+                                    className="opp-view-details-btn"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleOpenOpportunity(item);
+                                    }}
+                                  >
+                                    <span>View Details</span>
+                                    <FiArrowRight size={12} />
+                                  </button>
+                                </div>
                               </div>
                             </div>
                           </article>
@@ -680,7 +797,7 @@ export default function OpportunitiesPage() {
                   </div>
 
                   <div className="opp-filter-group">
-                    <label className="opp-filter-label" htmlFor="opp-filter-category">Category</label>
+                    <label className="opp-filter-label" htmlFor="opp-filter-category">Plan Type</label>
                     <select
                       id="opp-filter-category"
                       className="opp-select-input"
@@ -690,7 +807,7 @@ export default function OpportunitiesPage() {
                         setCurrentPage(1);
                       }}
                     >
-                      <option value="All">All Categories</option>
+                      <option value="All">All Plan Types</option>
                       {CATEGORY_TABS.slice(1).map((c) => (
                         <option key={c.id} value={c.id}>{c.label}</option>
                       ))}
@@ -734,7 +851,7 @@ export default function OpportunitiesPage() {
                   </div>
 
                   <div className="opp-filter-group">
-                    <label className="opp-filter-label" htmlFor="opp-filter-date">Date</label>
+                    <label className="opp-filter-label" htmlFor="opp-filter-date">Upcoming Date</label>
                     <select
                       id="opp-filter-date"
                       className="opp-select-input"
@@ -835,12 +952,12 @@ export default function OpportunitiesPage() {
           </div>
         </div>
 
-        {/* CREATE OPPORTUNITY MODAL */}
+        {/* CREATE / EDIT OPPORTUNITY MODAL */}
         {createModalOpen && (
           <div className="opp-modal-backdrop" onClick={() => setCreateModalOpen(false)}>
             <div className="opp-modal-dialog" onClick={(e) => e.stopPropagation()}>
               <div className="opp-form-header">
-                <h3>Post New Opportunity</h3>
+                <h3>{editingOppId ? 'Edit Opportunity' : 'Post New Opportunity'}</h3>
                 <button
                   type="button"
                   className="opp-form-close"
@@ -864,7 +981,7 @@ export default function OpportunitiesPage() {
 
                 <div className="opp-form-row-2">
                   <div className="opp-field">
-                    <label htmlFor="opp-create-category">Category</label>
+                    <label htmlFor="opp-create-category">Plan Type</label>
                     <select
                       id="opp-create-category"
                       value={createForm.category}
@@ -892,6 +1009,29 @@ export default function OpportunitiesPage() {
 
                 <div className="opp-form-row-2">
                   <div className="opp-field">
+                    <label htmlFor="opp-create-start">Start Date</label>
+                    <input
+                      id="opp-create-start"
+                      type="text"
+                      placeholder="e.g. 01 Nov 2026"
+                      value={createForm.startDate}
+                      onChange={(e) => setCreateForm((p) => ({ ...p, startDate: e.target.value }))}
+                    />
+                  </div>
+                  <div className="opp-field">
+                    <label htmlFor="opp-create-date">Upcoming Date</label>
+                    <input
+                      id="opp-create-date"
+                      type="text"
+                      placeholder="25 Oct 2026"
+                      value={createForm.eventDate}
+                      onChange={(e) => setCreateForm((p) => ({ ...p, eventDate: e.target.value }))}
+                    />
+                  </div>
+                </div>
+
+                <div className="opp-form-row-2">
+                  <div className="opp-field">
                     <label htmlFor="opp-create-location">Location</label>
                     <input
                       id="opp-create-location"
@@ -902,13 +1042,13 @@ export default function OpportunitiesPage() {
                     />
                   </div>
                   <div className="opp-field">
-                    <label htmlFor="opp-create-date">Date</label>
+                    <label htmlFor="opp-create-min-inv">Mini Investment</label>
                     <input
-                      id="opp-create-date"
+                      id="opp-create-min-inv"
                       type="text"
-                      placeholder="25 Oct 2026"
-                      value={createForm.eventDate}
-                      onChange={(e) => setCreateForm((p) => ({ ...p, eventDate: e.target.value }))}
+                      placeholder="e.g. ₹999 or Free"
+                      value={createForm.minInvestment}
+                      onChange={(e) => setCreateForm((p) => ({ ...p, minInvestment: e.target.value }))}
                     />
                   </div>
                 </div>
@@ -941,11 +1081,127 @@ export default function OpportunitiesPage() {
                 </div>
 
                 <div className="opp-field">
-                  <label htmlFor="opp-create-desc">Description</label>
+                  <label htmlFor="opp-create-wa">WhatsApp Group Link (For Register Now)</label>
+                  <input
+                    id="opp-create-wa"
+                    type="text"
+                    placeholder="https://chat.whatsapp.com/..."
+                    value={createForm.whatsappGroupUrl}
+                    onChange={(e) => setCreateForm((p) => ({ ...p, whatsappGroupUrl: e.target.value }))}
+                  />
+                </div>
+
+                <div className="opp-form-row-2">
+                  <div className="opp-field">
+                    <label>Documents / PDF Upload (Optional)</label>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <label
+                        htmlFor="opp-doc-upload"
+                        style={{
+                          padding: '7px 11px',
+                          borderRadius: 7,
+                          border: '1px solid #6220FE',
+                          background: '#F5F0FF',
+                          color: '#6220FE',
+                          fontSize: 12,
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                        }}
+                      >
+                        <FiUpload size={13} />
+                        <span>{uploadingDoc ? 'Uploading...' : 'Upload PDF / Doc'}</span>
+                      </label>
+                      <input
+                        id="opp-doc-upload"
+                        type="file"
+                        accept=".pdf,.doc,.docx,application/pdf"
+                        style={{ display: 'none' }}
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          setUploadingDoc(true);
+                          try {
+                            const url = await uploadDocument(file, 'business_docs');
+                            if (url) {
+                              setCreateForm((p) => ({
+                                ...p,
+                                documentUrl: url,
+                                documentName: file.name,
+                              }));
+                              toast.success(`Uploaded "${file.name}"`);
+                            } else {
+                              toast.error('Document upload failed');
+                            }
+                          } finally {
+                            setUploadingDoc(false);
+                            e.target.value = '';
+                          }
+                        }}
+                      />
+                      {!!createForm.documentUrl && (
+                        <span style={{ fontSize: 11.5, color: '#15803D', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          <FiFileText size={12} />
+                          <span>{createForm.documentName || 'Document Attached'}</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="opp-field">
+                    <label>Cover Image (Optional)</label>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <label
+                        htmlFor="opp-cover-upload"
+                        style={{
+                          padding: '7px 11px',
+                          borderRadius: 7,
+                          border: '1px solid #CBD5E1',
+                          background: '#F8FAFC',
+                          color: '#232356',
+                          fontSize: 12,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 5,
+                        }}
+                      >
+                        <FiUpload size={13} />
+                        <span>{uploadingCover ? 'Uploading...' : 'Upload Image'}</span>
+                      </label>
+                      <input
+                        id="opp-cover-upload"
+                        type="file"
+                        accept="image/*"
+                        style={{ display: 'none' }}
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          setUploadingCover(true);
+                          try {
+                            const url = await uploadSingleImage(file, 'opportunities');
+                            if (url) {
+                              setCreateForm((p) => ({ ...p, imageUrl: url }));
+                              toast.success('Cover image uploaded!');
+                            }
+                          } finally {
+                            setUploadingCover(false);
+                            e.target.value = '';
+                          }
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="opp-field">
+                  <label htmlFor="opp-create-desc">Business Plan</label>
                   <textarea
                     id="opp-create-desc"
                     rows={3}
-                    placeholder="Briefly describe what participants will learn or gain..."
+                    placeholder="Explain the business plan, earning structure, and how participants grow..."
                     value={createForm.description}
                     onChange={(e) => setCreateForm((p) => ({ ...p, description: e.target.value }))}
                   />
@@ -975,7 +1231,11 @@ export default function OpportunitiesPage() {
                     className="opp-modal-primary-btn"
                     disabled={creating}
                   >
-                    {creating ? 'Publishing...' : 'Publish Opportunity'}
+                    {creating
+                      ? 'Saving...'
+                      : editingOppId
+                      ? 'Save Changes'
+                      : 'Publish Opportunity'}
                   </button>
                 </div>
               </form>
@@ -999,7 +1259,7 @@ export default function OpportunitiesPage() {
               </div>
 
               <div className="opp-filter-group">
-                <label className="opp-filter-label" htmlFor="mob-cat">Category</label>
+                <label className="opp-filter-label" htmlFor="mob-cat">Plan Type</label>
                 <select
                   id="mob-cat"
                   className="opp-select-input"
@@ -1009,7 +1269,7 @@ export default function OpportunitiesPage() {
                     setCurrentPage(1);
                   }}
                 >
-                  <option value="All">All Categories</option>
+                  <option value="All">All Plan Types</option>
                   {CATEGORY_TABS.slice(1).map((c) => (
                     <option key={c.id} value={c.id}>{c.label}</option>
                   ))}

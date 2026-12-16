@@ -249,7 +249,7 @@ async function getPosts(req, res) {
                  ) AS latest_liker_avatar
           FROM posts p
           LEFT JOIN users author_u ON (author_u.id = p.user_id OR (p.user_id IS NULL AND author_u.name = p.author_name))
-          WHERE p.user_id = $1
+          WHERE p.user_id = $1 AND p.group_id IS NULL
           ORDER BY p.created_at DESC
         `;
         params = [userId];
@@ -278,8 +278,11 @@ async function getPosts(req, res) {
                  ) AS latest_liker_avatar
           FROM posts p
           LEFT JOIN users author_u ON (author_u.id = p.user_id OR (p.user_id IS NULL AND author_u.name = p.author_name))
-          WHERE p.user_id = $1 
-             OR p.user_id IN (SELECT following_id FROM follows WHERE follower_id = $1 AND status = 'accepted')
+          WHERE p.group_id IS NULL
+            AND (
+              p.user_id = $1 
+              OR p.user_id IN (SELECT following_id FROM follows WHERE follower_id = $1 AND status = 'accepted')
+            )
           ORDER BY p.created_at DESC
         `;
         params = [userId];
@@ -309,11 +312,12 @@ async function getPosts(req, res) {
                  ) AS latest_liker_avatar
           FROM posts p
           LEFT JOIN users author_u ON (author_u.id = p.user_id OR (p.user_id IS NULL AND author_u.name = p.author_name))
-          WHERE (
-            p.user_id IN (SELECT id FROM users WHERE COALESCE(profile_visibility, 'public') = 'public')
-            OR p.user_id = $1
-            OR p.user_id IN (SELECT following_id FROM follows WHERE follower_id = $1 AND status = 'accepted')
-          )
+          WHERE p.group_id IS NULL
+            AND (
+              p.user_id IN (SELECT id FROM users WHERE COALESCE(profile_visibility, 'public') = 'public')
+              OR p.user_id = $1
+              OR p.user_id IN (SELECT following_id FROM follows WHERE follower_id = $1 AND status = 'accepted')
+            )
           ORDER BY p.created_at DESC
         `;
         params = [activeUserId];
@@ -693,6 +697,8 @@ async function getLeaders(req, res) {
                  u.avatar_url,
                  u.cover_url,
                  COALESCE(u.company_brand, u.business_name, '') as company_brand,
+                 COALESCE(u.business_category, '') as business_category,
+                 COALESCE(u.experience, '') as experience,
                  u.location,
                  u.bio,
                  u.skills,
@@ -708,7 +714,16 @@ async function getLeaders(req, res) {
           FROM users u
           WHERE u.id != $1
             AND u.email NOT IN ('rahul.sharma@fortaa.com', 'sneha.patel@fortaa.com')
-          ORDER BY u.id DESC LIMIT 50
+          ORDER BY
+            (CASE
+              WHEN COALESCE(TRIM(u.location), '') <> ''
+               AND COALESCE(TRIM(u.bio), '') <> ''
+               AND COALESCE(TRIM(u.skills), '') <> ''
+              THEN 1 ELSE 0
+            END) DESC,
+            followers_count DESC,
+            u.id DESC
+          LIMIT 50
         `;
         queryParams = [currentUserId];
       } else {
@@ -719,6 +734,8 @@ async function getLeaders(req, res) {
                  u.avatar_url,
                  u.cover_url,
                  COALESCE(u.company_brand, u.business_name, '') as company_brand,
+                 COALESCE(u.business_category, '') as business_category,
+                 COALESCE(u.experience, '') as experience,
                  u.location,
                  u.bio,
                  u.skills,
@@ -730,7 +747,16 @@ async function getLeaders(req, res) {
                  'none' AS follow_status
           FROM users u
           WHERE u.email NOT IN ('rahul.sharma@fortaa.com', 'sneha.patel@fortaa.com')
-          ORDER BY u.id DESC LIMIT 50
+          ORDER BY
+            (CASE
+              WHEN COALESCE(TRIM(u.location), '') <> ''
+               AND COALESCE(TRIM(u.bio), '') <> ''
+               AND COALESCE(TRIM(u.skills), '') <> ''
+              THEN 1 ELSE 0
+            END) DESC,
+            followers_count DESC,
+            u.id DESC
+          LIMIT 50
         `;
         queryParams = [];
       }

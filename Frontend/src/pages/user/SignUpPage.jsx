@@ -10,6 +10,38 @@ import GoogleLoginButton from '../../components/auth/GoogleLoginButton';
 import { getRedirectUrl } from '../../utils/auth';
 import './SignUpPage.css';
 
+const SIGNUP_DESIGNATIONS = [
+  'Independent Distributor',
+  'Business Leader',
+  'Team Leader',
+  'Silver Leader',
+  'Gold Leader',
+  'Platinum Leader',
+  'Diamond Leader',
+  'Senior Executive Leader',
+  'Direct Seller / Associate',
+  'Other',
+];
+
+const SIGNUP_EXPERIENCES = [
+  'Beginner (< 1 Year)',
+  '1 - 2 Years',
+  '3 - 5 Years',
+  '5 - 10 Years',
+  '10+ Years (Veteran)',
+];
+
+const SIGNUP_SKILL_OPTIONS = [
+  'Leadership',
+  'Marketing',
+  'Sales',
+  'Team Building',
+  'Mentorship',
+  'Digital Growth',
+  'Consulting',
+  'Wellness',
+];
+
 export default function SignUpPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -118,11 +150,17 @@ export default function SignUpPage() {
     businessName: '',
     companyBrand: '',
     businessCategory: '',
-    designation: '',
-    experience: '',
+    designation: 'Independent Distributor',
+    customDesignation: '',
+    experience: '1 - 2 Years',
+    location: '',
+    bio: '',
+    skills: '',
     websiteSocial: '',
     mobileVerified: false,
     emailVerified: false,
+    avatarUrl: '',
+    avatarName: '',
     businessDocUrl: '',
     businessDocName: '',
     catalogUrl: '',
@@ -131,6 +169,7 @@ export default function SignUpPage() {
     govtIdName: '',
   });
 
+  const avatarInputRef = useRef(null);
   const businessDocInputRef = useRef(null);
   const catalogInputRef = useRef(null);
   const govtIdInputRef = useRef(null);
@@ -155,7 +194,13 @@ export default function SignUpPage() {
         : await uploadDocument(file, folder);
 
       if (uploadedUrl) {
-        if (type === 'businessDoc') {
+        if (type === 'avatar') {
+          setFormData((prev) => ({
+            ...prev,
+            avatarUrl: uploadedUrl,
+            avatarName: file.name,
+          }));
+        } else if (type === 'businessDoc') {
           setFormData((prev) => ({
             ...prev,
             businessDocUrl: uploadedUrl,
@@ -611,10 +656,67 @@ export default function SignUpPage() {
     }
   };
 
+  // Skill quick-select toggle (max 3-5 clean comma-separated skills)
+  const handleToggleSkill = (skill) => {
+    const current = (formData.skills || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const exists = current.some((s) => s.toLowerCase() === skill.toLowerCase());
+    let next;
+    if (exists) {
+      next = current.filter((s) => s.toLowerCase() !== skill.toLowerCase());
+    } else {
+      if (current.length >= 5) {
+        toast.error('You can select up to 5 key skills.');
+        return;
+      }
+      next = [...current, skill];
+    }
+    handleChange('skills', next.join(', '));
+  };
+
   // Step 3 Submission
   const handleStep3Submit = (e) => {
     e.preventDefault();
     setErrorMessage('');
+
+    const resolvedDesignation =
+      formData.designation === 'Other' ? formData.customDesignation.trim() : (formData.designation || '').trim();
+
+    if (!formData.businessName.trim()) {
+      toast.error('Please enter your Business Name.');
+      return;
+    }
+    if (!formData.companyBrand.trim()) {
+      toast.error('Please enter your Company / Brand name.');
+      return;
+    }
+    if (!formData.businessCategory.trim()) {
+      toast.error('Please select your Business Category.');
+      return;
+    }
+    if (!resolvedDesignation) {
+      toast.error('Please select or enter your Designation.');
+      return;
+    }
+    if (!formData.experience.trim()) {
+      toast.error('Please select your Experience.');
+      return;
+    }
+    if (!formData.location.trim()) {
+      toast.error('Please enter your City / Location.');
+      return;
+    }
+    if (!formData.skills.trim()) {
+      toast.error('Please select or enter at least 1 skill.');
+      return;
+    }
+    if (!formData.bio.trim() || formData.bio.trim().length < 10) {
+      toast.error('Please write a short Bio / Headline (at least 10 characters).');
+      return;
+    }
+
     setStep(4);
   };
 
@@ -654,8 +756,13 @@ export default function SignUpPage() {
           businessName: formData.businessName,
           companyBrand: formData.companyBrand,
           businessCategory: formData.businessCategory,
-          designation: formData.designation,
+          designation:
+            formData.designation === 'Other' ? formData.customDesignation.trim() : formData.designation,
           experience: formData.experience,
+          location: formData.location.trim(),
+          bio: formData.bio.trim(),
+          skills: formData.skills.trim(),
+          avatarUrl: formData.avatarUrl || '',
           websiteSocial: formData.websiteSocial,
           mobileVerified: formData.mobileVerified,
           emailVerified: formData.emailVerified,
@@ -1265,6 +1372,40 @@ export default function SignUpPage() {
               <p className="step-subheading">Tell us more about your business and professional background.</p>
 
               <div className="form-grid-2">
+                {/* Profile Photo (Optional) */}
+                <div className="signup-avatar-upload-row">
+                  {formData.avatarUrl ? (
+                    <img src={formData.avatarUrl} alt="Profile preview" className="signup-avatar-preview" />
+                  ) : (
+                    <div className="signup-avatar-preview">
+                      {(formData.name || 'U').trim().charAt(0).toUpperCase()}
+                    </div>
+                  )}
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 600, color: '#232356' }}>
+                      Profile Photo <span style={{ color: '#6B7280', fontWeight: 400 }}>(Optional)</span>
+                    </div>
+                    <div style={{ fontSize: 12, color: '#6B7280' }}>
+                      {formData.avatarName || 'Helps your Leader card stand out in directory'}
+                    </div>
+                  </div>
+                  <input
+                    ref={avatarInputRef}
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    onChange={(e) => handleFileUpload(e, 'avatar', 'avatars')}
+                  />
+                  <button
+                    type="button"
+                    className="skill-chip-btn"
+                    onClick={() => avatarInputRef.current?.click()}
+                    disabled={uploadingField === 'avatar'}
+                  >
+                    {uploadingField === 'avatar' ? 'Uploading...' : (formData.avatarUrl ? 'Change' : 'Upload Photo')}
+                  </button>
+                </div>
+
                 {/* Business Name */}
                 <div className="form-field">
                   <label className="form-label">
@@ -1347,21 +1488,35 @@ export default function SignUpPage() {
                     Designation<span className="required">*</span>
                   </label>
                   <div className="field-input-box">
-                    <span className="field-icon">
-                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <path d="M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                        <circle cx="12" cy="7" r="4" />
-                      </svg>
-                    </span>
-                    <input
-                      type="text"
-                      className="field-input"
-                      placeholder="Enter your designation (e.g. Senior Leader, Distributor)"
+                    <select
+                      className="field-select no-icon"
                       value={formData.designation}
                       onChange={(e) => handleChange('designation', e.target.value)}
                       required
-                    />
+                    >
+                      <option value="">Select Designation</option>
+                      {SIGNUP_DESIGNATIONS.map((d) => (
+                        <option key={d} value={d}>{d}</option>
+                      ))}
+                    </select>
+                    <span className="select-chevron">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                        <path d="m6 9 6 6 6-6" />
+                      </svg>
+                    </span>
                   </div>
+                  {formData.designation === 'Other' && (
+                    <div className="field-input-box" style={{ marginTop: 8 }}>
+                      <input
+                        type="text"
+                        className="field-input no-icon"
+                        placeholder="Enter your custom designation"
+                        value={formData.customDesignation}
+                        onChange={(e) => handleChange('customDesignation', e.target.value)}
+                        required
+                      />
+                    </div>
+                  )}
                 </div>
 
                 {/* Experience in Direct Selling */}
@@ -1370,18 +1525,43 @@ export default function SignUpPage() {
                     Experience in Direct Selling<span className="required">*</span>
                   </label>
                   <div className="field-input-box">
+                    <select
+                      className="field-select no-icon"
+                      value={formData.experience}
+                      onChange={(e) => handleChange('experience', e.target.value)}
+                      required
+                    >
+                      <option value="">Select Experience</option>
+                      {SIGNUP_EXPERIENCES.map((exp) => (
+                        <option key={exp} value={exp}>{exp}</option>
+                      ))}
+                    </select>
+                    <span className="select-chevron">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                        <path d="m6 9 6 6 6-6" />
+                      </svg>
+                    </span>
+                  </div>
+                </div>
+
+                {/* City / Location */}
+                <div className="form-field">
+                  <label className="form-label">
+                    City / Location<span className="required">*</span>
+                  </label>
+                  <div className="field-input-box">
                     <span className="field-icon">
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <circle cx="12" cy="12" r="10" />
-                        <polyline points="12 6 12 12 16 14" />
+                        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                        <circle cx="12" cy="10" r="3" />
                       </svg>
                     </span>
                     <input
                       type="text"
                       className="field-input"
-                      placeholder="Enter your experience (e.g. 3 Years, 5+ Years)"
-                      value={formData.experience}
-                      onChange={(e) => handleChange('experience', e.target.value)}
+                      placeholder="e.g. Indore, MP"
+                      value={formData.location}
+                      onChange={(e) => handleChange('location', e.target.value)}
                       required
                     />
                   </div>
@@ -1406,6 +1586,57 @@ export default function SignUpPage() {
                       onChange={(e) => handleChange('websiteSocial', e.target.value)}
                     />
                   </div>
+                </div>
+
+                {/* Key Skills (Quick Pick + Custom) */}
+                <div className="form-field form-field-full">
+                  <label className="form-label">
+                    Key Skills (Select 1–3)<span className="required">*</span>
+                  </label>
+                  <div className="skill-chips-wrap">
+                    {SIGNUP_SKILL_OPTIONS.map((skill) => {
+                      const isActive = (formData.skills || '')
+                        .split(',')
+                        .map((s) => s.trim().toLowerCase())
+                        .includes(skill.toLowerCase());
+                      return (
+                        <button
+                          key={skill}
+                          type="button"
+                          className={`skill-chip-btn ${isActive ? 'active' : ''}`}
+                          onClick={() => handleToggleSkill(skill)}
+                        >
+                          {isActive ? '✓ ' : '+ '}
+                          {skill}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="field-input-box">
+                    <input
+                      type="text"
+                      className="field-input no-icon"
+                      placeholder="Selected skills (e.g. Leadership, Marketing, Sales)"
+                      value={formData.skills}
+                      onChange={(e) => handleChange('skills', e.target.value)}
+                      required
+                    />
+                  </div>
+                </div>
+
+                {/* Short Bio / Headline */}
+                <div className="form-field form-field-full">
+                  <label className="form-label">
+                    Short Bio / Headline<span className="required">*</span>
+                  </label>
+                  <textarea
+                    className="field-textarea"
+                    placeholder="e.g. Helping entrepreneurs build financial independence & strong teams."
+                    maxLength={180}
+                    value={formData.bio}
+                    onChange={(e) => handleChange('bio', e.target.value)}
+                    required
+                  />
                 </div>
               </div>
 

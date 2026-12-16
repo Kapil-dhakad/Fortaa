@@ -2210,6 +2210,41 @@ export default function MessagesPage() {
                         </div>
                       )}
 
+                      {/* WhatsApp-style Group Invite Attachment Card */}
+                      {msg.attachment?.type === 'group_invite' && (
+                        <div
+                          className="msg-group-invite-card"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            navigate(msg.attachment.url || `/groups?groupId=${msg.attachment.groupId}`);
+                          }}
+                        >
+                          <div className="msg-group-invite-top">
+                            <img
+                              src={
+                                msg.attachment.iconUrl ||
+                                `https://ui-avatars.com/api/?name=${encodeURIComponent(msg.attachment.groupName || 'Group')}&background=6B11D7&color=fff`
+                              }
+                              alt={msg.attachment.groupName}
+                              className="msg-group-invite-avatar"
+                            />
+                            <div className="msg-group-invite-meta">
+                              <span className="msg-group-invite-badge">Group Invite</span>
+                              <span className="msg-group-invite-name">{msg.attachment.groupName}</span>
+                              <span className="msg-group-invite-sub">
+                                {msg.attachment.category || 'Community'} • {msg.attachment.membersCount || 1} members
+                              </span>
+                            </div>
+                          </div>
+                          {msg.attachment.description ? (
+                            <p className="msg-group-invite-desc">{msg.attachment.description}</p>
+                          ) : null}
+                          <div className="msg-group-invite-cta">
+                            View Group &amp; Posts →
+                          </div>
+                        </div>
+                      )}
+
                       {/* PDF / Document Attachment Card */}
                       {(msg.attachment?.type === 'pdf' || msg.attachment?.type === 'document') && (
                         <div

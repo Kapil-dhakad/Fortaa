@@ -270,10 +270,16 @@ export default function LeadersPage() {
           const realCompany = (u.company_brand || '').trim();
           const realRole = (u.role || u.designation || '').trim();
           const realLocation = (u.location || '').trim();
+          const rawExperience = (u.experience || '').trim();
+          const realExperience = /^\d+\+?$/.test(rawExperience)
+            ? `${rawExperience} Yrs Exp`
+            : rawExperience;
+          const realCategory = (u.business_category || '').trim();
 
-          const resolvedTags = u.skills
+          const parsedSkills = u.skills
             ? (typeof u.skills === 'string' ? u.skills.split(',').map((s) => s.trim()).filter(Boolean) : (Array.isArray(u.skills) ? u.skills : []))
             : [];
+          const resolvedTags = parsedSkills.length > 0 ? parsedSkills : (realCategory ? [realCategory] : []);
 
           const tier = getLeaderTierInfo(u);
           const coverBanner = resolveLeaderCoverUrl(u, idx);
@@ -292,6 +298,8 @@ export default function LeadersPage() {
             role: realRole,
             company: realCompany,
             location: displayLocation,
+            experience: realExperience,
+            businessCategory: realCategory,
             followers: formattedFollowers,
             followersCount: followersCount,
             following: formattedFollowing,
@@ -661,11 +669,21 @@ export default function LeadersPage() {
                           </span>
                         </div>
 
-                        {/* Location */}
-                        {leader.location ? (
-                          <div className="lead-card-location-row">
-                            <span className="lead-pin-icon">📍</span>
-                            <span className="lead-card-location-text">{leader.location}</span>
+                        {/* Location & Experience */}
+                        {(leader.location || leader.experience) ? (
+                          <div className="lead-card-meta-row">
+                            {leader.location ? (
+                              <span className="lead-card-meta-item" title={leader.location}>
+                                <span className="lead-pin-icon">📍</span>
+                                <span className="lead-card-location-text">{leader.location}</span>
+                              </span>
+                            ) : null}
+                            {leader.experience ? (
+                              <span className="lead-card-meta-item" title={`Experience: ${leader.experience}`}>
+                                <span className="lead-pin-icon">💼</span>
+                                <span className="lead-card-exp-text">{leader.experience}</span>
+                              </span>
+                            ) : null}
                           </div>
                         ) : null}
 

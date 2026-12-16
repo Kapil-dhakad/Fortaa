@@ -149,6 +149,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('home');
   const [menuSheetOpen, setMenuSheetOpen] = useState(false);
   const [activeChatPartner, setActiveChatPartner] = useState(null);
+  const [sharedGroupIdToOpen, setSharedGroupIdToOpen] = useState(null);
   const [isInsideChat, setIsInsideChat] = useState(false);
   const [createPostModalOpen, setCreatePostModalOpen] = useState(false);
   const [feedRefreshKey, setFeedRefreshKey] = useState(0);
@@ -432,6 +433,11 @@ export default function App() {
                   setIsInsideChat(false);
                 }}
                 onChatPartnerOpen={(partner) => setIsInsideChat(!!partner)}
+                onOpenGroupInvite={(groupId) => {
+                  setSharedGroupIdToOpen(groupId);
+                  setIsInsideChat(false);
+                  setActiveTab('groups');
+                }}
               />
             )}
 
@@ -491,6 +497,8 @@ export default function App() {
               <LazyScreen
                 loader={loadGroupsScreen}
                 user={user}
+                initialGroupId={sharedGroupIdToOpen}
+                onClearInitialGroup={() => setSharedGroupIdToOpen(null)}
                 onOpenGroupChat={(groupContact) => {
                   setActiveChatPartner(groupContact);
                   setActiveTab('messages');
