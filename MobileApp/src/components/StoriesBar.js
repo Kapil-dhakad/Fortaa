@@ -36,6 +36,7 @@ import {
   createStoryApi,
   recordStoryViewApi,
   toggleStoryLikeApi,
+  voteStoryPollApi,
   uploadMediaApi,
   deleteStoryApi,
   fetchStoryViewersApi,
@@ -73,7 +74,7 @@ function NativeStoryVideo({ uri }) {
     <VideoView
       player={player}
       style={StyleSheet.absoluteFill}
-      contentFit="cover"
+      contentFit="contain"
       nativeControls={false}
     />
   );
@@ -123,7 +124,13 @@ export default function StoriesBar({
   const progressAnim = useRef(new Animated.Value(0)).current;
   const isPausedRef = useRef(false);
   const currentProgressRef = useRef(0);
+  const storyGroupsRef = useRef(storyGroups);
   const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [votingPoll, setVotingPoll] = useState(false);
+
+  useEffect(() => {
+    storyGroupsRef.current = storyGroups;
+  }, [storyGroups]);
 
   // Story Ads State & Native AdMob Preloaders
   const [adBundle, setAdBundle] = useState({ config: null, campaigns: [] });
@@ -296,7 +303,7 @@ export default function StoriesBar({
     progressAnim.setValue(startFrom);
     currentProgressRef.current = startFrom;
     isPausedRef.current = false;
-    const grp = storyGroups[grpIdx];
+    const grp = storyGroupsRef.current[grpIdx];
     const currentStory = grp?.stories[stIdx];
 
     if (currentStory && user?.id && startFrom === 0) {
@@ -304,7 +311,15 @@ export default function StoriesBar({
       setIsLiked(!!currentStory.is_liked);
     }
 
-    const duration = Math.max(600, (1 - startFrom) * 5000);
+    const isVideoStory =
+      currentStory?.media_type === 'video' ||
+      (currentStory?.media_url &&
+        (currentStory.media_url.endsWith('.mp4') ||
+          currentStory.media_url.endsWith('.webm') ||
+          currentStory.media_url.endsWith('.mov') ||
+          currentStory.media_url.includes('/video/')));
+    const totalMs = isVideoStory ? 15000 : 5000;
+    const duration = Math.max(600, (1 - startFrom) * totalMs);
     Animated.timing(progressAnim, {
       toValue: 1,
       duration: duration,
@@ -572,34 +587,79 @@ export default function StoriesBar({
     }
   };
 
-  // Delete Story Handler (Screenshot 1)
+  // Delete Story Handler (Web + Mobile)
   const handleDeleteCurrentStory = () => {
     setShowDeletePopover(false);
     const grp = storyGroups[activeGroupIndex];
     const curStory = grp?.stories[activeStoryIndex];
     if (!curStory?.id || !user?.id) return;
 
-    Alert.alert(
-      'Delete Story',
-      'Are you sure you want to delete this story?',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Delete',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              await deleteStoryApi(curStory.id, user.id);
-              handleCloseViewer();
-              loadStories();
-              Alert.alert('Story Deleted', 'Your story has been deleted successfully.');
-            } catch (err) {
-              console.warn('Delete story error:', err);
-            }
-          },
-        },
-      ]
-    );
+    const performDelete = async () => {
+      try {
+        await deleteStoryApi(curStory.id, user.id);
+        handleCloseViewer();
+        loadStories();
+        if (Platform.OS === 'web' && typeof window !== 'undefined' && window.alert) {
+          window.alert('Your story has been deleted successfully.');
+        } else {
+          Alert.alert('Story Deleted', 'Your story has been deleted successfully.');
+        }
+      } catch (err) {
+        console.warn('Delete story error:', err);
+      }
+    };
+
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.confirm) {
+      if (window.confirm('Are you sure you want to delete this story?')) {
+        performDelete();
+      }
+      return;
+    }
+
+    Alert.alert('Delete Story', 'Are you sure you want to delete this story?', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: performDelete },
+    ]);
+  };
+
+  // Vote on Interactive Poll Story
+  const handleVoteStoryPoll = async (optionId) => {
+    const grp = storyGroups[activeGroupIndex];
+    const currentStory = grp?.stories[activeStoryIndex];
+    if (!currentStory || !optionId || votingPoll) return;
+
+    if (!user?.id) {
+      if (Platform.OS === 'web' && typeof window !== 'undefined' && window.alert) {
+        window.alert('Please sign in to vote on this poll.');
+      } else {
+        Alert.alert('Sign In Required', 'Please sign in to vote on this poll.');
+      }
+      return;
+    }
+
+    setVotingPoll(true);
+    try {
+      const updatedPoll = await voteStoryPollApi(currentStory.id, optionId, user.id);
+      if (updatedPoll) {
+        setStoryGroups((prev) =>
+          prev.map((g, gIdx) => {
+            if (gIdx !== activeGroupIndex) return g;
+            return {
+              ...g,
+              stories: g.stories.map((st, sIdx) =>
+                sIdx === activeStoryIndex
+                  ? { ...st, poll_data: updatedPoll, user_poll_vote: optionId }
+                  : st
+              ),
+            };
+          })
+        );
+      }
+    } catch (err) {
+      console.warn('Vote story poll error:', err);
+    } finally {
+      setVotingPoll(false);
+    }
   };
 
   const handleToggleLike = async () => {
@@ -805,50 +865,52 @@ export default function StoriesBar({
       <FlatList
         horizontal
         data={[{ isAdd: true, id: 'add_btn' }, ...storyGroups]}
-        keyExtractor={(item, index) => item.id || String(index)}
+        keyExtractor={(item, index) => item.id || (item.userId ? `user_${item.userId}` : String(index))}
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.storiesContainer}
         style={styles.storiesList}
         renderItem={({ item, index }) => {
           if (item.isAdd) {
             return (
-              <TouchableOpacity
-                style={styles.storyCard}
-                onPress={() => {
-                  if (myGroupIndex !== -1) {
-                    handleOpenGroup(myGroupIndex);
-                  } else {
-                    setCreateStoryModalOpen(true);
-                  }
-                }}
-                activeOpacity={0.85}
-              >
+              <View style={styles.storyCard}>
                 <LinearGradient
                   colors={['#181A4E', '#101239']}
                   style={styles.storyCardGrad}
                 >
-                  <View style={styles.storyAvatarWrap}>
-                    {myAvatar ? (
-                      <Image source={{ uri: myAvatar }} style={styles.storyCardAvatarImg} />
-                    ) : (
-                      <LinearGradient colors={['#DC3AEE', '#5321E8']} style={styles.storyCardAvatarFallback}>
-                        <Text style={styles.storyCardInitial}>{userInitial}</Text>
-                      </LinearGradient>
-                    )}
-                    <TouchableOpacity
-                      style={styles.storyAddBadge}
-                      onPress={(e) => {
-                        e.stopPropagation && e.stopPropagation();
+                  <TouchableOpacity
+                    style={{ alignItems: 'center', width: '100%', flex: 1, justifyContent: 'space-between' }}
+                    onPress={() => {
+                      if (myGroupIndex !== -1) {
+                        handleOpenGroup(myGroupIndex);
+                      } else {
                         setCreateStoryModalOpen(true);
-                      }}
-                      activeOpacity={0.8}
-                    >
-                      <Feather name="plus" size={11} color="#FFFFFF" />
-                    </TouchableOpacity>
-                  </View>
-                  <Text style={styles.storyCardLabel} numberOfLines={1}>Your Story</Text>
+                      }
+                    }}
+                    activeOpacity={0.85}
+                  >
+                    <View style={styles.storyAvatarWrap}>
+                      {myAvatar ? (
+                        <Image source={{ uri: myAvatar }} style={styles.storyCardAvatarImg} />
+                      ) : (
+                        <LinearGradient colors={['#DC3AEE', '#5321E8']} style={styles.storyCardAvatarFallback}>
+                          <Text style={styles.storyCardInitial}>{userInitial}</Text>
+                        </LinearGradient>
+                      )}
+                    </View>
+                    <Text style={styles.storyCardLabel} numberOfLines={1}>
+                      {myGroupIndex !== -1 ? 'Your Story' : 'Add Story'}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.storyAddBadge}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    onPress={() => setCreateStoryModalOpen(true)}
+                    activeOpacity={0.8}
+                  >
+                    <Feather name="plus" size={12} color="#FFFFFF" />
+                  </TouchableOpacity>
                 </LinearGradient>
-              </TouchableOpacity>
+              </View>
             );
           }
 
@@ -924,6 +986,7 @@ export default function StoriesBar({
               currentStory.media_url.includes('/video/') ? (
                 Platform.OS === 'web' ? (
                   <video
+                    key={String(currentStory.id || currentStory.media_url)}
                     src={currentStory.media_url}
                     autoPlay
                     playsInline
@@ -931,20 +994,25 @@ export default function StoriesBar({
                     style={{
                       width: '100%',
                       height: '100%',
-                      objectFit: 'cover',
+                      objectFit: 'contain',
                       position: 'absolute',
                       top: 0,
                       left: 0,
+                      backgroundColor: '#000',
                     }}
                   />
                 ) : (
-                  <NativeStoryVideo uri={currentStory.media_url} />
+                  <NativeStoryVideo
+                    key={String(currentStory.id || currentStory.media_url)}
+                    uri={currentStory.media_url}
+                  />
                 )
               ) : (
                 <Image
+                  key={String(currentStory.id || currentStory.media_url)}
                   source={{ uri: currentStory.media_url }}
                   style={styles.viewerMediaBg}
-                  resizeMode="cover"
+                  resizeMode="contain"
                 />
               )
             ) : (
@@ -952,11 +1020,11 @@ export default function StoriesBar({
                 colors={GRADIENT_PRESETS[activeGroupIndex % GRADIENT_PRESETS.length]}
                 style={styles.viewerMediaBg}
               >
-                {currentStory.text_content && (
+                {currentStory.media_type !== 'poll' && currentStory.text_content ? (
                   <View style={styles.viewerTextCenter}>
                     <Text style={styles.viewerBigText}>{currentStory.text_content}</Text>
                   </View>
-                )}
+                ) : null}
               </LinearGradient>
             )}
 
@@ -977,6 +1045,55 @@ export default function StoriesBar({
               onPress={() => handleNextStory()}
               activeOpacity={1}
             />
+
+            {/* Interactive Poll Story Overlay (above tap areas so options are clickable) */}
+            {!currentStory.media_url && currentStory.media_type === 'poll' && currentStory.poll_data && (
+              <View style={styles.pollViewerWrap} pointerEvents="box-none">
+                <View style={styles.pollCard}>
+                  <Text style={styles.pollQuestion}>
+                    {currentStory.poll_data.question || currentStory.text_content || 'Poll'}
+                  </Text>
+                  <View style={styles.pollOptionsList}>
+                    {(currentStory.poll_data.options || []).map((opt) => {
+                      const totalVotes = Number(currentStory.poll_data.totalVotes || 0);
+                      const votes = Number(opt.votes || 0);
+                      const pct = totalVotes > 0 ? Math.round((votes / totalVotes) * 100) : 0;
+                      const isVoted = Number(currentStory.user_poll_vote) === Number(opt.id);
+                      const hasVotedAny = Boolean(currentStory.user_poll_vote);
+                      return (
+                        <TouchableOpacity
+                          key={opt.id}
+                          style={[styles.pollOptionBtn, isVoted && styles.pollOptionBtnVoted]}
+                          activeOpacity={0.85}
+                          disabled={votingPoll}
+                          onPress={() => handleVoteStoryPoll(opt.id)}
+                        >
+                          {hasVotedAny && (
+                            <View
+                              style={[
+                                styles.pollFillBar,
+                                { width: `${pct}%`, backgroundColor: isVoted ? 'rgba(99,102,241,0.28)' : 'rgba(148,163,184,0.2)' },
+                              ]}
+                            />
+                          )}
+                          <Text style={[styles.pollOptionText, isVoted && { color: '#4338CA', fontWeight: '800' }]}>
+                            {opt.text}
+                          </Text>
+                          {hasVotedAny && (
+                            <Text style={styles.pollPctText}>
+                              {pct}%{isVoted ? ' ✓' : ''}
+                            </Text>
+                          )}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                  <Text style={styles.pollTotalVotes}>
+                    {Number(currentStory.poll_data.totalVotes || 0)} votes
+                  </Text>
+                </View>
+              </View>
+            )}
 
             {/* Top Progress Bars (1 per story in group) */}
             <View style={[styles.progressRow, { paddingTop: getSafeTopPadding(insets, 8) }]}>
@@ -1439,16 +1556,17 @@ const styles = StyleSheet.create({
   },
   storyAddBadge: {
     position: 'absolute',
-    bottom: -1,
-    right: -1,
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+    top: 30,
+    right: 12,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     backgroundColor: '#5A2CE4',
-    borderWidth: 1.5,
+    borderWidth: 2,
     borderColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
+    zIndex: 10,
   },
   storyRainbowRing: {
     padding: 2,
@@ -2018,4 +2136,79 @@ const styles = StyleSheet.create({
     borderRadius: 25,
   },
   storyMediaBtnText: { fontSize: 13, fontWeight: '700', color: '#fff' },
+
+  // ─── POLL STORY VIEWER CARD ───
+  pollViewerWrap: {
+    position: 'absolute',
+    top: 110,
+    bottom: 100,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    zIndex: 25,
+  },
+  pollCard: {
+    width: '100%',
+    maxWidth: 340,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 20,
+    padding: 18,
+    gap: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.25,
+    shadowRadius: 16,
+    elevation: 10,
+  },
+  pollQuestion: {
+    fontSize: 17,
+    fontWeight: '800',
+    color: '#0F172A',
+    textAlign: 'center',
+  },
+  pollOptionsList: {
+    gap: 9,
+  },
+  pollOptionBtn: {
+    position: 'relative',
+    overflow: 'hidden',
+    borderRadius: 12,
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC',
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  pollOptionBtnVoted: {
+    borderColor: '#6366F1',
+  },
+  pollFillBar: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+  },
+  pollOptionText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#1E293B',
+    zIndex: 2,
+  },
+  pollPctText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#4338CA',
+    zIndex: 2,
+  },
+  pollTotalVotes: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#64748B',
+    textAlign: 'center',
+  },
 });

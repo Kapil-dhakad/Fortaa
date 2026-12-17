@@ -13,12 +13,11 @@ import {
   Share,
   ActivityIndicator,
   RefreshControl,
-  Dimensions,
   Platform,
   Linking,
   Animated,
 } from 'react-native';
-import { Feather } from '@expo/vector-icons';
+import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import UserHeader from '../components/UserHeader';
@@ -53,9 +52,6 @@ function showNotice(title, message) {
     Alert.alert(title, message);
   }
 }
-
-const { width } = Dimensions.get('window');
-const CARD_WIDTH = (width - 24 - 10) / 2;
 
 const SPECIALIZATION_OPTIONS = [
   'Digital Marketing Specialist',
@@ -1037,19 +1033,20 @@ export default function ServicesScreen({
   const renderProviderCard = ({ item }) => (
     <TouchableOpacity
       activeOpacity={0.9}
-      style={[styles.card, { width: CARD_WIDTH }]}
+      style={[styles.card, { flex: 1, maxWidth: '48.8%', minWidth: 0 }]}
       onPress={() => handleOpenProvider(item)}
     >
       <View style={styles.photoWrap}>
         <Image source={{ uri: item.avatar_url }} style={styles.photoImg} />
         {item.is_featured && (
           <View style={styles.featBadge}>
-            <Text style={styles.featBadgeText}>★ Featured</Text>
+            <Ionicons name="star" size={10} color="#FFFFFF" />
+            <Text style={styles.featBadgeText}>Featured</Text>
           </View>
         )}
         {item.is_verified && (
           <View style={styles.photoVerifiedBadge}>
-            <Text style={styles.photoVerifiedText}>✓</Text>
+            <Feather name="check" size={11} color="#FFFFFF" />
           </View>
         )}
       </View>
@@ -1061,13 +1058,19 @@ export default function ServicesScreen({
         <Text style={styles.cardSpec} numberOfLines={1}>
           {item.specialization}
         </Text>
-        <Text style={styles.cardStat} numberOfLines={1}>
-          ⭐ {Number(item.rating || 0).toFixed(1)} ({formatCompact(item.reviews_count || 0)} Reviews)
-        </Text>
-        {!!item.location && (
+        <View style={styles.iconStatRow}>
+          <Ionicons name="star" size={12} color="#F59E0B" />
           <Text style={styles.cardStat} numberOfLines={1}>
-            📍 {item.location}
+            {Number(item.rating || 0).toFixed(1)} ({formatCompact(item.reviews_count || 0)} Reviews)
           </Text>
+        </View>
+        {!!item.location && (
+          <View style={styles.iconStatRow}>
+            <Feather name="map-pin" size={11} color="#6D28D9" />
+            <Text style={styles.cardStat} numberOfLines={1}>
+              {item.location}
+            </Text>
+          </View>
         )}
 
         <View style={styles.cardBtnRow}>
@@ -1075,13 +1078,19 @@ export default function ServicesScreen({
             style={styles.followBtn}
             onPress={() => handleOpenProvider(item)}
           >
-            <Text style={styles.followBtnText}>View More →</Text>
+            <Text style={styles.followBtnText} numberOfLines={1}>
+              View More
+            </Text>
+            <Feather name="arrow-right" size={11} color="#FFFFFF" />
           </TouchableOpacity>
           <TouchableOpacity
             style={styles.msgBtn}
             onPress={() => openServiceChatForProvider(item)}
           >
-            <Text style={styles.msgBtnText}>Message</Text>
+            <Feather name="message-circle" size={11} color="#6D28D9" />
+            <Text style={styles.msgBtnText} numberOfLines={1}>
+              Message
+            </Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -1144,19 +1153,7 @@ export default function ServicesScreen({
       <Modal visible={Boolean(selectedProv)} animationType="slide" onRequestClose={() => setSelectedProv(null)}>
         {selectedProv && (
           <View style={styles.provFull}>
-            <View style={styles.provTopBar}>
-              <TouchableOpacity style={styles.rowGap6} onPress={() => setSelectedProv(null)}>
-                <Feather name="arrow-left" size={18} color="#232356" />
-                <Text style={styles.provTopTitle}>Services › Provider Profile</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => Share.share({ message: `Check out ${selectedProv.name} (${selectedProv.specialization}) on FORTAA!` })}
-              >
-                <Feather name="share-2" size={18} color="#6220FE" />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView contentContainerStyle={{ paddingBottom: 28 }}>
+            <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
               <LinearGradient
                 colors={['#160336', '#5B21B6', '#BE185D']}
                 start={{ x: 0, y: 0 }}
@@ -1164,21 +1161,69 @@ export default function ServicesScreen({
                 style={styles.provCover}
               />
               <View style={styles.provProfileCard}>
-                <Image source={{ uri: selectedProv.avatar_url }} style={styles.provAvatar} />
-                <Text style={styles.provName}>
-                  {selectedProv.name}
-                  {selectedProv.is_verified ? ' ✓' : ''}
-                </Text>
+                <View style={styles.provPhotoRow}>
+                  <View style={styles.provPhotoLeftGroup}>
+                    <TouchableOpacity
+                      style={styles.provBackBtn}
+                      activeOpacity={0.85}
+                      onPress={() => setSelectedProv(null)}
+                    >
+                      <Feather name="arrow-left" size={18} color="#160336" />
+                    </TouchableOpacity>
+                    <Image source={{ uri: selectedProv.avatar_url }} style={styles.provAvatar} />
+                  </View>
+                  <TouchableOpacity
+                    style={styles.provShareBtn}
+                    activeOpacity={0.85}
+                    onPress={() =>
+                      Share.share({
+                        message: `Check out ${selectedProv.name} (${selectedProv.specialization}) on FORTAA!`,
+                      })
+                    }
+                  >
+                    <Feather name="share-2" size={15} color="#6D28D9" />
+                    <Text style={styles.provShareBtnText}>Share</Text>
+                  </TouchableOpacity>
+                </View>
+
+                <View style={styles.provNameRow}>
+                  <Text style={styles.provName}>{selectedProv.name}</Text>
+                  {selectedProv.is_verified && (
+                    <MaterialCommunityIcons name="check-decagram" size={18} color="#6D28D9" />
+                  )}
+                </View>
+
                 {Number(selectedProv.reviews_count || 0) > 0 && Number(selectedProv.rating || 0) >= 4.5 && (
                   <View style={styles.topRatedPill}>
-                    <Text style={styles.topRatedText}>👑 Top Rated Provider</Text>
+                    <MaterialCommunityIcons name="crown" size={12} color="#FFFFFF" />
+                    <Text style={styles.topRatedText}>Top Rated Provider</Text>
                   </View>
                 )}
+
                 <Text style={styles.provSpec}>{selectedProv.specialization}</Text>
-                <Text style={styles.provMeta}>
-                  ⭐ {Number(selectedProv.rating || 0).toFixed(1)} ({formatCompact(selectedProv.reviews_count || 0)} Reviews) • 👁️ {formatCompact(selectedProv.visits_count ?? provVisitors.length)} Visits
-                  {selectedProv.location ? ` • 📍 ${selectedProv.location}` : ''}
-                </Text>
+
+                <View style={styles.provMetaWrap}>
+                  <View style={styles.provMetaChip}>
+                    <Ionicons name="star" size={13} color="#F59E0B" />
+                    <Text style={styles.provMeta}>
+                      {Number(selectedProv.rating || 0).toFixed(1)} ({formatCompact(selectedProv.reviews_count || 0)} Reviews)
+                    </Text>
+                  </View>
+                  <View style={styles.provMetaChip}>
+                    <Feather name="eye" size={13} color="#6D28D9" />
+                    <Text style={styles.provMeta}>
+                      {formatCompact(selectedProv.visits_count ?? provVisitors.length)} Visits
+                    </Text>
+                  </View>
+                  {!!selectedProv.location && (
+                    <View style={styles.provMetaChip}>
+                      <Feather name="map-pin" size={12} color="#6D28D9" />
+                      <Text style={styles.provMeta} numberOfLines={1}>
+                        {selectedProv.location}
+                      </Text>
+                    </View>
+                  )}
+                </View>
                 {!!selectedProv.bio && <Text style={styles.provBio}>{selectedProv.bio}</Text>}
 
                 <View style={styles.provActionRow}>
@@ -1202,6 +1247,7 @@ export default function ServicesScreen({
                         setEditProvOpen(true);
                       }}
                     >
+                      <Feather name="edit-2" size={13} color="#FFFFFF" />
                       <Text style={styles.followBtnText}>Edit Profile</Text>
                     </TouchableOpacity>
                   ) : (
@@ -1209,8 +1255,9 @@ export default function ServicesScreen({
                       style={[styles.followBtn, { flex: 1, height: 38 }, selectedProv.is_following && styles.followBtnActive]}
                       onPress={() => handleToggleFollow(selectedProv)}
                     >
+                      <Feather name={selectedProv.is_following ? 'user-check' : 'user-plus'} size={13} color="#FFFFFF" />
                       <Text style={styles.followBtnText}>
-                        {selectedProv.is_following ? 'Following ✓' : 'Follow'}
+                        {selectedProv.is_following ? 'Following' : 'Follow'}
                       </Text>
                     </TouchableOpacity>
                   )}
@@ -1218,6 +1265,7 @@ export default function ServicesScreen({
                     style={[styles.msgBtn, { flex: 1, height: 38 }]}
                     onPress={() => openServiceChatForProvider(selectedProv)}
                   >
+                    <Feather name="message-circle" size={13} color="#6D28D9" />
                     <Text style={styles.msgBtnText}>Message</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
@@ -1227,6 +1275,7 @@ export default function ServicesScreen({
                       else showNotice('Contact Info', `${selectedProv.phone || 'Not provided'}\n${selectedProv.email || 'Not provided'}`);
                     }}
                   >
+                    <Feather name="calendar" size={13} color="#6D28D9" />
                     <Text style={styles.msgBtnText}>Book</Text>
                   </TouchableOpacity>
                 </View>
@@ -1235,25 +1284,29 @@ export default function ServicesScreen({
               {/* Profile Sub-Tabs */}
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.subTabsRow}>
                 {[
-                  'About',
-                  'Services',
-                  'Portfolio',
-                  'Reviews',
+                  { key: 'About', label: 'About', icon: 'user' },
+                  { key: 'Services', label: `Services (${provServices.length})`, icon: 'briefcase' },
+                  { key: 'Portfolio', label: `Portfolio (${provPortfolio.length})`, icon: 'image' },
+                  { key: 'Reviews', label: `Reviews (${provReviews.length})`, icon: 'star' },
                   ...((!selectedProv.user_id ||
                     (currentUserId && Number(selectedProv.user_id) === Number(currentUserId)))
-                    ? ['Visitors']
+                    ? [{ key: 'Visitors', label: `Visitors (${provVisitors.length})`, icon: 'eye' }]
                     : []),
-                ].map((tb) => (
-                  <TouchableOpacity
-                    key={tb}
-                    style={[styles.subTabBtn, provTab === tb && styles.subTabBtnActive]}
-                    onPress={() => setProvTab(tb)}
-                  >
-                    <Text style={[styles.subTabText, provTab === tb && styles.subTabTextActive]}>
-                      {tb === 'Visitors' ? `Visitors (${provVisitors.length})` : tb}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
+                ].map((tb) => {
+                  const active = provTab === tb.key;
+                  return (
+                    <TouchableOpacity
+                      key={tb.key}
+                      style={[styles.subTabBtn, active && styles.subTabBtnActive]}
+                      onPress={() => setProvTab(tb.key)}
+                    >
+                      <Feather name={tb.icon} size={13} color={active ? '#FFFFFF' : '#6D28D9'} />
+                      <Text style={[styles.subTabText, active && styles.subTabTextActive]}>
+                        {tb.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
               </ScrollView>
 
               {provTab === 'Services' && (() => {
@@ -1343,21 +1396,24 @@ export default function ServicesScreen({
                                   setAddServiceOpen(true);
                                 }}
                               >
-                                <Text style={styles.ownerMiniBtnText}>✏️ Edit</Text>
+                                <Feather name="edit-2" size={12} color="#160336" />
+                                <Text style={styles.ownerMiniBtnText}>Edit</Text>
                               </TouchableOpacity>
                               <TouchableOpacity
                                 style={styles.ownerMiniBtn}
                                 onPress={() => handleToggleMobileServiceVisibility(srv)}
                               >
+                                <Feather name={srv.is_active === false ? 'eye' : 'eye-off'} size={12} color="#160336" />
                                 <Text style={styles.ownerMiniBtnText}>
-                                  {srv.is_active === false ? '👁️ Show' : '🙈 Hide'}
+                                  {srv.is_active === false ? 'Show' : 'Hide'}
                                 </Text>
                               </TouchableOpacity>
                               <TouchableOpacity
                                 style={[styles.ownerMiniBtn, styles.ownerMiniBtnDanger]}
                                 onPress={() => handleDeleteMobileService(srv)}
                               >
-                                <Text style={[styles.ownerMiniBtnText, { color: '#DC2626' }]}>🗑️ Delete</Text>
+                                <Feather name="trash-2" size={12} color="#DC2626" />
+                                <Text style={[styles.ownerMiniBtnText, { color: '#DC2626' }]}>Delete</Text>
                               </TouchableOpacity>
                             </View>
                           )}
@@ -1458,7 +1514,7 @@ export default function ServicesScreen({
                                   style={styles.removeRowBtn}
                                   onPress={() => handleMobileDeletePortfolio(item)}
                                 >
-                                  <Text style={styles.removeRowBtnText}>🗑️</Text>
+                                  <Feather name="trash-2" size={14} color="#DC2626" />
                                 </TouchableOpacity>
                               )}
                             </View>
@@ -1473,93 +1529,123 @@ export default function ServicesScreen({
               {provTab === 'About' && (
                 <View style={styles.secPad}>
                   <Text style={styles.secTitle}>About &amp; Contact</Text>
-                  <Text style={styles.offDesc}>{selectedProv.bio || 'No bio provided yet.'}</Text>
-                  {!!selectedProv.phone && (
-                    <Text style={styles.offPrice}>
-                      📞 {selectedProv.phone} {selectedProv.phone_verified ? '✓' : ''}
-                    </Text>
-                  )}
-                  {!!selectedProv.email && (
-                    <Text style={styles.offPrice}>
-                      ✉️ {selectedProv.email} {selectedProv.email_verified ? '✓' : ''}
-                    </Text>
-                  )}
-                  {(selectedProv.city || selectedProv.district || selectedProv.country || selectedProv.location) && (
-                    <Text style={styles.offPrice}>
-                      📍{' '}
-                      {[selectedProv.city, selectedProv.district, selectedProv.country]
-                        .filter(Boolean)
-                        .join(', ') || selectedProv.location}
-                    </Text>
-                  )}
-                  {!!selectedProv.working_since && (
-                    <Text style={styles.offPrice}>🏢 Working since {selectedProv.working_since}</Text>
-                  )}
-                  {!!selectedProv.website_url && (
-                    <TouchableOpacity onPress={() => Linking.openURL(selectedProv.website_url).catch(() => {})}>
-                      <Text style={[styles.offPrice, { color: '#6220FE', textDecorationLine: 'underline' }]}>
-                        🌐 {selectedProv.website_url.replace(/^https?:\/\//i, '')}
-                      </Text>
-                    </TouchableOpacity>
-                  )}
+                  <View style={styles.aboutSectionCard}>
+                    <Text style={styles.offDesc}>{selectedProv.bio || 'No bio provided yet.'}</Text>
+                    {!!selectedProv.phone && (
+                      <View style={styles.aboutContactRow}>
+                        <Feather name="phone" size={14} color="#6D28D9" />
+                        <Text style={styles.offPrice}>{selectedProv.phone}</Text>
+                        {selectedProv.phone_verified && (
+                          <MaterialCommunityIcons name="check-decagram" size={15} color="#16A34A" />
+                        )}
+                      </View>
+                    )}
+                    {!!selectedProv.email && (
+                      <View style={styles.aboutContactRow}>
+                        <Feather name="mail" size={14} color="#6D28D9" />
+                        <Text style={styles.offPrice}>{selectedProv.email}</Text>
+                        {selectedProv.email_verified && (
+                          <MaterialCommunityIcons name="check-decagram" size={15} color="#16A34A" />
+                        )}
+                      </View>
+                    )}
+                    {(selectedProv.city || selectedProv.district || selectedProv.country || selectedProv.location) && (
+                      <View style={styles.aboutContactRow}>
+                        <Feather name="map-pin" size={14} color="#6D28D9" />
+                        <Text style={styles.offPrice}>
+                          {[selectedProv.city, selectedProv.district, selectedProv.country]
+                            .filter(Boolean)
+                            .join(', ') || selectedProv.location}
+                        </Text>
+                      </View>
+                    )}
+                    {!!selectedProv.working_since && (
+                      <View style={styles.aboutContactRow}>
+                        <Feather name="calendar" size={14} color="#6D28D9" />
+                        <Text style={styles.offPrice}>Working since {selectedProv.working_since}</Text>
+                      </View>
+                    )}
+                    {!!selectedProv.website_url && (
+                      <TouchableOpacity
+                        style={styles.aboutContactRow}
+                        onPress={() => Linking.openURL(selectedProv.website_url).catch(() => {})}
+                      >
+                        <Feather name="globe" size={14} color="#6D28D9" />
+                        <Text style={[styles.offPrice, { color: '#6D28D9', textDecorationLine: 'underline' }]}>
+                          {selectedProv.website_url.replace(/^https?:\/\//i, '')}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
                 </View>
               )}
 
               {provTab === 'Reviews' && (
                 <View style={styles.secPad}>
                   <Text style={styles.secTitle}>Client Reviews ({provReviews.length})</Text>
-                  <Text style={{ fontSize: 11, color: '#64748B' }}>
-                    🔒 Verified client reviews cannot be deleted by providers
-                  </Text>
-                  <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
-                    {[1, 2, 3, 4, 5].map((num) => (
-                      <TouchableOpacity
-                        key={num}
-                        onPress={() => setNewReviewRating(num)}
-                        style={{
-                          paddingHorizontal: 9,
-                          paddingVertical: 4,
-                          borderRadius: 6,
-                          backgroundColor: newReviewRating >= num ? '#F59E0B' : '#E2E8F0',
-                        }}
-                      >
-                        <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>★</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                  <TextInput
-                    style={[styles.input, { height: 60, textAlignVertical: 'top' }]}
-                    multiline
-                    placeholder="Write your experience..."
-                    value={newReviewComment}
-                    onChangeText={setNewReviewComment}
-                  />
-                  <TouchableOpacity
-                    style={styles.bookNowBtn}
-                    disabled={submittingReview}
-                    onPress={handleMobilePostReview}
-                  >
-                    <Text style={styles.bookNowText}>
-                      {submittingReview ? 'Posting...' : 'Post Review'}
+                  <View style={styles.aboutContactRow}>
+                    <Feather name="lock" size={12} color="#64748B" />
+                    <Text style={{ fontSize: 11.5, color: '#64748B' }}>
+                      Verified client reviews cannot be deleted by providers
                     </Text>
-                  </TouchableOpacity>
+                  </View>
+                  <View style={styles.reviewComposerCard}>
+                    <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                      {[1, 2, 3, 4, 5].map((num) => (
+                        <TouchableOpacity
+                          key={num}
+                          onPress={() => setNewReviewRating(num)}
+                          style={{
+                            paddingHorizontal: 9,
+                            paddingVertical: 5,
+                            borderRadius: 8,
+                            backgroundColor: newReviewRating >= num ? '#F59E0B' : '#E2E8F0',
+                          }}
+                        >
+                          <Ionicons name="star" size={14} color="#FFFFFF" />
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                    <TextInput
+                      style={[styles.input, { height: 64, textAlignVertical: 'top' }]}
+                      multiline
+                      placeholder="Write your experience..."
+                      value={newReviewComment}
+                      onChangeText={setNewReviewComment}
+                    />
+                    <TouchableOpacity
+                      style={[styles.bookNowBtn, { alignSelf: 'flex-start' }]}
+                      disabled={submittingReview}
+                      onPress={handleMobilePostReview}
+                    >
+                      <Text style={styles.bookNowText}>
+                        {submittingReview ? 'Posting...' : 'Post Review'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
 
                   {provReviews.length === 0 ? (
                     <Text style={styles.offDesc}>No reviews yet.</Text>
                   ) : (
                     provReviews.map((r) => (
                       <View key={r.id} style={styles.offeringBox}>
-                        <View style={{ flex: 1, gap: 4 }}>
-                          <Text style={styles.offTitle}>
-                            {r.reviewer_name} · {'★'.repeat(r.rating || 5)}
-                          </Text>
+                        <View style={{ flex: 1, gap: 5 }}>
+                          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                            <Text style={styles.offTitle}>{r.reviewer_name}</Text>
+                            <View style={{ flexDirection: 'row', gap: 2 }}>
+                              {Array.from({ length: Number(r.rating || 5) }).map((_, idx) => (
+                                <Ionicons key={idx} name="star" size={12} color="#F59E0B" />
+                              ))}
+                            </View>
+                          </View>
                           <Text style={styles.offDesc}>{r.comment}</Text>
                           <TouchableOpacity
                             style={[styles.likePillBtn, r.is_liked && styles.likePillBtnActive]}
                             onPress={() => handleMobileToggleLikeReview(r)}
                           >
-                            <Text style={[styles.likePillText, r.is_liked && { color: '#6220FE' }]}>
-                              👍 Like ({Number(r.likes_count || 0)})
+                            <Feather name="thumbs-up" size={12} color={r.is_liked ? '#6D28D9' : '#475569'} />
+                            <Text style={[styles.likePillText, r.is_liked && { color: '#6D28D9' }]}>
+                              Like ({Number(r.likes_count || 0)})
                             </Text>
                           </TouchableOpacity>
                         </View>
@@ -2410,7 +2496,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F5F7FD' },
   centerWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
   loadingText: { fontSize: 13, fontWeight: '600', color: '#6220FE' },
-  colWrap: { paddingHorizontal: 12, justifyContent: 'space-between' },
+  colWrap: { paddingHorizontal: 12, gap: 10, justifyContent: 'space-between' },
   heroCard: {
     marginHorizontal: 12,
     borderRadius: 18,
@@ -2516,6 +2602,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 2.5,
     borderRadius: 999,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
   },
   featBadgeText: { fontSize: 9, fontWeight: '700', color: '#FFFFFF' },
   photoVerifiedBadge: {
@@ -2560,32 +2649,39 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   removeRowBtnText: { fontSize: 12, fontWeight: '700', color: '#DC2626' },
-  cardBody: { gap: 3, flex: 1 },
-  cardName: { fontSize: 13, fontWeight: '700', color: '#232356' },
+  cardBody: { gap: 4, flex: 1 },
+  iconStatRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  cardName: { fontSize: 13, fontWeight: '700', color: '#160336' },
   cardSpec: { fontSize: 11, color: '#475569', fontWeight: '500' },
-  cardStat: { fontSize: 10.5, color: '#232356', fontWeight: '500' },
+  cardStat: { fontSize: 10.5, color: '#160336', fontWeight: '500', flex: 1 },
   cardBtnRow: { flexDirection: 'row', gap: 5, marginTop: 6 },
   followBtn: {
-    flex: 1,
+    flex: 1.2,
     height: 30,
     borderRadius: 999,
     backgroundColor: '#6D28D9',
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 3,
+    paddingHorizontal: 6,
   },
   followBtnActive: { backgroundColor: '#16A34A' },
-  followBtnText: { fontSize: 11, fontWeight: '700', color: '#FFFFFF' },
+  followBtnText: { fontSize: 10, fontWeight: '700', color: '#FFFFFF' },
   msgBtn: {
     flex: 1,
     height: 30,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(109, 40, 217, 0.25)',
+    borderColor: 'rgba(109, 40, 217, 0.28)',
     backgroundColor: '#FAF8FF',
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 3,
+    paddingHorizontal: 5,
   },
-  msgBtnText: { fontSize: 11, fontWeight: '700', color: '#232356' },
+  msgBtnText: { fontSize: 10, fontWeight: '700', color: '#160336' },
   provFull: { flex: 1, backgroundColor: '#F5F7FD' },
   provTopBar: {
     flexDirection: 'row',
@@ -2598,10 +2694,10 @@ const styles = StyleSheet.create({
   },
   rowGap6: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   provTopTitle: { fontSize: 13.5, fontWeight: '700', color: '#232356' },
-  provCover: { height: 110 },
+  provCover: { height: 92 },
   provProfileCard: {
     marginHorizontal: 12,
-    marginTop: -42,
+    marginTop: -44,
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
     padding: 15,
@@ -2612,20 +2708,71 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 4 },
-    gap: 6,
+    gap: 7,
     alignItems: 'flex-start',
   },
-  provAvatar: { width: 78, height: 78, borderRadius: 14, borderWidth: 3, borderColor: '#FFFBEB' },
+  provPhotoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    width: '100%',
+    gap: 10,
+  },
+  provPhotoLeftGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  provBackBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 999,
+    backgroundColor: '#F5F0FF',
+    borderWidth: 1,
+    borderColor: 'rgba(109, 40, 217, 0.22)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  provShareBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    height: 34,
+    borderRadius: 999,
+    backgroundColor: '#FAF8FF',
+    borderWidth: 1,
+    borderColor: 'rgba(109, 40, 217, 0.25)',
+  },
+  provShareBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#6D28D9',
+  },
+  provAvatar: { width: 74, height: 74, borderRadius: 14, borderWidth: 3, borderColor: '#FFFBEB' },
+  provNameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 2 },
   provName: { fontSize: 19, fontWeight: '800', color: '#160336' },
-  topRatedPill: { backgroundColor: '#D97706', paddingHorizontal: 11, paddingVertical: 3.5, borderRadius: 999 },
+  topRatedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#D97706',
+    paddingHorizontal: 11,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
   topRatedText: { fontSize: 10.5, fontWeight: '700', color: '#FFFFFF' },
   provSpec: { fontSize: 13.5, fontWeight: '700', color: '#160336' },
+  provMetaWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignItems: 'center' },
+  provMetaChip: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   provMeta: { fontSize: 11.5, color: '#475569', fontWeight: '600' },
   provBio: { fontSize: 12.5, lineHeight: 18, color: '#475569' },
   provActionRow: { flexDirection: 'row', gap: 8, width: '100%', marginTop: 6 },
-  subTabsRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, marginTop: 12 },
+  subTabsRow: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingRight: 20, marginTop: 12 },
   subTabBtn: {
-    flex: 1,
+    flexDirection: 'row',
+    gap: 6,
+    paddingHorizontal: 14,
     height: 36,
     borderRadius: 999,
     backgroundColor: '#FFFFFF',
@@ -2633,10 +2780,28 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(109, 40, 217, 0.22)',
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   subTabBtnActive: { backgroundColor: '#6D28D9', borderColor: '#6D28D9' },
   subTabText: { fontSize: 12.5, fontWeight: '700', color: '#160336' },
   subTabTextActive: { color: '#FFFFFF' },
+  aboutSectionCard: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: 'rgba(109, 40, 217, 0.16)',
+    borderRadius: 15,
+    padding: 14,
+    gap: 10,
+  },
+  aboutContactRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  reviewComposerCard: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: 'rgba(109, 40, 217, 0.16)',
+    borderRadius: 15,
+    padding: 12,
+    gap: 9,
+  },
   secPad: { padding: 12, gap: 10 },
   secTitle: { fontSize: 16, fontWeight: '800', color: '#160336' },
   offeringBox: {
@@ -2805,6 +2970,9 @@ const styles = StyleSheet.create({
     borderTopColor: '#E2E8F0',
   },
   ownerMiniBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     paddingHorizontal: 9,
     paddingVertical: 5,
     borderRadius: 6,
@@ -2819,6 +2987,9 @@ const styles = StyleSheet.create({
   ownerMiniBtnText: { fontSize: 11, fontWeight: '600', color: '#232356' },
   likePillBtn: {
     alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     marginTop: 4,
     paddingHorizontal: 10,
     paddingVertical: 4,

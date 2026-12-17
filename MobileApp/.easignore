@@ -8,3 +8,4 @@ android/
 *.log
 *.jks
 *.keystore
+play-store-assets/

@@ -100,9 +100,13 @@ export default function CreateStoryModal({
 
   // Publish Story
   const handlePublish = async () => {
-    const userId = Number(user?.id || 13);
+    const userId = Number(user?.id || user?._id || 0);
     if (!userId) {
-      Alert.alert('Error', 'Please sign in to publish a story.');
+      if (Platform.OS === 'web' && typeof window !== 'undefined' && window.alert) {
+        window.alert('Please sign in to publish a story.');
+      } else {
+        Alert.alert('Error', 'Please sign in to publish a story.');
+      }
       return;
     }
 
@@ -134,8 +138,8 @@ export default function CreateStoryModal({
 
       if ((activeTab === 'photo' || activeTab === 'video') && mediaUri) {
         uploadedUrl = await uploadMediaApi(mediaUri, activeTab === 'video');
-        if (!uploadedUrl) {
-          uploadedUrl = mediaUri; // fallback
+        if (!uploadedUrl || !String(uploadedUrl).startsWith('http')) {
+          throw new Error('Media upload failed. Please check your internet connection and try again.');
         }
       }
 
@@ -180,7 +184,12 @@ export default function CreateStoryModal({
       onClose();
     } catch (err) {
       console.warn('Publish story error:', err);
-      Alert.alert('Failed to publish story', err.message || 'Please try again.');
+      const errMsg = err?.message || 'Please try again.';
+      if (Platform.OS === 'web' && typeof window !== 'undefined' && window.alert) {
+        window.alert(`Failed to publish story: ${errMsg}`);
+      } else {
+        Alert.alert('Failed to publish story', errMsg);
+      }
     } finally {
       setIsPublishing(false);
     }
