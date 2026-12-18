@@ -7,16 +7,19 @@ import './LatestNews.css';
 
 const newsArticles = [
   {
+    slug: 'understanding-direct-selling-landscape',
     category: 'Industry Insights',
     title: 'Understanding the changing direct-selling landscape',
     date: '12 Nov 2026',
   },
   {
+    slug: 'modern-network-marketing-trends',
     category: 'Business Trends',
     title: 'Emerging trends shaping modern network marketing',
     date: '03 Nov 2026',
   },
   {
+    slug: 'digital-service-ecosystem-growth',
     category: 'Service Updates',
     title: 'New service launches and industry developments',
     date: '05 Nov 2026',
@@ -26,21 +29,21 @@ const newsArticles = [
 const eventsList = [
   {
     date: '20',
-    month: 'NOV',
+    month: 'DEC',
     title: 'Leadership Summit',
     location: 'Online',
     btnLabel: 'Register',
   },
   {
-    date: '20',
-    month: 'NOV',
+    date: '27',
+    month: 'DEC',
     title: 'Industry Networking Meet',
     location: 'New Delhi',
     btnLabel: 'View Event',
   },
   {
-    date: '20',
-    month: 'NOV',
+    date: '05',
+    month: 'JAN',
     title: 'Business Growth Workshop',
     location: 'Online',
     btnLabel: 'View Event',
@@ -50,8 +53,8 @@ const eventsList = [
 export default function LatestNews() {
   const navigate = useNavigate();
 
-  const handleAction = () => {
-    navigate('/login');
+  const handleOpenRoute = (route) => {
+    navigate(route);
   };
 
   return (
@@ -80,7 +83,7 @@ export default function LatestNews() {
                   <span className="figma-article-date">{art.date}</span>
                   <button
                     type="button"
-                    onClick={handleAction}
+                    onClick={() => handleOpenRoute(`/articles/${art.slug}`)}
                     className="figma-article-read-btn"
                   >
                     <span>Read Article</span>
@@ -121,7 +124,7 @@ export default function LatestNews() {
 
             <button
               type="button"
-              onClick={handleAction}
+              onClick={() => handleOpenRoute('/success-stories')}
               className="figma-btn-success-story"
             >
               <span>Read Success Story</span>
@@ -147,11 +150,11 @@ export default function LatestNews() {
               </div>
               <button
                 type="button"
-                onClick={handleAction}
+                onClick={() => handleOpenRoute('/articles')}
                 className="figma-growth-view-all"
                 style={{ background: 'transparent', border: 'none', cursor: 'pointer' }}
               >
-                <span>View All Categories</span>
+                <span>View All Articles</span>
                 <img src={iconRightArrow} alt="" />
               </button>
             </div>
@@ -178,7 +181,7 @@ export default function LatestNews() {
 
                 <button
                   type="button"
-                  onClick={handleAction}
+                  onClick={() => handleOpenRoute('/events')}
                   className="figma-event-action-pill"
                 >
                   <span>{ev.btnLabel}</span>

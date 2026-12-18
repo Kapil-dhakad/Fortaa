@@ -29,18 +29,19 @@ const footerColumns = [
       { name: 'Register Your Account', href: '/signup', isRoute: true },
       { name: 'Advertise With Us', href: '#promotions', targetId: 'promotions' },
       { name: 'Featured Listings', href: '#companies', targetId: 'companies' },
-      { name: 'Partnership', href: '/login', isRoute: true },
-      { name: 'Contact Sales', href: '/login', isRoute: true },
+      { name: 'Partnership', href: '/about#contact', isRoute: true },
+      { name: 'Contact Sales', href: '/help-center#contact', isRoute: true },
     ],
   },
   {
     title: 'Resources',
     links: [
-      { name: 'Articles', href: '#news', targetId: 'news' },
-      { name: 'Guides', href: '/login', isRoute: true },
-      { name: 'Success Stories', href: '#growth', targetId: 'growth' },
-      { name: 'FAQs', href: '/login', isRoute: true },
-      { name: 'Help Center', href: '/login', isRoute: true },
+      { name: 'Articles', href: '/articles', isRoute: true },
+      { name: 'Guides', href: '/guides', isRoute: true },
+      { name: 'Success Stories', href: '/success-stories', isRoute: true },
+      { name: 'Upcoming Events', href: '/events', isRoute: true },
+      { name: 'FAQs', href: '/faq', isRoute: true },
+      { name: 'Help Center', href: '/help-center', isRoute: true },
     ],
   },
   {
@@ -82,8 +83,10 @@ export default function Footer() {
         window.history.pushState(null, '', `#${link.targetId}`);
         return;
       }
+      navigate(`/${link.href}`);
+      return;
     }
-    navigate('/login');
+    navigate('/articles');
   };
 
   return (

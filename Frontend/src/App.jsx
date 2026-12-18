@@ -31,6 +31,8 @@ const SupportChatPage = lazy(() => import('./pages/user/SupportChatPage'));
 const ReferAndEarnPage = lazy(() => import('./pages/user/ReferAndEarnPage'));
 const LegalPage = lazy(() => import('./pages/legal/LegalPage'));
 const DeleteAccountPage = lazy(() => import('./pages/legal/DeleteAccountPage'));
+const ArticlesHubPage = lazy(() => import('./pages/resources/ArticlesHubPage'));
+const FaqHelpPage = lazy(() => import('./pages/resources/FaqHelpPage'));
 
 function PageLoader() {
   return (
@@ -189,6 +191,16 @@ export default function App() {
           <Route path="/refund-and-cancellation" element={<LegalPage docKey="refund" />} />
           <Route path="/disclaimer" element={<LegalPage docKey="disclaimer" />} />
           <Route path="/delete-account" element={<DeleteAccountPage />} />
+          <Route path="/articles" element={<ArticlesHubPage mode="articles" />} />
+          <Route path="/articles/:slug" element={<ArticlesHubPage mode="articles" />} />
+          <Route path="/guides" element={<ArticlesHubPage mode="guides" />} />
+          <Route path="/resources" element={<ArticlesHubPage mode="articles" />} />
+          <Route path="/success-stories" element={<ArticlesHubPage mode="stories" />} />
+          <Route path="/events" element={<ArticlesHubPage mode="events" />} />
+          <Route path="/faq" element={<FaqHelpPage />} />
+          <Route path="/faqs" element={<FaqHelpPage />} />
+          <Route path="/help" element={<FaqHelpPage />} />
+          <Route path="/help-center" element={<FaqHelpPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/signup" element={<SignUpPage />} />
