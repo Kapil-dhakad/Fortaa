@@ -407,6 +407,34 @@ export async function verifyProviderPhoneOtpApi(phone, otp) {
   return data;
 }
 
+export async function startWhatsAppVerificationApi(phone, userId = null) {
+  const res = await fetch('/api/users/whatsapp-verify/start', {
+    method: 'POST',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ phone, userId }),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to start WhatsApp verification (HTTP ${res.status})`);
+  }
+  return data;
+}
+
+export async function checkWhatsAppVerificationStatusApi(phone, code) {
+  const params = new URLSearchParams({
+    phone: String(phone || '').trim(),
+    code: String(code || '').trim(),
+  });
+  const res = await fetch(`/api/users/whatsapp-verify/status?${params.toString()}`, {
+    headers: getAuthHeaders(),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || 'Failed to check verification status');
+  }
+  return data;
+}
+
 export async function sendProviderEmailOtpApi(email) {
   const res = await fetch('/api/users/send-email-otp', {
     method: 'POST',

@@ -42,6 +42,8 @@ import {
   verifyEmailOtpApi,
   sendWhatsAppOtpApi,
   verifyWhatsAppOtpApi,
+  startWhatsAppVerificationApi,
+  checkWhatsAppVerificationStatusApi,
 } from '../services/api';
 import { processMobilePayment, parsePriceToInr, fetchMobileCheckoutEnabled } from '../services/payment';
 
@@ -236,6 +238,9 @@ const INITIAL_OTP_STATE = {
   sending: false,
   verifying: false,
   verified: false,
+  waitingWa: false,
+  waUrl: null,
+  waCode: '',
 };
 
 const SERVICE_CATEGORIES = [
@@ -559,6 +564,36 @@ export default function ServicesScreen({
     );
   }, [provForm.country, provForm.district]);
 
+  useEffect(() => {
+    if (!phoneOtpState.waitingWa || !phoneOtpState.waCode || phoneOtpState.verified || !createProvOpen) {
+      return undefined;
+    }
+    const timer = setInterval(async () => {
+      try {
+        const res = await checkWhatsAppVerificationStatusApi(provForm.phone, phoneOtpState.waCode);
+        if (res?.verified) {
+          setPhoneOtpState((s) => ({
+            ...s,
+            verified: true,
+            waitingWa: false,
+            sent: false,
+            code: '',
+          }));
+          showNotice('Verified ✓', 'WhatsApp number verified automatically!');
+        }
+      } catch {
+        // retry on next interval
+      }
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [
+    phoneOtpState.waitingWa,
+    phoneOtpState.waCode,
+    phoneOtpState.verified,
+    provForm.phone,
+    createProvOpen,
+  ]);
+
   const handleSendPhoneOtp = async () => {
     const cleanDigits = String(provForm.phone || '').replace(/\D/g, '');
     if (cleanDigits.length < 10) {
@@ -567,8 +602,36 @@ export default function ServicesScreen({
     }
     setPhoneOtpState((s) => ({ ...s, sending: true }));
     try {
+      const waStart = await startWhatsAppVerificationApi(provForm.phone, currentUserId);
+      if (waStart?.botConfigured && waStart?.whatsappUrl) {
+        setPhoneOtpState({
+          sent: true,
+          code: '',
+          sending: false,
+          verifying: false,
+          verified: false,
+          waitingWa: true,
+          waUrl: waStart.whatsappUrl,
+          waCode: waStart.code,
+        });
+        Linking.openURL(waStart.whatsappUrl).catch(() => {});
+        showNotice(
+          'Open WhatsApp',
+          `Send the pre-filled verification message (${waStart.code}) in WhatsApp. We will verify automatically!`
+        );
+        return;
+      }
+
       const res = await sendWhatsAppOtpApi(provForm.phone);
-      setPhoneOtpState((s) => ({ ...s, sent: true, sending: false, verified: false }));
+      setPhoneOtpState((s) => ({
+        ...s,
+        sent: true,
+        sending: false,
+        verified: false,
+        waitingWa: false,
+        waUrl: null,
+        waCode: '',
+      }));
       showNotice(
         'OTP Sent',
         res?.simulated
@@ -577,7 +640,25 @@ export default function ServicesScreen({
       );
     } catch (err) {
       setPhoneOtpState((s) => ({ ...s, sending: false }));
-      showNotice('OTP Error', err.message || 'Could not send phone OTP.');
+      showNotice('OTP Error', err.message || 'Could not start WhatsApp verification.');
+    }
+  };
+
+  const handleCheckWaVerification = async () => {
+    if (!phoneOtpState.waCode) return;
+    setPhoneOtpState((s) => ({ ...s, verifying: true }));
+    try {
+      const res = await checkWhatsAppVerificationStatusApi(provForm.phone, phoneOtpState.waCode);
+      if (res?.verified) {
+        setPhoneOtpState((s) => ({ ...s, verified: true, waitingWa: false, verifying: false, sent: false }));
+        showNotice('Verified ✓', 'WhatsApp number verified successfully!');
+      } else {
+        setPhoneOtpState((s) => ({ ...s, verifying: false }));
+        showNotice('Waiting', 'Please send the pre-filled message in WhatsApp first, then tap Check Status.');
+      }
+    } catch (err) {
+      setPhoneOtpState((s) => ({ ...s, verifying: false }));
+      showNotice('Check Error', err.message || 'Could not check status.');
     }
   };
 
@@ -2275,28 +2356,51 @@ export default function ServicesScreen({
                   )}
                 </View>
                 {phoneOtpState.sent && !phoneOtpState.verified && (
-                  <>
-                    <View style={styles.otpVerifyBox}>
-                      <TextInput
-                        style={[styles.input, { flex: 1, paddingVertical: 6 }]}
-                        placeholder="Enter OTP (1111)"
-                        keyboardType="number-pad"
-                        maxLength={6}
-                        value={phoneOtpState.code}
-                        onChangeText={(t) => setPhoneOtpState((s) => ({ ...s, code: t }))}
-                      />
+                  phoneOtpState.waitingWa ? (
+                    <View style={[styles.otpVerifyBox, { flexWrap: 'wrap', gap: 8 }]}>
+                      <Text style={[styles.otpHintText, { flex: 1 }]}>
+                        Send code {phoneOtpState.waCode} in WhatsApp to auto-verify.
+                      </Text>
+                      <TouchableOpacity
+                        style={styles.otpBtn}
+                        onPress={() => phoneOtpState.waUrl && Linking.openURL(phoneOtpState.waUrl).catch(() => {})}
+                      >
+                        <Text style={styles.otpBtnText}>Open WhatsApp</Text>
+                      </TouchableOpacity>
                       <TouchableOpacity
                         style={styles.bookNowBtn}
                         disabled={phoneOtpState.verifying}
-                        onPress={handleVerifyPhoneOtp}
+                        onPress={handleCheckWaVerification}
                       >
                         <Text style={styles.bookNowText}>
-                          {phoneOtpState.verifying ? '...' : 'Confirm'}
+                          {phoneOtpState.verifying ? '...' : 'Check Status'}
                         </Text>
                       </TouchableOpacity>
                     </View>
-                    <Text style={styles.otpHintText}>Test OTP: 1111</Text>
-                  </>
+                  ) : (
+                    <>
+                      <View style={styles.otpVerifyBox}>
+                        <TextInput
+                          style={[styles.input, { flex: 1, paddingVertical: 6 }]}
+                          placeholder="Enter OTP (1111)"
+                          keyboardType="number-pad"
+                          maxLength={6}
+                          value={phoneOtpState.code}
+                          onChangeText={(t) => setPhoneOtpState((s) => ({ ...s, code: t }))}
+                        />
+                        <TouchableOpacity
+                          style={styles.bookNowBtn}
+                          disabled={phoneOtpState.verifying}
+                          onPress={handleVerifyPhoneOtp}
+                        >
+                          <Text style={styles.bookNowText}>
+                            {phoneOtpState.verifying ? '...' : 'Confirm'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                      <Text style={styles.otpHintText}>Test OTP: 1111</Text>
+                    </>
+                  )
                 )}
               </View>
 

@@ -26,6 +26,8 @@ const {
   verifyEmailOtp,
   sendWhatsAppOtp,
   verifyWhatsAppOtp,
+  startWhatsAppVerification,
+  getWhatsAppVerificationStatus,
 } = require('../controller/otp.controller');
 const { validateGoogleAuth, validateRegistration } = require('../validators/auth.validator');
 const authMiddleware = require('../middleware/auth.middleware');
@@ -41,6 +43,8 @@ router.post('/send-email-otp', sendEmailOtp);
 router.post('/verify-email-otp', verifyEmailOtp);
 router.post('/send-whatsapp-otp', sendWhatsAppOtp);
 router.post('/verify-whatsapp-otp', verifyWhatsAppOtp);
+router.post('/whatsapp-verify/start', startWhatsAppVerification);
+router.get('/whatsapp-verify/status', getWhatsAppVerificationStatus);
 router.post('/forgot-password', forgotPassword);
 router.post('/verify-reset-otp', verifyResetOtp);
 router.post('/reset-password', resetPassword);

@@ -165,6 +165,31 @@ export async function verifyWhatsAppOtpApi(phone, otp) {
   return data;
 }
 
+// 3f. Start Free User-Initiated WhatsApp Verification
+export async function startWhatsAppVerificationApi(phone, userId = null) {
+  const res = await fetch(`${BASE_URL}/api/users/whatsapp-verify/start`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: (phone || '').trim(), userId }),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.message || 'Failed to start WhatsApp verification.');
+  }
+  return data;
+}
+
+// 3g. Poll Free WhatsApp Verification Status
+export async function checkWhatsAppVerificationStatusApi(phone, code) {
+  const q = `phone=${encodeURIComponent((phone || '').trim())}&code=${encodeURIComponent((code || '').trim())}`;
+  const res = await fetch(`${BASE_URL}/api/users/whatsapp-verify/status?${q}`);
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.message || 'Failed to check verification status.');
+  }
+  return data;
+}
+
 // 4. Get All Leaders / Users (Real Leader Profiles with Stats)
 export async function getLeadersApi(userId) {
   try {

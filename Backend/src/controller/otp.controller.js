@@ -176,6 +176,10 @@ setInterval(() => {
 }, 15 * 60 * 1000);
 
 const { sendWhatsAppOtp: sendWhatsAppOtpMessage, formatPhoneNumber } = require('../services/whatsapp.service');
+const {
+  createVerificationSession,
+  checkVerificationStatus,
+} = require('../services/whatsappVerification.service');
 
 /**
  * POST /api/users/send-whatsapp-otp
@@ -317,9 +321,67 @@ async function verifyWhatsAppOtp(req, res) {
   }
 }
 
+/**
+ * POST /api/users/whatsapp-verify/start
+ * Starts a free user-initiated WhatsApp verification session returning code + wa.me URL.
+ */
+async function startWhatsAppVerification(req, res) {
+  try {
+    const rawMobile = req.body.mobile || req.body.mobileNumber || req.body.phone || '';
+    const cleanDigits = rawMobile.toString().replace(/\D/g, '');
+    if (!cleanDigits || cleanDigits.length < 10) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please enter a valid 10-digit mobile number',
+      });
+    }
+
+    const session = await createVerificationSession({
+      phone: cleanDigits,
+      userId: req.user?.id || req.body.userId || null,
+    });
+
+    return res.status(200).json({
+      success: true,
+      ...session,
+    });
+  } catch (error) {
+    console.error('[startWhatsAppVerification Error]:', error);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to initialize WhatsApp verification',
+    });
+  }
+}
+
+/**
+ * GET /api/users/whatsapp-verify/status?phone=...&code=...
+ */
+async function getWhatsAppVerificationStatus(req, res) {
+  try {
+    const rawMobile = req.query.phone || req.query.mobile || '';
+    const code = req.query.code || '';
+    const status = await checkVerificationStatus({ phone: rawMobile, code });
+    return res.status(200).json({
+      success: true,
+      verified: status.verified,
+      expired: status.expired,
+    });
+  } catch (error) {
+    console.error('[getWhatsAppVerificationStatus Error]:', error);
+    return res.status(500).json({
+      success: false,
+      verified: false,
+      message: 'Failed to check verification status',
+    });
+  }
+}
+
 module.exports = {
   sendEmailOtp,
   verifyEmailOtp,
   sendWhatsAppOtp,
   verifyWhatsAppOtp,
+  startWhatsAppVerification,
+  getWhatsAppVerificationStatus,
 };

@@ -17,6 +17,7 @@ const accountTypeRouter = require('./routes/accountType.route');
 const referralRouter = require('./routes/referral.route');
 const adsRouter = require('./routes/ads.route');
 const paymentsRouter = require('./routes/payments.route');
+const whatsappRouter = require('./routes/whatsapp.route');
 const { getAdsTxt, getAppAdsTxt } = require('./controller/ads.controller');
 const compression = require('compression');
 
@@ -58,6 +59,7 @@ app.use('/api/account-types', accountTypeRouter);
 app.use('/api/referrals', referralRouter);
 app.use('/api/ads', adsRouter);
 app.use('/api/payments', paymentsRouter);
+app.use('/api/whatsapp', whatsappRouter);
 
 // Dynamic Google AdSense / AdMob verification files
 app.get('/ads.txt', getAdsTxt);
