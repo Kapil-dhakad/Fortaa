@@ -529,7 +529,12 @@ export default function StoriesBar({
         const asset = result.assets[0];
         const isVideo =
           asset.type === 'video' ||
-          (asset.uri && (asset.uri.endsWith('.mp4') || asset.uri.endsWith('.webm') || asset.uri.endsWith('.mov')));
+          /\.(mp4|m4v|webm|mov|mkv|avi|3gp)(\?.*)?$/i.test(asset.uri || '');
+
+        if (isVideo && asset.fileSize && asset.fileSize > 100 * 1024 * 1024) {
+          Alert.alert('Video Too Large', 'Please pick a video smaller than 100MB.');
+          return;
+        }
 
         setIsPublishing(true);
         if (Platform.OS === 'web' && typeof window !== 'undefined') {
@@ -538,7 +543,13 @@ export default function StoriesBar({
           Alert.alert('Uploading Story ⏳', 'Your story is publishing...');
         }
 
-        const uploadedUrl = await uploadMediaApi(asset.uri, isVideo);
+        const uploadedUrl = await uploadMediaApi(
+          asset.uri,
+          isVideo,
+          'stories',
+          { fileName: asset.fileName || null, mimeType: asset.mimeType || null },
+          { throwOnError: true }
+        );
 
         await createStoryApi({
           userId: user?.id || null,
@@ -558,7 +569,7 @@ export default function StoriesBar({
       }
     } catch (err) {
       console.warn('Gallery picker error:', err);
-      Alert.alert('Upload Failed', 'Unable to upload story. Please try again.');
+      Alert.alert('Upload Failed', err?.message || 'Unable to upload story. Please try again.');
     } finally {
       setIsPublishing(false);
     }
@@ -800,12 +811,17 @@ export default function StoriesBar({
       }
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: type === 'video' ? ['videos'] : ['images'],
-        allowsEditing: true,
-        quality: 0.8,
+        allowsEditing: type === 'image',
+        quality: 0.85,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
-        setPickedMedia(result.assets[0].uri);
+        const asset = result.assets[0];
+        if (type === 'video' && asset.fileSize && asset.fileSize > 100 * 1024 * 1024) {
+          Alert.alert('Video Too Large', 'Please pick a video smaller than 100MB.');
+          return;
+        }
+        setPickedMedia(asset.uri);
         setPickedMediaType(type);
       }
     } catch (err) {
@@ -825,7 +841,16 @@ export default function StoriesBar({
 
       let mediaUrl = null;
       if (pickedMedia) {
-        mediaUrl = await uploadMediaApi(pickedMedia, pickedMediaType === 'video');
+        mediaUrl = await uploadMediaApi(
+          pickedMedia,
+          pickedMediaType === 'video',
+          'stories',
+          null,
+          { throwOnError: true }
+        );
+        if (!mediaUrl || !String(mediaUrl).startsWith('http')) {
+          throw new Error('Could not upload story media to the server. Please try again.');
+        }
       }
 
       const grad = GRADIENT_PRESETS[selectedGradientIndex];
@@ -834,7 +859,7 @@ export default function StoriesBar({
       await createStoryApi({
         userId: user?.id || null,
         mediaType: pickedMedia ? pickedMediaType : 'text',
-        mediaUrl: mediaUrl || pickedMedia || null,
+        mediaUrl: mediaUrl || null,
         textContent: storyText.trim() || null,
         backgroundStyle,
       });

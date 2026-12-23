@@ -28,6 +28,7 @@ import UserSidebar from '../../components/layout/UserSidebar';
 import UserMobileBottomNav from '../../components/layout/UserMobileBottomNav';
 import AuthGateModal from '../../components/auth/AuthGateModal';
 import ServiceChatDrawer from '../../components/services/ServiceChatDrawer';
+import { buildInitialsAvatarDataUri, handleAvatarImageError } from '../../utils/avatarFallback';
 import {
   fetchServiceProvidersOverview,
   registerServiceProviderApi,
@@ -252,6 +253,8 @@ const INITIAL_OTP_STATE = {
   waitingWa: false,
   waUrl: null,
   waCode: '',
+  error: '',
+  info: '',
 };
 
 export default function ServicesPage() {
@@ -283,6 +286,8 @@ export default function ServicesPage() {
   const [providerModalOpen, setProviderModalOpen] = useState(false);
   const [submittingProvider, setSubmittingProvider] = useState(false);
   const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [providerFormError, setProviderFormError] = useState('');
+  const [providerSuccessMsg, setProviderSuccessMsg] = useState('');
   const [providerForm, setProviderForm] = useState(() => ({
     ...DEFAULT_PROVIDER_FORM,
     businessName: '',
@@ -291,6 +296,16 @@ export default function ServicesPage() {
   }));
   const [phoneOtpState, setPhoneOtpState] = useState(INITIAL_OTP_STATE);
   const [emailOtpState, setEmailOtpState] = useState(INITIAL_OTP_STATE);
+
+  const openProviderModal = () => {
+    setProviderFormError('');
+    setProviderModalOpen(true);
+  };
+
+  const closeProviderModal = () => {
+    setProviderFormError('');
+    setProviderModalOpen(false);
+  };
 
   // Dedicated Embedded Service Section Chat (URL-driven via ?view=chats)
   const [chatProvider, setChatProvider] = useState(null);
@@ -452,13 +467,11 @@ export default function ServicesPage() {
       try {
         const res = await checkWhatsAppVerificationStatusApi(providerForm.phone, phoneOtpState.waCode);
         if (res?.verified) {
-          setPhoneOtpState((s) => ({
-            ...s,
+          setPhoneOtpState({
+            ...INITIAL_OTP_STATE,
             verified: true,
-            waitingWa: false,
-            sent: false,
-            code: '',
-          }));
+          });
+          setProviderFormError('');
           toast.success('WhatsApp number verified automatically!');
         }
       } catch {
@@ -477,22 +490,28 @@ export default function ServicesPage() {
   const handleSendPhoneOtp = async () => {
     const cleanDigits = String(providerForm.phone || '').replace(/\D/g, '');
     if (cleanDigits.length < 10) {
-      toast.error('Please enter a valid 10-digit phone number');
+      const msg = 'Please enter a valid 10-digit phone number';
+      setPhoneOtpState((s) => ({ ...s, error: msg, info: '' }));
+      toast.error(msg);
       return;
     }
-    setPhoneOtpState((s) => ({ ...s, sending: true }));
+    setProviderFormError('');
+    setPhoneOtpState((s) => ({ ...s, sending: true, error: '', info: '' }));
     try {
       const waStart = await startWhatsAppVerificationApi(providerForm.phone, currentUserId);
       if (waStart?.botConfigured && waStart?.whatsappUrl) {
+        const isLocalOrigin =
+          typeof window !== 'undefined' &&
+          ['localhost', '127.0.0.1'].includes(window.location.hostname);
         setPhoneOtpState({
+          ...INITIAL_OTP_STATE,
           sent: true,
-          code: '',
-          sending: false,
-          verifying: false,
-          verified: false,
           waitingWa: true,
           waUrl: waStart.whatsappUrl,
           waCode: waStart.code,
+          info: isLocalOrigin
+            ? `Send "Verify Fortaa: ${waStart.code}" in WhatsApp. Note: Meta webhooks deliver to your live domain (fortaa.com), not localhost.`
+            : 'Send the pre-filled message in WhatsApp, then click Check Status (or wait a moment).',
         });
         window.open(waStart.whatsappUrl, '_blank', 'noopener,noreferrer');
         toast.success('Send the pre-filled message in WhatsApp to verify automatically!');
@@ -500,95 +519,122 @@ export default function ServicesPage() {
       }
 
       const res = await sendProviderPhoneOtpApi(providerForm.phone);
-      setPhoneOtpState((s) => ({
-        ...s,
+      const okMsg = res?.simulated
+        ? 'OTP ready! Enter test OTP 1111 to verify.'
+        : 'Verification code sent to your WhatsApp!';
+      setPhoneOtpState({
+        ...INITIAL_OTP_STATE,
         sent: true,
-        sending: false,
-        verified: false,
-        waitingWa: false,
-        waUrl: null,
-        waCode: '',
-      }));
-      toast.success(
-        res?.simulated
-          ? 'OTP ready! Enter test OTP 1111 to verify.'
-          : 'Verification code sent to your WhatsApp!'
-      );
+        info: okMsg,
+      });
+      toast.success(okMsg);
     } catch (err) {
-      setPhoneOtpState((s) => ({ ...s, sending: false }));
-      toast.error(err.message || 'Failed to start WhatsApp verification');
+      const msg = err.message || 'Failed to start WhatsApp verification';
+      setPhoneOtpState((s) => ({ ...s, sending: false, error: msg }));
+      toast.error(msg);
     }
   };
 
   const handleCheckWaVerification = async () => {
     if (!phoneOtpState.waCode) return;
-    setPhoneOtpState((s) => ({ ...s, verifying: true }));
+    setPhoneOtpState((s) => ({ ...s, verifying: true, error: '', info: '' }));
     try {
       const res = await checkWhatsAppVerificationStatusApi(providerForm.phone, phoneOtpState.waCode);
       if (res?.verified) {
-        setPhoneOtpState((s) => ({ ...s, verified: true, waitingWa: false, verifying: false, sent: false }));
+        setPhoneOtpState({ ...INITIAL_OTP_STATE, verified: true });
+        setProviderFormError('');
         toast.success('WhatsApp number verified!');
       } else {
-        setPhoneOtpState((s) => ({ ...s, verifying: false }));
+        const isLocalOrigin =
+          typeof window !== 'undefined' &&
+          ['localhost', '127.0.0.1'].includes(window.location.hostname);
+        const waitMsg = isLocalOrigin
+          ? 'Not verified yet. Meta WhatsApp webhook delivers to your live server (fortaa.com), so auto-verify cannot receive replies on localhost.'
+          : 'Waiting for your WhatsApp message. Please tap Send in WhatsApp and try again.';
+        setPhoneOtpState((s) => ({ ...s, verifying: false, info: waitMsg }));
         toast('Waiting for your WhatsApp message. Please tap Send in WhatsApp.', { icon: '⏳' });
       }
     } catch (err) {
-      setPhoneOtpState((s) => ({ ...s, verifying: false }));
-      toast.error(err.message || 'Could not check status');
+      const msg = err.message || 'Could not check status';
+      setPhoneOtpState((s) => ({ ...s, verifying: false, error: msg }));
+      toast.error(msg);
     }
   };
 
   const handleVerifyPhoneOtp = async () => {
     if (!phoneOtpState.code.trim()) {
-      toast.error('Enter OTP (use 1111 for testing)');
+      const msg = 'Enter OTP (use 1111 for testing)';
+      setPhoneOtpState((s) => ({ ...s, error: msg }));
+      toast.error(msg);
       return;
     }
-    setPhoneOtpState((s) => ({ ...s, verifying: true }));
+    setPhoneOtpState((s) => ({ ...s, verifying: true, error: '', info: '' }));
     try {
       await verifyProviderPhoneOtpApi(providerForm.phone, phoneOtpState.code.trim());
-      setPhoneOtpState({ sent: false, code: '', sending: false, verifying: false, verified: true });
+      setPhoneOtpState({ ...INITIAL_OTP_STATE, verified: true });
+      setProviderFormError('');
       toast.success('Phone number verified!');
     } catch (err) {
-      setPhoneOtpState((s) => ({ ...s, verifying: false }));
-      toast.error(err.message || 'Invalid phone OTP');
+      const msg = err.message || 'Invalid phone OTP';
+      setPhoneOtpState((s) => ({ ...s, verifying: false, error: msg }));
+      toast.error(msg);
     }
   };
 
   const handleSendEmailOtp = async () => {
     const cleanEmail = String(providerForm.email || '').trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      toast.error('Please enter a valid email address');
+      const msg = 'Please enter a valid email address';
+      setEmailOtpState((s) => ({ ...s, error: msg, info: '' }));
+      toast.error(msg);
       return;
     }
-    setEmailOtpState((s) => ({ ...s, sending: true }));
+    setProviderFormError('');
+    setEmailOtpState((s) => ({ ...s, sending: true, error: '', info: '' }));
     try {
       await sendProviderEmailOtpApi(cleanEmail);
-      setEmailOtpState((s) => ({ ...s, sent: true, sending: false, verified: false }));
+      setEmailOtpState({
+        ...INITIAL_OTP_STATE,
+        sent: true,
+        info: '6-digit OTP sent to your email!',
+      });
       toast.success('6-digit OTP sent to your email!');
     } catch (err) {
-      setEmailOtpState((s) => ({ ...s, sending: false }));
-      toast.error(err.message || 'Failed to send email OTP');
+      const msg = err.message || 'Failed to send email OTP';
+      setEmailOtpState((s) => ({ ...s, sending: false, error: msg }));
+      toast.error(msg);
     }
   };
 
   const handleVerifyEmailOtp = async () => {
     if (!emailOtpState.code.trim()) {
-      toast.error('Enter the 6-digit email OTP');
+      const msg = 'Enter the 6-digit email OTP';
+      setEmailOtpState((s) => ({ ...s, error: msg }));
+      toast.error(msg);
       return;
     }
-    setEmailOtpState((s) => ({ ...s, verifying: true }));
+    setEmailOtpState((s) => ({ ...s, verifying: true, error: '', info: '' }));
     try {
       await verifyProviderEmailOtpApi(providerForm.email.trim(), emailOtpState.code.trim());
-      setEmailOtpState({ sent: false, code: '', sending: false, verifying: false, verified: true });
+      setEmailOtpState({ ...INITIAL_OTP_STATE, verified: true });
+      setProviderFormError('');
       toast.success('Email verified!');
     } catch (err) {
-      setEmailOtpState((s) => ({ ...s, verifying: false }));
-      toast.error(err.message || 'Invalid email OTP');
+      const msg = err.message || 'Invalid email OTP';
+      setEmailOtpState((s) => ({ ...s, verifying: false, error: msg }));
+      toast.error(msg);
     }
+  };
+
+  const failProviderSubmit = (msg) => {
+    setProviderFormError(msg);
+    toast.error(msg);
   };
 
   const handleRegisterProvider = async (e) => {
     e.preventDefault();
+    setProviderFormError('');
+
     const resolvedBusinessName = providerForm.businessName.trim();
     const resolvedSpecialization =
       providerForm.specialization === 'Other'
@@ -606,33 +652,54 @@ export default function ServicesPage() {
         : providerForm.country.trim();
 
     if (!resolvedBusinessName || !resolvedSpecialization) {
-      toast.error('Please enter your Business Name and Specialization');
+      failProviderSubmit('Please enter your Business Name and Specialization.');
       return;
     }
     if (!resolvedCity || !resolvedCountry) {
-      toast.error('Please select City and Country');
+      failProviderSubmit('Please select City and Country.');
       return;
     }
-    if (!phoneOtpState.verified || !emailOtpState.verified) {
-      toast.error('Please verify both Phone and Email before registering');
+    if (String(providerForm.phone || '').replace(/\D/g, '').length < 10) {
+      failProviderSubmit('Please enter a valid 10-digit Phone number.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(providerForm.email || '').trim())) {
+      failProviderSubmit('Please enter a valid Email address.');
+      return;
+    }
+    if (!phoneOtpState.verified && !emailOtpState.verified) {
+      failProviderSubmit('Please verify both Phone and Email before registering.');
+      return;
+    }
+    if (!phoneOtpState.verified) {
+      failProviderSubmit('Please verify your Phone / WhatsApp number before registering.');
+      return;
+    }
+    if (!emailOtpState.verified) {
+      failProviderSubmit('Please verify your Email OTP before registering.');
+      return;
+    }
+
+    const cleanedServices = (providerForm.services || [])
+      .map((s) => ({
+        title: String(s?.title || '').trim(),
+        description: String(s?.description || '').trim(),
+        priceMin: String(s?.priceMin || '').trim(),
+        priceMax: String(s?.priceMax || '').trim(),
+        price: [String(s?.priceMin || '').trim(), String(s?.priceMax || '').trim()]
+          .filter(Boolean)
+          .join(' - '),
+        demoUrl: String(s?.demoUrl || '').trim(),
+      }))
+      .filter((s) => s.title.length > 0);
+
+    if (cleanedServices.length === 0) {
+      failProviderSubmit('Please enter at least one Service Name under Services Offered.');
       return;
     }
 
     setSubmittingProvider(true);
     try {
-      const cleanedServices = (providerForm.services || [])
-        .map((s) => ({
-          title: String(s?.title || '').trim(),
-          description: String(s?.description || '').trim(),
-          priceMin: String(s?.priceMin || '').trim(),
-          priceMax: String(s?.priceMax || '').trim(),
-          price: [String(s?.priceMin || '').trim(), String(s?.priceMax || '').trim()]
-            .filter(Boolean)
-            .join(' - '),
-          demoUrl: String(s?.demoUrl || '').trim(),
-        }))
-        .filter((s) => s.title.length > 0);
-
       const composedLocation = [resolvedCity, resolvedDistrict, resolvedCountry]
         .filter(Boolean)
         .join(', ');
@@ -661,7 +728,7 @@ export default function ServicesPage() {
         avatarUrl: providerForm.avatarUrl.trim() || undefined,
       });
       setProviders((prev) => [created, ...prev]);
-      setProviderModalOpen(false);
+      closeProviderModal();
       setProviderForm({
         ...DEFAULT_PROVIDER_FORM,
         businessName: '',
@@ -671,9 +738,11 @@ export default function ServicesPage() {
       });
       setPhoneOtpState(INITIAL_OTP_STATE);
       setEmailOtpState(INITIAL_OTP_STATE);
-      toast.success('Welcome! Your Service Provider profile is live 🎉');
+      const okMsg = 'Welcome! Your Service Provider profile is live.';
+      setProviderSuccessMsg(okMsg);
+      toast.success(okMsg);
     } catch (err) {
-      toast.error(err.message || 'Failed to register service provider');
+      failProviderSubmit(err.message || 'Failed to register service provider');
     } finally {
       setSubmittingProvider(false);
     }
@@ -713,6 +782,20 @@ export default function ServicesPage() {
                 />
               ) : (
                 <>
+              {providerSuccessMsg && (
+                <div className="srv-inline-alert success" role="status">
+                  <span>{providerSuccessMsg}</span>
+                  <button
+                    type="button"
+                    className="srv-link-btn"
+                    style={{ color: '#065F46', fontSize: 15 }}
+                    onClick={() => setProviderSuccessMsg('')}
+                    aria-label="Dismiss"
+                  >
+                    ✕
+                  </button>
+                </div>
+              )}
               {/* 1. HERO BANNER (Figma #F0ECFF Lavender + City/Portrait Artwork) */}
               <section className="srv-hero-banner">
                 <div className="srv-hero-left">
@@ -741,7 +824,7 @@ export default function ServicesPage() {
                     <button
                       type="button"
                       className="srv-btn-outline"
-                      onClick={() => setProviderModalOpen(true)}
+                      onClick={openProviderModal}
                     >
                       <FiPlus size={16} />
                       <span>Become a Provider</span>
@@ -908,7 +991,7 @@ export default function ServicesPage() {
                               : 'Try clearing your search or category filter.'}
                           </p>
                           {providers.length === 0 ? (
-                            <button type="button" className="srv-btn-primary" onClick={() => setProviderModalOpen(true)}>
+                            <button type="button" className="srv-btn-primary" onClick={openProviderModal}>
                               Become a Service Provider →
                             </button>
                           ) : (
@@ -926,10 +1009,12 @@ export default function ServicesPage() {
                         >
                           <div className="srv-card-photo-wrap">
                             <img
-                              src={prov.avatar_url}
+                              src={prov.avatar_url || buildInitialsAvatarDataUri(prov.name)}
                               alt={prov.name}
                               className="srv-card-photo"
                               loading="lazy"
+                              referrerPolicy="no-referrer"
+                              onError={(e) => handleAvatarImageError(e, prov.name)}
                             />
                             {prov.is_featured && (
                               <span className="srv-featured-badge">★ Featured</span>
@@ -1032,9 +1117,11 @@ export default function ServicesPage() {
                         >
                           <div className="srv-top-prov-left">
                             <img
-                              src={prov.avatar_url}
+                              src={prov.avatar_url || buildInitialsAvatarDataUri(prov.name)}
                               alt={prov.name}
                               className="srv-top-prov-avatar"
+                              referrerPolicy="no-referrer"
+                              onError={(e) => handleAvatarImageError(e, prov.name)}
                             />
                             <div style={{ minWidth: 0 }}>
                               <div className="srv-top-prov-name">{prov.name}</div>
@@ -1130,7 +1217,7 @@ export default function ServicesPage() {
                       <button
                         type="button"
                         className="srv-rocket-btn"
-                        onClick={() => setProviderModalOpen(true)}
+                        onClick={openProviderModal}
                       >
                         Register Now →
                       </button>
@@ -1156,7 +1243,7 @@ export default function ServicesPage() {
                 <button
                   type="button"
                   className="srv-join-white-btn"
-                  onClick={() => setProviderModalOpen(true)}
+                  onClick={openProviderModal}
                 >
                   Register Now →
                 </button>
@@ -1169,7 +1256,7 @@ export default function ServicesPage() {
 
         {/* BECOME A SERVICE PROVIDER MODAL */}
         {providerModalOpen && (
-          <div className="srv-modal-backdrop" onClick={() => setProviderModalOpen(false)}>
+          <div className="srv-modal-backdrop" onClick={closeProviderModal}>
             <div className="srv-modal-card" onClick={(e) => e.stopPropagation()}>
               <div className="srv-modal-head">
                 <h3>Become a Service Provider</h3>
@@ -1177,12 +1264,12 @@ export default function ServicesPage() {
                   type="button"
                   className="srv-link-btn"
                   style={{ color: '#FFFFFF', fontSize: 18 }}
-                  onClick={() => setProviderModalOpen(false)}
+                  onClick={closeProviderModal}
                 >
                   ✕
                 </button>
               </div>
-              <form className="srv-modal-body" onSubmit={handleRegisterProvider}>
+              <form className="srv-modal-body" noValidate onSubmit={handleRegisterProvider}>
                 <div className="srv-field">
                   <label>Brand Logo (Optional)</label>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -1541,6 +1628,12 @@ export default function ServicesPage() {
                         </>
                       )
                     )}
+                    {phoneOtpState.error && (
+                      <div className="srv-otp-feedback error">{phoneOtpState.error}</div>
+                    )}
+                    {!phoneOtpState.error && phoneOtpState.info && !phoneOtpState.verified && (
+                      <div className="srv-otp-feedback info">{phoneOtpState.info}</div>
+                    )}
                   </div>
 
                   <div className="srv-field">
@@ -1597,6 +1690,12 @@ export default function ServicesPage() {
                           {emailOtpState.verifying ? 'Checking...' : 'Confirm'}
                         </button>
                       </div>
+                    )}
+                    {emailOtpState.error && (
+                      <div className="srv-otp-feedback error">{emailOtpState.error}</div>
+                    )}
+                    {!emailOtpState.error && emailOtpState.info && !emailOtpState.verified && (
+                      <div className="srv-otp-feedback info">{emailOtpState.info}</div>
                     )}
                   </div>
                 </div>
@@ -1746,8 +1845,14 @@ export default function ServicesPage() {
                   />
                 </div>
 
+                {providerFormError && (
+                  <div className="srv-inline-alert error" role="alert">
+                    {providerFormError}
+                  </div>
+                )}
+
                 <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', marginTop: 4 }}>
-                  <button type="button" className="srv-btn-outline" onClick={() => setProviderModalOpen(false)}>
+                  <button type="button" className="srv-btn-outline" onClick={closeProviderModal}>
                     Cancel
                   </button>
                   <button type="submit" className="srv-btn-primary" disabled={submittingProvider}>

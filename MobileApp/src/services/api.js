@@ -610,27 +610,48 @@ export async function voteStoryPollApi(storyId, optionId, userId) {
 }
 
 // 21. Upload Media
-export async function uploadMediaApi(uri, isVideo = false) {
+export async function uploadMediaApi(uri, isVideo = false, folder = null, fileMeta = null, options = {}) {
+  const targetFolder = folder || (isVideo ? 'videos' : 'posts');
   try {
-    let filename = uri.split('/').pop() || (isVideo ? 'upload.mp4' : 'upload.jpg');
-    if (isVideo && !filename.includes('.')) {
-      filename += '.mp4';
+    const rawFromUri = String(uri || '').split('?')[0].split('/').pop() || '';
+    const rawName = String(fileMeta?.fileName || rawFromUri || (isVideo ? 'upload.mp4' : 'upload.jpg'))
+      .replace(/[^a-zA-Z0-9._-]/g, '_');
+
+    let filename = rawName || (isVideo ? 'upload.mp4' : 'upload.jpg');
+    const extMatch = /\.([a-zA-Z0-9]+)$/.exec(filename);
+    const validVideoExts = ['mp4', 'm4v', 'mov', 'webm', 'mkv', 'avi', '3gp', '3gpp'];
+    const validImageExts = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'heif'];
+
+    let ext = extMatch ? extMatch[1].toLowerCase() : '';
+    if (isVideo && !validVideoExts.includes(ext)) {
+      const mimeExt = String(fileMeta?.mimeType || '').split('/')[1]?.toLowerCase();
+      ext = validVideoExts.includes(mimeExt) ? mimeExt : 'mp4';
+      filename = `${filename.replace(/\.[^/.]+$/, '') || 'upload'}.${ext}`;
+    } else if (!isVideo && !validImageExts.includes(ext)) {
+      ext = 'jpg';
+      filename = `${filename.replace(/\.[^/.]+$/, '') || 'upload'}.jpg`;
     }
-    const match = /\.(\w+)$/.exec(filename);
-    const ext = match ? match[1].toLowerCase() : (isVideo ? 'mp4' : 'jpg');
+
+    const videoMimeMap = {
+      mp4: 'video/mp4',
+      m4v: 'video/mp4',
+      mov: 'video/quicktime',
+      webm: 'video/webm',
+      mkv: 'video/x-matroska',
+      avi: 'video/x-msvideo',
+      '3gp': 'video/3gpp',
+      '3gpp': 'video/3gpp',
+    };
+    const metaMime = String(fileMeta?.mimeType || '').toLowerCase();
     const type = isVideo
-      ? (ext === 'mov' ? 'video/quicktime' : 'video/mp4')
-      : `image/${ext === 'png' ? 'png' : 'jpeg'}`;
+      ? (metaMime.startsWith('video/') ? metaMime : videoMimeMap[ext] || 'video/mp4')
+      : (metaMime.startsWith('image/') ? metaMime : `image/${ext === 'png' ? 'png' : 'jpeg'}`);
 
     const formData = new FormData();
-    if (Platform.OS === 'web' || typeof window !== 'undefined') {
-      try {
-        const fetchRes = await fetch(uri);
-        const blob = await fetchRes.blob();
-        formData.append('file', blob, filename);
-      } catch (blobErr) {
-        formData.append('file', { uri, name: filename, type });
-      }
+    if (Platform.OS === 'web') {
+      const fetchRes = await fetch(uri);
+      const blob = await fetchRes.blob();
+      formData.append('file', blob, filename);
     } else {
       formData.append('file', {
         uri,
@@ -639,19 +660,32 @@ export async function uploadMediaApi(uri, isVideo = false) {
       });
     }
 
-    const endpoint = isVideo ? `${BASE_URL}/api/upload/video` : `${BASE_URL}/api/upload/image`;
+    const baseEndpoint = isVideo ? `${BASE_URL}/api/upload/video` : `${BASE_URL}/api/upload/image`;
+    const endpoint = `${baseEndpoint}?folder=${encodeURIComponent(targetFolder)}`;
     const res = await fetch(endpoint, {
       method: 'POST',
       body: formData,
     });
-    const data = await res.json();
-    if (data.success && data.url) {
+
+    const data = await parseJsonSafe(res);
+    if (res.ok && data?.success && data?.url) {
       return data.url;
     }
-    console.warn('Upload API response missing url:', data);
+
+    const serverMsg =
+      res.status === 413
+        ? `File is too large for upload (max ${isVideo ? '100MB' : '25MB'}).`
+        : data?.message || `Upload failed (HTTP ${res.status})`;
+    console.warn('Upload API error:', res.status, serverMsg, data);
+    if (options?.throwOnError) {
+      throw new Error(serverMsg);
+    }
     return isVideo ? null : uri;
   } catch (err) {
-    console.warn('Upload fallback to local URI:', err);
+    console.warn('Upload fallback/error:', err);
+    if (options?.throwOnError) {
+      throw err instanceof Error ? err : new Error('Media upload failed. Check your connection and try again.');
+    }
     return isVideo ? null : uri;
   }
 }

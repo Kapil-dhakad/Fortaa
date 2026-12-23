@@ -52,6 +52,7 @@ import {
   toggleFollowServiceProviderApi,
   bookServiceOfferingApi,
   addServiceReviewApi,
+  updateServiceReviewApi,
   createServiceOfferingApi,
   updateServiceProviderApi,
   updateServiceOfferingApi,
@@ -62,7 +63,7 @@ import {
 } from '../../services/dashboard.service';
 import { uploadSingleImage, uploadSingleVideo } from '../../services/upload.service';
 import { processWebPayment, parsePriceToInr, fetchPaymentCheckoutEnabled } from '../../services/payment.service';
-import userAvatarImg from '../../assets/dashboard/user_avatar_rahul.png';
+import { buildInitialsAvatarDataUri, handleAvatarImageError } from '../../utils/avatarFallback';
 import './ServiceProviderProfilePage.css';
 import './ServicesPage.css';
 
@@ -149,10 +150,15 @@ export default function ServiceProviderProfilePage() {
     notes: '',
   });
 
-  // Review Form State
+  // Review Form & Edit State
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
   const [submittingReview, setSubmittingReview] = useState(false);
+  const [reviewFeedback, setReviewFeedback] = useState({ type: '', message: '' });
+  const [editingReviewId, setEditingReviewId] = useState(null);
+  const [editReviewRating, setEditReviewRating] = useState(5);
+  const [editReviewComment, setEditReviewComment] = useState('');
+  const [savingReviewEdit, setSavingReviewEdit] = useState(false);
   const [likingReviewId, setLikingReviewId] = useState(null);
   const [previewItem, setPreviewItem] = useState(null);
 
@@ -290,10 +296,52 @@ export default function ServiceProviderProfilePage() {
     }
   };
 
+  const normalizedUserEmail = String(storedUser?.email || '').trim().toLowerCase();
+
+  const isMyReview = (rev) => {
+    if (!rev) return false;
+    if (currentUserId && rev.user_id && Number(rev.user_id) === Number(currentUserId)) {
+      return true;
+    }
+    if (
+      normalizedUserEmail &&
+      rev.reviewer_email &&
+      String(rev.reviewer_email).trim().toLowerCase() === normalizedUserEmail
+    ) {
+      return true;
+    }
+    return false;
+  };
+
+  const myExistingReview = reviews.find(isMyReview) || null;
+
+  const startEditReview = (rev) => {
+    if (!rev) return;
+    setReviewFeedback({ type: '', message: '' });
+    setEditingReviewId(rev.id);
+    setEditReviewRating(Number(rev.rating) || 5);
+    setEditReviewComment(rev.comment || '');
+  };
+
+  const cancelEditReview = () => {
+    setEditingReviewId(null);
+    setEditReviewRating(5);
+    setEditReviewComment('');
+  };
+
   const handleReviewSubmit = async (e) => {
     e.preventDefault();
+    setReviewFeedback({ type: '', message: '' });
+    if (myExistingReview) {
+      const dupMsg = 'Only one review per email is allowed. Click Edit on your review below to update it.';
+      setReviewFeedback({ type: 'error', message: dupMsg });
+      toast.error(dupMsg);
+      return;
+    }
     if (!reviewComment.trim()) {
-      toast.error('Please enter a review message');
+      const msg = 'Please enter a review message';
+      setReviewFeedback({ type: 'error', message: msg });
+      toast.error(msg);
       return;
     }
     setSubmittingReview(true);
@@ -301,6 +349,7 @@ export default function ServiceProviderProfilePage() {
       const res = await addServiceReviewApi(provider.id, {
         userId: currentUserId,
         reviewerName: storedUser.name || 'Fortaa Member',
+        reviewerEmail: storedUser.email || null,
         reviewerAvatar: storedUser.avatarUrl || null,
         rating: reviewRating,
         comment: reviewComment.trim(),
@@ -316,11 +365,57 @@ export default function ServiceProviderProfilePage() {
           : prev
       );
       setReviewComment('');
-      toast.success('Thank you for your review!');
+      const okMsg = 'Thank you for your review!';
+      setReviewFeedback({ type: 'success', message: okMsg });
+      toast.success(okMsg);
     } catch (err) {
-      toast.error(err.message || 'Could not post review');
+      const msg = err.message || 'Could not post review';
+      setReviewFeedback({ type: 'error', message: msg });
+      toast.error(msg);
     } finally {
       setSubmittingReview(false);
+    }
+  };
+
+  const handleSaveReviewEdit = async (e, reviewId) => {
+    e.preventDefault();
+    setReviewFeedback({ type: '', message: '' });
+    if (!editReviewComment.trim()) {
+      const msg = 'Review comment cannot be empty';
+      setReviewFeedback({ type: 'error', message: msg });
+      toast.error(msg);
+      return;
+    }
+    setSavingReviewEdit(true);
+    try {
+      const res = await updateServiceReviewApi(reviewId, {
+        userId: currentUserId,
+        reviewerEmail: storedUser.email || null,
+        rating: editReviewRating,
+        comment: editReviewComment.trim(),
+      });
+      setReviews((prev) =>
+        prev.map((r) => (r.id === reviewId ? { ...r, ...res.review } : r))
+      );
+      setProvider((prev) =>
+        prev
+          ? {
+              ...prev,
+              rating: res.rating ?? prev.rating,
+              reviews_count: res.reviews_count ?? prev.reviews_count,
+            }
+          : prev
+      );
+      cancelEditReview();
+      const okMsg = 'Your review has been updated!';
+      setReviewFeedback({ type: 'success', message: okMsg });
+      toast.success(okMsg);
+    } catch (err) {
+      const msg = err.message || 'Failed to update review';
+      setReviewFeedback({ type: 'error', message: msg });
+      toast.error(msg);
+    } finally {
+      setSavingReviewEdit(false);
     }
   };
 
@@ -601,9 +696,11 @@ export default function ServiceProviderProfilePage() {
                 <div className="spp-profile-main-row">
                   <div className="spp-avatar-box">
                     <img
-                      src={provider?.avatar_url || userAvatarImg}
+                      src={provider?.avatar_url || buildInitialsAvatarDataUri(provider?.name)}
                       alt={provider?.name || 'Service Provider'}
                       className="spp-avatar-img"
+                      referrerPolicy="no-referrer"
+                      onError={(e) => handleAvatarImageError(e, provider?.name)}
                     />
                       {provider?.is_verified && (
                         <span className="spp-avatar-verified-pill">
@@ -927,9 +1024,11 @@ export default function ServiceProviderProfilePage() {
                       reviews.slice(0, 1).map((rev) => (
                         <div key={rev.id} className="spp-review-card">
                           <img
-                            src={rev.reviewer_avatar || userAvatarImg}
+                            src={rev.reviewer_avatar || buildInitialsAvatarDataUri(rev.reviewer_name)}
                             alt={rev.reviewer_name}
                             className="spp-review-avatar"
+                            referrerPolicy="no-referrer"
+                            onError={(e) => handleAvatarImageError(e, rev.reviewer_name)}
                           />
                           <div style={{ minWidth: 0, flex: 1 }}>
                             <div className="spp-review-author-row">
@@ -1333,39 +1432,66 @@ export default function ServiceProviderProfilePage() {
                             </div>
                           </div>
 
-                          <form onSubmit={handleReviewSubmit} className="spp-review-form">
-                            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                              <span style={{ fontSize: 13, fontWeight: 600 }}>Your Rating:</span>
-                              {[1, 2, 3, 4, 5].map((num) => (
-                                <button
-                                  key={num}
-                                  type="button"
-                                  onClick={() => setReviewRating(num)}
-                                  className="spp-rate-star-btn"
-                                  style={{
-                                    background: reviewRating >= num ? '#F59E0B' : '#E2E8F0',
-                                  }}
-                                >
-                                  ★
-                                </button>
-                              ))}
-                            </div>
-                            <textarea
-                              rows={2}
-                              placeholder="Write your experience with this provider..."
-                              value={reviewComment}
-                              onChange={(e) => setReviewComment(e.target.value)}
-                              className="spp-review-textarea"
-                            />
-                            <button
-                              type="submit"
-                              className="spp-book-btn"
-                              style={{ padding: '0 18px', height: 32 }}
-                              disabled={submittingReview}
+                          {reviewFeedback.message && (
+                            <div
+                              className={`spp-review-feedback ${reviewFeedback.type === 'error' ? 'error' : 'success'}`}
+                              role={reviewFeedback.type === 'error' ? 'alert' : 'status'}
                             >
-                              {submittingReview ? 'Posting...' : 'Post Review'}
-                            </button>
-                          </form>
+                              {reviewFeedback.message}
+                            </div>
+                          )}
+
+                          {myExistingReview ? (
+                            <div className="spp-already-reviewed-box">
+                              <span>
+                                You have already submitted a review for this provider (1 review per email).
+                              </span>
+                              {editingReviewId !== myExistingReview.id && (
+                                <button
+                                  type="button"
+                                  className="spp-review-edit-btn"
+                                  onClick={() => startEditReview(myExistingReview)}
+                                >
+                                  <FiEdit2 size={12} />
+                                  <span>Edit My Review</span>
+                                </button>
+                              )}
+                            </div>
+                          ) : (
+                            <form onSubmit={handleReviewSubmit} className="spp-review-form">
+                              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                                <span style={{ fontSize: 13, fontWeight: 600 }}>Your Rating:</span>
+                                {[1, 2, 3, 4, 5].map((num) => (
+                                  <button
+                                    key={num}
+                                    type="button"
+                                    onClick={() => setReviewRating(num)}
+                                    className="spp-rate-star-btn"
+                                    style={{
+                                      background: reviewRating >= num ? '#F59E0B' : '#E2E8F0',
+                                    }}
+                                  >
+                                    ★
+                                  </button>
+                                ))}
+                              </div>
+                              <textarea
+                                rows={2}
+                                placeholder="Write your experience with this provider..."
+                                value={reviewComment}
+                                onChange={(e) => setReviewComment(e.target.value)}
+                                className="spp-review-textarea"
+                              />
+                              <button
+                                type="submit"
+                                className="spp-book-btn"
+                                style={{ padding: '0 18px', height: 32 }}
+                                disabled={submittingReview}
+                              >
+                                {submittingReview ? 'Posting...' : 'Post Review'}
+                              </button>
+                            </form>
+                          )}
 
                           <div className="spp-reviews-list">
                             {reviews.length === 0 ? (
@@ -1373,34 +1499,111 @@ export default function ServiceProviderProfilePage() {
                                 No client reviews yet. Be the first to share your experience!
                               </p>
                             ) : (
-                              reviews.map((rev) => (
-                                <div key={rev.id} className="spp-review-card">
-                                  <img
-                                    src={rev.reviewer_avatar || userAvatarImg}
-                                    alt={rev.reviewer_name}
-                                    className="spp-review-avatar"
-                                  />
-                                  <div style={{ minWidth: 0, flex: 1 }}>
-                                    <div className="spp-review-author-row">
-                                      <span>{rev.reviewer_name}</span>
-                                      <span className="spp-review-stars">{'★'.repeat(rev.rating || 5)}</span>
-                                    </div>
-                                    <p className="spp-review-comment">{rev.comment}</p>
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 4 }}>
-                                      <span className="spp-review-date">{formatReviewTime(rev.created_at)}</span>
-                                      <button
-                                        type="button"
-                                        className={`spp-review-like-btn ${rev.is_liked ? 'liked' : ''}`}
-                                        disabled={likingReviewId === rev.id}
-                                        onClick={() => handleToggleLikeReview(rev)}
-                                      >
-                                        <FiThumbsUp size={12} />
-                                        <span>Like ({Number(rev.likes_count || 0)})</span>
-                                      </button>
+                              reviews.map((rev) => {
+                                const canEditThis = isMyReview(rev);
+                                const isEditingThis = editingReviewId === rev.id;
+                                const isEdited =
+                                  rev.updated_at &&
+                                  rev.created_at &&
+                                  new Date(rev.updated_at).getTime() - new Date(rev.created_at).getTime() > 5000;
+
+                                return (
+                                  <div key={rev.id} className="spp-review-card">
+                                    <img
+                                      src={rev.reviewer_avatar || buildInitialsAvatarDataUri(rev.reviewer_name)}
+                                      alt={rev.reviewer_name}
+                                      className="spp-review-avatar"
+                                      referrerPolicy="no-referrer"
+                                      onError={(e) => handleAvatarImageError(e, rev.reviewer_name)}
+                                    />
+                                    <div style={{ minWidth: 0, flex: 1 }}>
+                                      <div className="spp-review-author-row" style={{ justifyContent: 'space-between' }}>
+                                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                                          <span>{rev.reviewer_name}</span>
+                                          <span className="spp-review-stars">{'★'.repeat(rev.rating || 5)}</span>
+                                          {isEdited && <span className="spp-review-edited-tag">(Edited)</span>}
+                                        </div>
+                                        {canEditThis && !isEditingThis && (
+                                          <button
+                                            type="button"
+                                            className="spp-review-edit-btn"
+                                            onClick={() => startEditReview(rev)}
+                                          >
+                                            <FiEdit2 size={11} />
+                                            <span>Edit</span>
+                                          </button>
+                                        )}
+                                      </div>
+
+                                      {isEditingThis ? (
+                                        <form
+                                          onSubmit={(e) => handleSaveReviewEdit(e, rev.id)}
+                                          className="spp-review-edit-box"
+                                        >
+                                          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                                            <span style={{ fontSize: 12, fontWeight: 600 }}>Rating:</span>
+                                            {[1, 2, 3, 4, 5].map((num) => (
+                                              <button
+                                                key={num}
+                                                type="button"
+                                                onClick={() => setEditReviewRating(num)}
+                                                className="spp-rate-star-btn"
+                                                style={{
+                                                  width: 24,
+                                                  height: 24,
+                                                  background: editReviewRating >= num ? '#F59E0B' : '#E2E8F0',
+                                                }}
+                                              >
+                                                ★
+                                              </button>
+                                            ))}
+                                          </div>
+                                          <textarea
+                                            rows={2}
+                                            value={editReviewComment}
+                                            onChange={(e) => setEditReviewComment(e.target.value)}
+                                            className="spp-review-textarea"
+                                            placeholder="Update your review..."
+                                          />
+                                          <div style={{ display: 'flex', gap: 8 }}>
+                                            <button
+                                              type="submit"
+                                              className="spp-book-btn"
+                                              style={{ padding: '0 14px', height: 30 }}
+                                              disabled={savingReviewEdit}
+                                            >
+                                              {savingReviewEdit ? 'Saving...' : 'Save Review'}
+                                            </button>
+                                            <button
+                                              type="button"
+                                              className="spp-review-edit-btn"
+                                              onClick={cancelEditReview}
+                                              disabled={savingReviewEdit}
+                                            >
+                                              Cancel
+                                            </button>
+                                          </div>
+                                        </form>
+                                      ) : (
+                                        <p className="spp-review-comment">{rev.comment}</p>
+                                      )}
+
+                                      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 4 }}>
+                                        <span className="spp-review-date">{formatReviewTime(rev.created_at)}</span>
+                                        <button
+                                          type="button"
+                                          className={`spp-review-like-btn ${rev.is_liked ? 'liked' : ''}`}
+                                          disabled={likingReviewId === rev.id}
+                                          onClick={() => handleToggleLikeReview(rev)}
+                                        >
+                                          <FiThumbsUp size={12} />
+                                          <span>Like ({Number(rev.likes_count || 0)})</span>
+                                        </button>
+                                      </div>
                                     </div>
                                   </div>
-                                </div>
-                              ))
+                                );
+                              })
                             )}
                           </div>
                         </section>
@@ -1432,9 +1635,11 @@ export default function ServiceProviderProfilePage() {
                                 <div key={vis.id} className="spp-visitor-row">
                                   <div className="spp-visitor-left">
                                     <img
-                                      src={vis.visitor_avatar || userAvatarImg}
+                                      src={vis.visitor_avatar || buildInitialsAvatarDataUri(vis.visitor_name)}
                                       alt={vis.visitor_name}
                                       className="spp-visitor-avatar"
+                                      referrerPolicy="no-referrer"
+                                      onError={(e) => handleAvatarImageError(e, vis.visitor_name)}
                                     />
                                     <div style={{ minWidth: 0 }}>
                                       <strong style={{ fontSize: 13.5, color: '#140744', display: 'block' }}>

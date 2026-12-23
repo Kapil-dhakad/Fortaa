@@ -5,6 +5,7 @@ import { fetchUnreadCount } from '../../services/notification.service';
 import { fetchUnreadMessageCount } from '../../services/message.service';
 import { fetchCurrentUser } from '../../services/user.service';
 import { joinChat, getSocket } from '../../services/socket.service';
+import { handleAvatarImageError } from '../../utils/avatarFallback';
 import './UserNavigation.css';
 
 // Brand & icons
@@ -480,7 +481,13 @@ export default function UserHeader({
                 if (e.key === 'Enter' || e.key === ' ') setProfileMenuOpen((prev) => !prev);
               }}
             >
-              <img src={displayAvatar} alt="Profile" className="ud-user-pill-avatar" />
+              <img
+                src={displayAvatar}
+                alt="Profile"
+                className="ud-user-pill-avatar"
+                referrerPolicy="no-referrer"
+                onError={(e) => handleAvatarImageError(e, displayName)}
+              />
               <div className="ud-user-pill-info">
                 <span className="ud-user-pill-name">{displayName}</span>
                 <span className="ud-user-pill-role">{displayRole}</span>
@@ -493,7 +500,13 @@ export default function UserHeader({
             {profileMenuOpen && (
               <div className="ud-profile-dropdown" ref={profileDropdownRef}>
                 <div className="ud-profile-dropdown-user-block">
-                  <img src={displayAvatar} alt="" className="ud-profile-dropdown-avatar" />
+                  <img
+                    src={displayAvatar}
+                    alt=""
+                    className="ud-profile-dropdown-avatar"
+                    referrerPolicy="no-referrer"
+                    onError={(e) => handleAvatarImageError(e, displayName)}
+                  />
                   <div className="ud-profile-dropdown-meta">
                     <span className="ud-profile-dropdown-name">{displayName}</span>
                     <span className="ud-profile-dropdown-role">{displayRole}</span>
@@ -618,13 +631,25 @@ export default function UserHeader({
                 tabIndex={0}
                 title="Profile menu"
               >
-                <img src={displayAvatar} alt="Profile" className="ud-mob-avatar-img" />
+                <img
+                  src={displayAvatar}
+                  alt="Profile"
+                  className="ud-mob-avatar-img"
+                  referrerPolicy="no-referrer"
+                  onError={(e) => handleAvatarImageError(e, displayName)}
+                />
               </div>
 
               {profileMenuOpen && (
                 <div className="ud-profile-dropdown ud-profile-dropdown-mob" ref={mobProfileDropdownRef}>
                   <div className="ud-profile-dropdown-user-block">
-                    <img src={displayAvatar} alt="" className="ud-profile-dropdown-avatar" />
+                    <img
+                    src={displayAvatar}
+                    alt=""
+                    className="ud-profile-dropdown-avatar"
+                    referrerPolicy="no-referrer"
+                    onError={(e) => handleAvatarImageError(e, displayName)}
+                  />
                     <div className="ud-profile-dropdown-meta">
                       <span className="ud-profile-dropdown-name">{displayName}</span>
                       <span className="ud-profile-dropdown-role">{displayRole}</span>

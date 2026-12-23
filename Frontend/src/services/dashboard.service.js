@@ -585,15 +585,42 @@ export async function fetchMyServiceBookingsApi(userId) {
   return data.bookings || [];
 }
 
+export async function fetchLandingOverviewApi() {
+  try {
+    const res = await fetch(`${BASE_URL}/landing`);
+    const data = await parseJsonSafe(res);
+    if (!res.ok || !data?.success) {
+      throw new Error(data?.message || 'Failed to load landing data');
+    }
+    return data;
+  } catch (err) {
+    console.error('fetchLandingOverviewApi error:', err);
+    return null;
+  }
+}
+
 export async function addServiceReviewApi(providerId, payload) {
   const res = await fetch(`${BASE_URL}/service-providers/${providerId}/reviews`, {
     method: 'POST',
     headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(payload),
   });
-  const data = await res.json();
-  if (!res.ok || !data.success) {
-    throw new Error(data.message || 'Failed to submit review');
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to submit review (HTTP ${res.status})`);
+  }
+  return data;
+}
+
+export async function updateServiceReviewApi(reviewId, payload) {
+  const res = await fetch(`${BASE_URL}/services/reviews/${reviewId}`, {
+    method: 'PATCH',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to update review (HTTP ${res.status})`);
   }
   return data;
 }

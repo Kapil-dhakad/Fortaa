@@ -3,6 +3,7 @@ const router = express.Router();
 const { optionalAuth } = require('../middleware/auth.middleware');
 const {
   getDashboardOverview,
+  getLandingOverview,
   getPosts,
   createPost,
   votePoll,
@@ -52,6 +53,7 @@ const {
   getProviderBookings,
   updateServiceBookingStatus,
   addServiceReview,
+  updateServiceReview,
   toggleLikeServiceReview,
   deleteServiceReview,
   addPortfolioItem,
@@ -66,8 +68,9 @@ const {
   sendServiceChatMessage,
 } = require('../controller/serviceChat.controller');
 
-// Dashboard Overview / Stats
+// Dashboard Overview / Stats & Public Landing Data
 router.get('/overview', getDashboardOverview);
+router.get('/landing', getLandingOverview);
 
 // Posts
 router.get('/posts', getPosts);
@@ -100,6 +103,7 @@ router.get('/service-providers/:id', optionalAuth, getServiceProviderById);
 router.patch('/service-providers/:id', optionalAuth, updateServiceProvider);
 router.post('/service-providers/:id/follow', optionalAuth, toggleFollowServiceProvider);
 router.post('/service-providers/:id/reviews', optionalAuth, addServiceReview);
+router.patch('/services/reviews/:reviewId', optionalAuth, updateServiceReview);
 router.post('/services/reviews/:reviewId/like', optionalAuth, toggleLikeServiceReview);
 router.delete('/services/reviews/:reviewId', optionalAuth, deleteServiceReview);
 router.post('/service-providers/:id/portfolio', optionalAuth, addPortfolioItem);

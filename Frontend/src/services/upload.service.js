@@ -76,10 +76,10 @@ async function compressImageBeforeUpload(file, folder = 'images') {
   return file;
 }
 
-async function handleUploadResponse(response, defaultErrorMsg = 'Upload failed') {
+async function handleUploadResponse(response, defaultErrorMsg = 'Upload failed', maxLimitLabel = '25MB') {
   if (!response.ok) {
     if (response.status === 413) {
-      throw new Error('File size is too large (Maximum allowed is 25MB).');
+      throw new Error(`File size is too large (Maximum allowed is ${maxLimitLabel}).`);
     }
     const text = await response.text();
     try {
@@ -101,7 +101,7 @@ async function handleUploadResponse(response, defaultErrorMsg = 'Upload failed')
  * @param {string} folder - Destination subfolder (e.g. 'avatars', 'posts', 'products', 'companies')
  * @returns {Promise<string|null>} S3 public image URL or null
  */
-export async function uploadSingleImage(file, folder = 'images') {
+export async function uploadSingleImage(file, folder = 'images', options = {}) {
   if (!file) return null;
 
   // const toastId = toast.loading('Uploading image...');
@@ -115,12 +115,13 @@ export async function uploadSingleImage(file, folder = 'images') {
       body: formData,
     });
 
-    const data = await handleUploadResponse(response, 'Image upload failed');
+    const data = await handleUploadResponse(response, 'Image upload failed', '25MB');
 
     // toast.success('Image uploaded successfully!', { id: toastId });
     return data.url;
   } catch (error) {
     console.error('[uploadSingleImage error]:', error);
+    if (options?.throwOnError) throw error;
     return null;
   }
 }
@@ -128,10 +129,10 @@ export async function uploadSingleImage(file, folder = 'images') {
 /**
  * Upload single video to S3 via backend
  * @param {File} file - The file object from <input type="file" />
- * @param {string} folder - Destination subfolder (e.g. 'videos', 'posts')
+ * @param {string} folder - Destination subfolder (e.g. 'videos', 'posts', 'stories')
  * @returns {Promise<string|null>} S3 public video URL or null
  */
-export async function uploadSingleVideo(file, folder = 'videos') {
+export async function uploadSingleVideo(file, folder = 'videos', options = {}) {
   if (!file) return null;
 
   // const toastId = toast.loading('Uploading video (this may take a few moments)...');
@@ -144,12 +145,13 @@ export async function uploadSingleVideo(file, folder = 'videos') {
       body: formData,
     });
 
-    const data = await handleUploadResponse(response, 'Video upload failed');
+    const data = await handleUploadResponse(response, 'Video upload failed', '100MB');
 
     // toast.success('Video uploaded successfully! 🎬', { id: toastId });
     return data.url;
   } catch (error) {
     console.error('[uploadSingleVideo error]:', error);
+    if (options?.throwOnError) throw error;
     return null;
   }
 }

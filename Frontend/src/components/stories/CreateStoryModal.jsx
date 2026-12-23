@@ -37,6 +37,7 @@ export default function CreateStoryModal({
   const [pollOption2, setPollOption2] = useState('No ❄️');
 
   const [uploading, setUploading] = useState(false);
+  const [storyError, setStoryError] = useState('');
   const fileInputRef = useRef(null);
 
   // Pause all background feed videos when create story modal is open
@@ -61,21 +62,33 @@ export default function CreateStoryModal({
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setStoryError('');
 
     const isImg =
       (file.type && file.type.startsWith('image/')) ||
       /\.(jpe?g|png|webp|gif|svg|heic|heif|avif|bmp)$/i.test(file.name || '');
     const isVid =
       (file.type && file.type.startsWith('video/')) ||
-      /\.(mp4|webm|mov|mkv|avi|3gp)$/i.test(file.name || '');
+      /\.(mp4|m4v|webm|mov|mkv|avi|3gp|3gpp|mpeg|mpg|ogv)$/i.test(file.name || '');
 
     if (activeTab === 'photo' && !isImg) {
-      toast.error('Please select an image file');
+      const msg = 'Please select an image file';
+      setStoryError(msg);
+      toast.error(msg);
       e.target.value = '';
       return;
     }
     if (activeTab === 'video' && !isVid) {
-      toast.error('Please select a video file');
+      const msg = 'Please select a valid video file (MP4, MOV, WebM, MKV, AVI, 3GP)';
+      setStoryError(msg);
+      toast.error(msg);
+      e.target.value = '';
+      return;
+    }
+    if (activeTab === 'video' && file.size > 100 * 1024 * 1024) {
+      const msg = 'Video size should not exceed 100MB';
+      setStoryError(msg);
+      toast.error(msg);
       e.target.value = '';
       return;
     }
@@ -96,6 +109,7 @@ export default function CreateStoryModal({
     setPollOption1('Yes 🔥');
     setPollOption2('No ❄️');
     setSelectedGradient(GRADIENT_PRESETS[0].value);
+    setStoryError('');
     setUploading(false);
   };
 
@@ -106,30 +120,41 @@ export default function CreateStoryModal({
 
   // Publish Story
   const handlePublish = async () => {
-    const userId = Number(currentUser?.id || 13);
+    setStoryError('');
+    const userId = Number(currentUser?.id || currentUser?._id || 13);
     if (!userId) {
-      toast.error('Please sign in to post a story');
+      const msg = 'Please sign in to post a story';
+      setStoryError(msg);
+      toast.error(msg);
       return;
     }
 
     // Validation
     if (activeTab === 'photo' || activeTab === 'video') {
       if (!mediaFile && !mediaPreview) {
-        toast.error(`Please select a ${activeTab} to publish`);
+        const msg = `Please select a ${activeTab} to publish`;
+        setStoryError(msg);
+        toast.error(msg);
         return;
       }
     } else if (activeTab === 'text') {
       if (!textContent.trim()) {
-        toast.error('Please write something for your text story');
+        const msg = 'Please write something for your text story';
+        setStoryError(msg);
+        toast.error(msg);
         return;
       }
     } else if (activeTab === 'poll') {
       if (!pollQuestion.trim()) {
-        toast.error('Please enter a question for your poll story');
+        const msg = 'Please enter a question for your poll story';
+        setStoryError(msg);
+        toast.error(msg);
         return;
       }
       if (!pollOption1.trim() || !pollOption2.trim()) {
-        toast.error('Please provide both poll options');
+        const msg = 'Please provide both poll options';
+        setStoryError(msg);
+        toast.error(msg);
         return;
       }
     }
@@ -140,18 +165,14 @@ export default function CreateStoryModal({
       let uploadedUrl = null;
 
       if (activeTab === 'photo' && mediaFile) {
-        uploadedUrl = await uploadSingleImage(mediaFile, 'stories');
+        uploadedUrl = await uploadSingleImage(mediaFile, 'stories', { throwOnError: true });
         if (!uploadedUrl) {
-          toast.error('Image upload failed. Please try again.');
-          setUploading(false);
-          return;
+          throw new Error('Image upload failed. Please try again.');
         }
       } else if (activeTab === 'video' && mediaFile) {
-        uploadedUrl = await uploadSingleVideo(mediaFile, 'stories');
+        uploadedUrl = await uploadSingleVideo(mediaFile, 'stories', { throwOnError: true });
         if (!uploadedUrl) {
-          toast.error('Video upload failed. Please try again.');
-          setUploading(false);
-          return;
+          throw new Error('Video upload failed. Please try again.');
         }
       }
 
@@ -183,11 +204,15 @@ export default function CreateStoryModal({
         onStoryCreated?.(res.story);
         handleClose();
       } else {
-        toast.error(res?.message || 'Failed to post story');
+        const msg = res?.message || 'Failed to post story';
+        setStoryError(msg);
+        toast.error(msg);
       }
     } catch (err) {
       console.error('Publish story error:', err);
-      toast.error('Error publishing story. Please try again.');
+      const msg = err?.message || 'Error publishing story. Please try again.';
+      setStoryError(msg);
+      toast.error(msg);
     } finally {
       setUploading(false);
     }
@@ -344,7 +369,11 @@ export default function CreateStoryModal({
               <input
                 ref={fileInputRef}
                 type="file"
-                accept={activeTab === 'photo' ? 'image/*' : 'video/*'}
+                accept={
+                  activeTab === 'photo'
+                    ? 'image/*'
+                    : 'video/mp4,video/webm,video/quicktime,video/x-msvideo,video/x-matroska,video/3gpp,.mp4,.m4v,.mov,.webm,.mkv,.avi,.3gp,video/*'
+                }
                 style={{ display: 'none' }}
                 onChange={handleFileChange}
               />
@@ -455,6 +484,24 @@ export default function CreateStoryModal({
             )}
           </div>
         </div>
+
+        {storyError && (
+          <div
+            role="alert"
+            style={{
+              margin: '0 20px 10px',
+              padding: '9px 12px',
+              borderRadius: '8px',
+              background: '#FEF2F2',
+              border: '1px solid #FECACA',
+              color: '#B91C1C',
+              fontSize: '12.5px',
+              fontWeight: 600,
+            }}
+          >
+            {storyError}
+          </div>
+        )}
 
         {/* Footer Actions */}
         <div className="csm-footer">

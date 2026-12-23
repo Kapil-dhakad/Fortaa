@@ -1075,3 +1075,71 @@
     grid-template-columns: 1fr;
   }
 }
+
+.spp-review-feedback {
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.spp-review-feedback.error {
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  color: #B91C1C;
+}
+
+.spp-review-feedback.success {
+  background: #ECFDF5;
+  border: 1px solid #A7F3D0;
+  color: #065F46;
+}
+
+.spp-already-reviewed-box {
+  background: #F6F4FF;
+  border: 1px solid #DDD6FE;
+  border-radius: 10px;
+  padding: 11px 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: #2E0362;
+  font-weight: 600;
+}
+
+.spp-review-edit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid #C4B5FD;
+  background: #FFFFFF;
+  color: #5B21B6;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.spp-review-edit-btn:hover {
+  background: #F5F3FF;
+  border-color: #8B5CF6;
+}
+
+.spp-review-edited-tag {
+  font-size: 10.5px;
+  color: #6B7280;
+  font-weight: 600;
+}
+
+.spp-review-edit-box {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

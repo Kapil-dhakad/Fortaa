@@ -1024,6 +1024,7 @@ export default function UserDashboard() {
   };
   const [isJoinGroupModalOpen, setIsJoinGroupModalOpen] = useState(false);
   const [submittingPost, setSubmittingPost] = useState(false);
+  const [postUploadError, setPostUploadError] = useState('');
   const [postImageFile, setPostImageFile] = useState(null);
   const [postImagePreview, setPostImagePreview] = useState(null);
   const [postVideoFile, setPostVideoFile] = useState(null);
@@ -1253,6 +1254,7 @@ export default function UserDashboard() {
   const handlePhotoSelect = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setPostUploadError('');
     setPostImageFile(file);
     setPostImagePreview(URL.createObjectURL(file));
     setPostVideoFile(null);
@@ -1264,8 +1266,11 @@ export default function UserDashboard() {
   const handleVideoSelect = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setPostUploadError('');
     if (file.size > 100 * 1024 * 1024) {
-      toast.error('Video size should not exceed 100MB');
+      const msg = 'Video size should not exceed 100MB';
+      setPostUploadError(msg);
+      toast.error(msg);
       e.target.value = '';
       return;
     }
@@ -1279,14 +1284,17 @@ export default function UserDashboard() {
   const isPostVideo = (p) => {
     if (!p) return false;
     if (p.media_type === 'video' || p.video_url) return true;
-    if (p.image_url && /\.(mp4|webm|mov|mkv|avi)(\?.*)?$/i.test(p.image_url)) return true;
+    if (p.image_url && /\.(mp4|m4v|webm|mov|mkv|avi|3gp)(\?.*)?$/i.test(p.image_url)) return true;
     return false;
   };
 
   // Submit Post to Backend (supports description only, photo/video only, or interactive poll)
   const handleCreatePost = async () => {
+    setPostUploadError('');
     if (!postText.trim() && !postImageFile && !postVideoFile && !showPollCreator) {
-      toast.error('Please add text, a photo, a video, or a poll for your post');
+      const msg = 'Please add text, a photo, a video, or a poll for your post';
+      setPostUploadError(msg);
+      toast.error(msg);
       return;
     }
 
@@ -1295,11 +1303,15 @@ export default function UserDashboard() {
       const q = (pollQuestion || postText).trim();
       const validOptions = pollOptions.map((o) => o.trim()).filter(Boolean);
       if (!q) {
-        toast.error('Please enter a question for your poll');
+        const msg = 'Please enter a question for your poll';
+        setPostUploadError(msg);
+        toast.error(msg);
         return;
       }
       if (validOptions.length < 2) {
-        toast.error('Please provide at least 2 options for your poll');
+        const msg = 'Please provide at least 2 options for your poll';
+        setPostUploadError(msg);
+        toast.error(msg);
         return;
       }
       pollPayload = {
@@ -1316,18 +1328,14 @@ export default function UserDashboard() {
       let uploadedVideoUrl = null;
 
       if (postImageFile) {
-        uploadedImageUrl = await uploadSingleImage(postImageFile, 'posts');
+        uploadedImageUrl = await uploadSingleImage(postImageFile, 'posts', { throwOnError: true });
         if (!uploadedImageUrl) {
-          toast.error('Image upload failed. Please try again.');
-          setSubmittingPost(false);
-          return;
+          throw new Error('Image upload failed. Please try again.');
         }
       } else if (postVideoFile) {
-        uploadedVideoUrl = await uploadSingleVideo(postVideoFile, 'posts');
+        uploadedVideoUrl = await uploadSingleVideo(postVideoFile, 'posts', { throwOnError: true });
         if (!uploadedVideoUrl) {
-          toast.error('Video upload failed. Please try again.');
-          setSubmittingPost(false);
-          return;
+          throw new Error('Video upload failed. Please try again.');
         }
       }
 
@@ -1350,6 +1358,7 @@ export default function UserDashboard() {
       setPostImagePreview(null);
       setPostVideoFile(null);
       setPostVideoPreview(null);
+      setPostUploadError('');
       setShowPollCreator(false);
       setPollQuestion('');
       setPollOptions(['', '']);
@@ -1366,7 +1375,9 @@ export default function UserDashboard() {
           : 'Post published successfully!'
       );
     } catch (err) {
-      toast.error(err.message || 'Failed to publish post');
+      const msg = err.message || 'Failed to publish post';
+      setPostUploadError(msg);
+      toast.error(msg);
     } finally {
       setSubmittingPost(false);
     }
@@ -1760,6 +1771,24 @@ export default function UserDashboard() {
                     >
                       ✕
                     </button>
+                  </div>
+                )}
+
+                {postUploadError && (
+                  <div
+                    role="alert"
+                    style={{
+                      margin: '8px 0 4px 50px',
+                      padding: '8px 12px',
+                      borderRadius: '8px',
+                      background: '#FEF2F2',
+                      border: '1px solid #FECACA',
+                      color: '#B91C1C',
+                      fontSize: '12.5px',
+                      fontWeight: 600,
+                    }}
+                  >
+                    {postUploadError}
                   </div>
                 )}
 
@@ -2492,6 +2521,24 @@ export default function UserDashboard() {
               </div>
             )}
 
+            {postUploadError && (
+              <div
+                role="alert"
+                style={{
+                  margin: '8px 0 4px',
+                  padding: '8px 10px',
+                  borderRadius: '8px',
+                  background: '#FEF2F2',
+                  border: '1px solid #FECACA',
+                  color: '#B91C1C',
+                  fontSize: '12px',
+                  fontWeight: 600,
+                }}
+              >
+                {postUploadError}
+              </div>
+            )}
+
             <div className="ud-mob-cp-pills">
               <button type="button" className={`ud-mob-cp-pill ${postImagePreview ? 'active' : ''}`} onClick={() => photoInputRef.current?.click()}>
                 <FiImage size={14} />
@@ -3000,7 +3047,7 @@ export default function UserDashboard() {
       <input
         type="file"
         ref={videoInputRef}
-        accept="video/mp4,video/webm,video/quicktime,video/x-msvideo,video/x-matroska,video/*"
+        accept="video/mp4,video/webm,video/quicktime,video/x-msvideo,video/x-matroska,video/3gpp,.mp4,.m4v,.mov,.webm,.mkv,.avi,.3gp,video/*"
         style={{ display: 'none' }}
         onChange={handleVideoSelect}
       />
@@ -3183,6 +3230,24 @@ export default function UserDashboard() {
                 </div>
               </div>
             </div>
+
+            {postUploadError && (
+              <div
+                role="alert"
+                style={{
+                  margin: '0 20px 10px',
+                  padding: '9px 12px',
+                  borderRadius: '8px',
+                  background: '#FEF2F2',
+                  border: '1px solid #FECACA',
+                  color: '#B91C1C',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                }}
+              >
+                {postUploadError}
+              </div>
+            )}
 
             {/* Footer Actions */}
             <div className="ud-cpm-footer">

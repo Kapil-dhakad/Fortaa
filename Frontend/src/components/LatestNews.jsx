@@ -1,57 +1,19 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import iconNetwork from '../assets/figma/icon_network.png';
 import iconRightArrow from '../assets/figma/icon_right_arrow.png';
 import newsMeeting from '../assets/figma/news_meeting.png';
-import priyaSharma from '../assets/figma/priya_sharma.png';
+import { EDITORIAL_ARTICLES } from '../data/resourcesData';
+import { buildInitialsAvatarDataUri, handleAvatarImageError } from '../utils/avatarFallback';
 import './LatestNews.css';
 
-const newsArticles = [
-  {
-    slug: 'understanding-direct-selling-landscape',
-    category: 'Industry Insights',
-    title: 'Understanding the changing direct-selling landscape',
-    date: '12 Nov 2026',
-  },
-  {
-    slug: 'modern-network-marketing-trends',
-    category: 'Business Trends',
-    title: 'Emerging trends shaping modern network marketing',
-    date: '03 Nov 2026',
-  },
-  {
-    slug: 'digital-service-ecosystem-growth',
-    category: 'Service Updates',
-    title: 'New service launches and industry developments',
-    date: '05 Nov 2026',
-  },
-];
-
-const eventsList = [
-  {
-    date: '20',
-    month: 'DEC',
-    title: 'Leadership Summit',
-    location: 'Online',
-    btnLabel: 'Register',
-  },
-  {
-    date: '27',
-    month: 'DEC',
-    title: 'Industry Networking Meet',
-    location: 'New Delhi',
-    btnLabel: 'View Event',
-  },
-  {
-    date: '05',
-    month: 'JAN',
-    title: 'Business Growth Workshop',
-    location: 'Online',
-    btnLabel: 'View Event',
-  },
-];
-
-export default function LatestNews() {
+export default function LatestNews({ stories = [], events = [], loading = false }) {
   const navigate = useNavigate();
+  const [activeStoryIdx, setActiveStoryIdx] = useState(0);
+
+  const newsArticles = EDITORIAL_ARTICLES.slice(0, 3);
+  const safeStoryIdx = stories.length > 0 ? activeStoryIdx % stories.length : 0;
+  const currentStory = stories[safeStoryIdx] || null;
 
   const handleOpenRoute = (route) => {
     navigate(route);
@@ -71,8 +33,8 @@ export default function LatestNews() {
           </div>
 
           <div className="figma-news-cards-row">
-            {newsArticles.map((art, idx) => (
-              <div key={idx} className="figma-article-card">
+            {newsArticles.map((art) => (
+              <div key={art.slug} className="figma-article-card">
                 <div className="figma-article-thumb-box">
                   <img src={newsMeeting} alt={art.title} className="figma-article-img" />
                 </div>
@@ -104,39 +66,63 @@ export default function LatestNews() {
             </div>
             <h2 className="figma-growth-main-title">Stories of Growth</h2>
             <p className="figma-growth-sub-desc">
-              Real experiences, business journeys and lessons from professionals across the industry.
+              Real experiences, reviews and member journeys from professionals on Fortaa.
             </p>
           </div>
 
           <div className="figma-growth-card-container">
-            <div className="figma-growth-testimonial-box">
-              <div className="figma-growth-avatar-wrap">
-                <img src={priyaSharma} alt="Priya Sharma" />
+            {loading && !currentStory ? (
+              <div className="figma-growth-testimonial-box" style={{ justifyContent: 'center', minHeight: 110 }}>
+                <span style={{ fontSize: 12.5, color: '#64748B', fontWeight: 600 }}>
+                  Loading member stories...
+                </span>
               </div>
-              <div className="figma-growth-quote-info">
-                <p className="figma-growth-quote">
-                  &ldquo;FORTAA helped me connect with the right people and grow my business step by step.&rdquo;
+            ) : !currentStory ? (
+              <div className="figma-growth-testimonial-box" style={{ justifyContent: 'center', minHeight: 110 }}>
+                <p className="figma-growth-quote" style={{ margin: 0 }}>
+                  No verified member stories or reviews shared yet.
                 </p>
-                <h4 className="figma-growth-author-name">Priya Sharma</h4>
-                <span className="figma-growth-author-role">Team Leader</span>
               </div>
-            </div>
+            ) : (
+              <div className="figma-growth-testimonial-box">
+                <div className="figma-growth-avatar-wrap">
+                  <img
+                    src={currentStory.avatarUrl || buildInitialsAvatarDataUri(currentStory.author)}
+                    alt={currentStory.author}
+                    referrerPolicy="no-referrer"
+                    onError={(e) => handleAvatarImageError(e, currentStory.author)}
+                  />
+                </div>
+                <div className="figma-growth-quote-info">
+                  <p className="figma-growth-quote">&ldquo;{currentStory.quote}&rdquo;</p>
+                  <h4 className="figma-growth-author-name">{currentStory.author}</h4>
+                  <span className="figma-growth-author-role">{currentStory.role}</span>
+                </div>
+              </div>
+            )}
 
             <button
               type="button"
               onClick={() => handleOpenRoute('/success-stories')}
               className="figma-btn-success-story"
             >
-              <span>Read Success Story</span>
+              <span>Read Success Stories</span>
               <img src={iconRightArrow} alt="" />
             </button>
 
-            <div className="figma-growth-dots">
-              <span className="growth-dot active" />
-              <span className="growth-dot" />
-              <span className="growth-dot" />
-              <span className="growth-dot" />
-            </div>
+            {stories.length > 1 && (
+              <div className="figma-growth-dots">
+                {stories.slice(0, 6).map((st, idx) => (
+                  <span
+                    key={st.id}
+                    onClick={() => setActiveStoryIdx(idx)}
+                    className={`growth-dot ${safeStoryIdx === idx ? 'active' : ''}`}
+                    style={{ cursor: 'pointer' }}
+                    title={st.author}
+                  />
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
@@ -164,31 +150,45 @@ export default function LatestNews() {
           </div>
 
           <div className="figma-events-cards-container">
-            {eventsList.map((ev, idx) => (
-              <div key={idx} className="figma-growth-event-card">
-                <div className="figma-event-date-badge">
-                  <span className="event-date-num">{ev.date}</span>
-                  <span className="event-date-month">{ev.month}</span>
-                </div>
-
-                <div className="figma-event-info-col">
-                  <h5 className="figma-event-name">{ev.title}</h5>
-                  <span className="figma-event-location">
-                    <span className="event-loc-circle" />
-                    {ev.location}
-                  </span>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => handleOpenRoute('/events')}
-                  className="figma-event-action-pill"
-                >
-                  <span>{ev.btnLabel}</span>
-                  <img src={iconRightArrow} alt="" />
-                </button>
+            {loading && events.length === 0 ? (
+              <div className="figma-growth-event-card" style={{ justifyContent: 'center' }}>
+                <span style={{ fontSize: 12.5, color: '#64748B', fontWeight: 600 }}>
+                  Loading upcoming events...
+                </span>
               </div>
-            ))}
+            ) : events.length === 0 ? (
+              <div className="figma-growth-event-card" style={{ justifyContent: 'center' }}>
+                <span style={{ fontSize: 12.5, color: '#64748B' }}>
+                  No upcoming events scheduled right now.
+                </span>
+              </div>
+            ) : (
+              events.slice(0, 3).map((ev) => (
+                <div key={ev.id} className="figma-growth-event-card">
+                  <div className="figma-event-date-badge">
+                    <span className="event-date-num">{ev.date}</span>
+                    <span className="event-date-month">{ev.month}</span>
+                  </div>
+
+                  <div className="figma-event-info-col">
+                    <h5 className="figma-event-name">{ev.title}</h5>
+                    <span className="figma-event-location">
+                      <span className="event-loc-circle" />
+                      {ev.type || 'Online'}
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleOpenRoute('/events')}
+                    className="figma-event-action-pill"
+                  >
+                    <span>View Event</span>
+                    <img src={iconRightArrow} alt="" />
+                  </button>
+                </div>
+              ))
+            )}
           </div>
         </div>
       </div>

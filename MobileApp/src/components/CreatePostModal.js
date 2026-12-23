@@ -43,6 +43,7 @@ export default function CreatePostModal({
   const [postText, setPostText] = useState('');
   const [mediaUri, setMediaUri] = useState(null);
   const [mediaType, setMediaType] = useState(null); // 'image' | 'video'
+  const [mediaMeta, setMediaMeta] = useState(null);
   const [tags, setTags] = useState('');
   const [showTagsInput, setShowTagsInput] = useState(false);
   const [visibility, setVisibility] = useState('Anyone');
@@ -100,8 +101,14 @@ export default function CreatePostModal({
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
-        setMediaUri(result.assets[0].uri);
+        const asset = result.assets[0];
+        setMediaUri(asset.uri);
         setMediaType('image');
+        setMediaMeta({
+          fileName: asset.fileName || null,
+          mimeType: asset.mimeType || null,
+          fileSize: asset.fileSize || null,
+        });
         setIsPollOpen(false);
       }
     } catch (err) {
@@ -122,13 +129,23 @@ export default function CreatePostModal({
       }
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['videos'],
-        allowsEditing: Platform.OS !== 'web',
+        allowsEditing: false,
         quality: 0.85,
       });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
-        setMediaUri(result.assets[0].uri);
+        const asset = result.assets[0];
+        if (asset.fileSize && asset.fileSize > 100 * 1024 * 1024) {
+          showAlert('Video Too Large', 'Please pick a video smaller than 100MB.');
+          return;
+        }
+        setMediaUri(asset.uri);
         setMediaType('video');
+        setMediaMeta({
+          fileName: asset.fileName || null,
+          mimeType: asset.mimeType || null,
+          fileSize: asset.fileSize || null,
+        });
         setIsPollOpen(false);
       }
     } catch (err) {
@@ -198,8 +215,22 @@ export default function CreatePostModal({
 
       let uploadedUrl = null;
       if (mediaUri) {
-        uploadedUrl = await uploadMediaApi(mediaUri, mediaType === 'video');
-        if (mediaType === 'video' && (!uploadedUrl || uploadedUrl.startsWith('file:///'))) {
+        try {
+          uploadedUrl = await uploadMediaApi(
+            mediaUri,
+            mediaType === 'video',
+            'posts',
+            mediaMeta,
+            { throwOnError: true }
+          );
+        } catch (uploadErr) {
+          showAlert(
+            mediaType === 'video' ? 'Video Upload Error' : 'Image Upload Error',
+            uploadErr?.message || 'Could not upload media to the server. Please try again.'
+          );
+          return;
+        }
+        if (mediaType === 'video' && (!uploadedUrl || !String(uploadedUrl).startsWith('http'))) {
           showAlert(
             'Video Upload Error',
             'Could not upload video to the server. Please check internet connection and try again.'
@@ -240,6 +271,7 @@ export default function CreatePostModal({
     setPostText('');
     setMediaUri(null);
     setMediaType(null);
+    setMediaMeta(null);
     setTags('');
     setShowTagsInput(false);
     setIsPollOpen(false);

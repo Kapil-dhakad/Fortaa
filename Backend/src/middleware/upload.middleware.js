@@ -133,12 +133,21 @@ const videoFileFilter = (req, file, cb) => {
     'video/ogg',
     'video/3gpp',
     'video/mpeg',
+    'video/x-m4v',
   ];
 
-  if (allowedMimeTypes.includes(file.mimetype) || (file.mimetype && file.mimetype.startsWith('video/'))) {
+  const mime = String(file.mimetype || '').toLowerCase();
+  const hasVideoExt = /\.(mp4|m4v|webm|mov|avi|mkv|3gp|3gpp|mpeg|mpg|ogv)$/i.test(file.originalname || '');
+
+  if (
+    allowedMimeTypes.includes(mime) ||
+    mime.startsWith('video/') ||
+    ((!mime || mime === 'application/octet-stream') && hasVideoExt) ||
+    hasVideoExt
+  ) {
     cb(null, true);
   } else {
-    cb(new Error('Invalid file format. Only MP4, WebM, MOV, and AVI videos are allowed!'), false);
+    cb(new Error('Invalid file format. Only MP4, WebM, MOV, MKV, 3GP, and AVI videos are allowed!'), false);
   }
 };
 

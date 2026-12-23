@@ -3,60 +3,21 @@ import { useNavigate } from 'react-router-dom';
 import iconNetwork from '../assets/figma/icon_network.png';
 import iconRightArrow from '../assets/figma/icon_right_arrow.png';
 import handshakeBusiness from '../assets/figma/handshake_business.jpg';
-import alexMorgan from '../assets/figma/alex_morgan.png';
-import priyaSharma from '../assets/figma/priya_sharma.png';
 import megaphoneGrowth3d from '../assets/figma/megaphone_growth_3d.png';
-import prodHealth from '../assets/figma/prod_health.png';
-import prodBeauty from '../assets/figma/prod_beauty.png';
-import prodLifestyle from '../assets/figma/prod_lifestyle.png';
-import prodHome from '../assets/figma/prod_home.png';
-import prodNutrition from '../assets/figma/prod_nutrition.png';
 import iconCatMedical from '../assets/figma/icon_cat_medical.png';
-import iconCatBeauty from '../assets/figma/icon_cat_beauty.png';
-import iconCatLifestyle from '../assets/figma/icon_cat_lifestyle.png';
-import iconCatHome from '../assets/figma/icon_cat_home.png';
-import iconCatNutrition from '../assets/figma/icon_cat_nutrition.png';
+import { buildInitialsAvatarDataUri, handleAvatarImageError } from '../utils/avatarFallback';
 import './BusinessOpportunity.css';
 
-const leadersData = [
-  {
-    name: 'Alex Morgan',
-    role: 'Business Leader',
-    exp: '10+ Years Industry Experience',
-    avatar: alexMorgan,
-  },
-  {
-    name: 'Neha Gupta',
-    role: 'Senior Network Director',
-    exp: '8+ Years Industry Experience',
-    avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=400&q=80',
-  },
-  {
-    name: 'Vikram Yadav',
-    role: 'Global Expansion Ambassador',
-    exp: '12+ Years Industry Experience',
-    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80',
-  },
-  {
-    name: 'Priya Sharma',
-    role: 'Direct Sales Strategist & Mentor',
-    exp: '7+ Years Industry Experience',
-    avatar: priyaSharma,
-  },
-];
-
-const serviceCategories = [
-  { label: 'Health & Wellness Consulting', image: prodHealth, icon: iconCatMedical, active: false },
-  { label: 'Beauty & Personal Care', image: prodBeauty, icon: iconCatBeauty, active: true },
-  { label: 'Lifestyle & Travel Advisory', image: prodLifestyle, icon: iconCatLifestyle, active: false },
-  { label: 'Home & Consumer Services', image: prodHome, icon: iconCatHome, active: false },
-  { label: 'Nutrition & Diet Consulting', image: prodNutrition, icon: iconCatNutrition, active: false },
-];
-
-export default function BusinessOpportunity() {
+export default function BusinessOpportunity({
+  opportunities = [],
+  leaders = [],
+  services = [],
+  loading = false,
+}) {
   const navigate = useNavigate();
   const productsScrollRef = useRef(null);
   const [activeLeaderIdx, setActiveLeaderIdx] = useState(0);
+  const [activeOppIdx, setActiveOppIdx] = useState(0);
 
   useEffect(() => {
     if (productsScrollRef.current) {
@@ -64,12 +25,17 @@ export default function BusinessOpportunity() {
     }
   }, []);
 
+  const safeLeaderIdx = leaders.length > 0 ? activeLeaderIdx % leaders.length : 0;
+  const safeOppIdx = opportunities.length > 0 ? activeOppIdx % opportunities.length : 0;
+
   const handlePrevLeader = () => {
-    setActiveLeaderIdx((prev) => (prev === 0 ? leadersData.length - 1 : prev - 1));
+    if (leaders.length === 0) return;
+    setActiveLeaderIdx((prev) => (prev === 0 ? leaders.length - 1 : prev - 1));
   };
 
   const handleNextLeader = () => {
-    setActiveLeaderIdx((prev) => (prev === leadersData.length - 1 ? 0 : prev + 1));
+    if (leaders.length === 0) return;
+    setActiveLeaderIdx((prev) => (prev === leaders.length - 1 ? 0 : prev + 1));
   };
 
   const scrollProductsNext = () => {
@@ -84,11 +50,19 @@ export default function BusinessOpportunity() {
     }
   };
 
-  const currentLeader = leadersData[activeLeaderIdx];
+  const currentLeader = leaders[safeLeaderIdx] || null;
+  const currentOpp = opportunities[safeOppIdx] || null;
 
-  const handleAction = () => {
-    navigate('/login');
-  };
+  const oppChecklist = currentOpp
+    ? Array.isArray(currentOpp.highlights) && currentOpp.highlights.length > 0
+      ? currentOpp.highlights.slice(0, 4)
+      : [
+          currentOpp.host_name ? `Host: ${currentOpp.host_name}` : 'Verified Host',
+          currentOpp.price || (currentOpp.is_free ? 'Free Entry' : 'Direct Opportunity'),
+          currentOpp.duration || 'Flexible Schedule',
+          currentOpp.eligibility || 'Open to All',
+        ]
+    : [];
 
   return (
     <section className="figma-mid-sections-wrap">
@@ -103,76 +77,109 @@ export default function BusinessOpportunity() {
             </div>
             <h2 className="figma-box-title">Find Your Next Business Opportunity</h2>
             <p className="figma-box-subtitle">
-              Browse opportunities from businesses looking to connect with distributors,
-              partners and entrepreneurs.
+              Browse live opportunities shared by businesses, leaders and hosts on Fortaa.
             </p>
           </div>
 
-          <div className="figma-opp-inner-card">
-            <div className="figma-opp-img-wrap">
-              <img src={handshakeBusiness} alt="Business Opportunity" />
-              <span className="figma-hot-badge">Hot Opportunities</span>
+          {loading && !currentOpp ? (
+            <div className="figma-opp-inner-card" style={{ justifyContent: 'center', minHeight: 200 }}>
+              <span style={{ color: '#64748B', fontSize: 13, fontWeight: 600 }}>
+                Loading live opportunities...
+              </span>
             </div>
-
-            <div className="figma-opp-info-wrap">
-              <div className="figma-opp-tags-line">
-                <span className="figma-opp-tag">
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#000" strokeWidth="2">
-                    <circle cx="12" cy="12" r="10" />
-                    <path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-                  </svg>
-                  Online
-                </span>
-                <span className="figma-opp-tag">
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#000" strokeWidth="2">
-                    <path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
-                  </svg>
-                  Direct selling
+          ) : !currentOpp ? (
+            <div className="figma-opp-inner-card" style={{ flexDirection: 'column', gap: 12, padding: 20 }}>
+              <h3 className="figma-opp-heading" style={{ margin: 0 }}>No Active Opportunities Yet</h3>
+              <p style={{ margin: 0, fontSize: 13, color: '#64748B' }}>
+                Join Fortaa to publish or apply for upcoming business opportunities.
+              </p>
+              <button
+                type="button"
+                onClick={() => navigate('/opportunities')}
+                className="figma-btn-purple figma-action-btn"
+              >
+                <span>Browse Opportunities</span>
+                <img src={iconRightArrow} alt="" />
+              </button>
+            </div>
+          ) : (
+            <div className="figma-opp-inner-card">
+              <div className="figma-opp-img-wrap">
+                <img
+                  src={currentOpp.image_url || handshakeBusiness}
+                  alt={currentOpp.title}
+                  referrerPolicy="no-referrer"
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = handshakeBusiness;
+                  }}
+                />
+                <span className="figma-hot-badge">
+                  {currentOpp.badge || (currentOpp.is_free ? 'Free' : 'Featured')}
                 </span>
               </div>
 
-              <h3 className="figma-opp-heading">Independent Business Opportunity</h3>
-              <div className="figma-opp-find-title">What you'll find:</div>
+              <div className="figma-opp-info-wrap">
+                <div className="figma-opp-tags-line">
+                  <span className="figma-opp-tag">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#000" strokeWidth="2">
+                      <circle cx="12" cy="12" r="10" />
+                      <path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+                    </svg>
+                    {currentOpp.location || 'Online'}
+                  </span>
+                  <span className="figma-opp-tag">
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#000" strokeWidth="2">
+                      <path d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
+                    </svg>
+                    {currentOpp.category || 'Opportunity'}
+                  </span>
+                </div>
 
-              <div className="figma-opp-checklist">
-                <div className="figma-opp-check-item">
-                  <span className="figma-check-mark">✓</span>
-                  <span>Business information</span>
-                </div>
-                <div className="figma-opp-check-item">
-                  <span className="figma-check-mark">✓</span>
-                  <span>Opportunity details</span>
-                </div>
-                <div className="figma-opp-check-item">
-                  <span className="figma-check-mark">✓</span>
-                  <span>Services &amp; categories</span>
-                </div>
-                <div className="figma-opp-check-item">
-                  <span className="figma-check-mark">✓</span>
-                  <span>Contact information</span>
-                </div>
-              </div>
+                <h3 className="figma-opp-heading">{currentOpp.title}</h3>
+                <div className="figma-opp-find-title">Key Details:</div>
 
-              <div className="figma-opp-action-row">
-                <button
-                  type="button"
-                  onClick={handleAction}
-                  className="figma-btn-purple figma-action-btn"
-                >
-                  <span>View Opportunity</span>
-                  <img src={iconRightArrow} alt="" />
-                </button>
-                <button
-                  type="button"
-                  onClick={handleAction}
-                  className="figma-link-arrow figma-action-link"
-                >
-                  <span>Explore All Opportunity</span>
-                  <img src={iconRightArrow} alt="" />
-                </button>
+                <div className="figma-opp-checklist">
+                  {oppChecklist.map((item, idx) => (
+                    <div key={idx} className="figma-opp-check-item">
+                      <span className="figma-check-mark">✓</span>
+                      <span>{item}</span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="figma-opp-action-row">
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/opportunities/${currentOpp.id}`)}
+                    className="figma-btn-purple figma-action-btn"
+                  >
+                    <span>View Opportunity</span>
+                    <img src={iconRightArrow} alt="" />
+                  </button>
+                  {opportunities.length > 1 ? (
+                    <button
+                      type="button"
+                      onClick={() => setActiveOppIdx((prev) => (prev + 1) % opportunities.length)}
+                      className="figma-link-arrow figma-action-link"
+                    >
+                      <span>Next Opportunity ({safeOppIdx + 1}/{opportunities.length})</span>
+                      <img src={iconRightArrow} alt="" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => navigate('/opportunities')}
+                      className="figma-link-arrow figma-action-link"
+                    >
+                      <span>Explore All Opportunities</span>
+                      <img src={iconRightArrow} alt="" />
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* RIGHT BOX: Industry Leaders */}
@@ -184,100 +191,120 @@ export default function BusinessOpportunity() {
             </div>
             <h2 className="figma-box-title">People Behind the Network</h2>
             <p className="figma-box-subtitle">
-              Meet professionals, entrepreneurs and leaders building businesses across the
-              direct-selling ecosystem.
+              Meet real professionals, entrepreneurs and leaders building businesses on Fortaa.
             </p>
           </div>
 
-          <div className="figma-leader-inner-card">
-            <div className="figma-leader-avatar-wrap">
-              <img
-                key={currentLeader.name}
-                src={currentLeader.avatar}
-                alt={currentLeader.name}
-                className="figma-leader-avatar-animated"
-              />
+          {loading && !currentLeader ? (
+            <div className="figma-leader-inner-card" style={{ justifyContent: 'center', minHeight: 200 }}>
+              <span style={{ color: '#64748B', fontSize: 13, fontWeight: 600 }}>
+                Loading industry leaders...
+              </span>
             </div>
-
-            <div className="figma-leader-info-wrap" key={activeLeaderIdx}>
-              <h3 className="figma-leader-name">{currentLeader.name}</h3>
-
-              <div className="figma-leader-meta">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3B128D" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <circle cx="12" cy="12" r="10" />
-                  <line x1="2" y1="12" x2="22" y2="12" />
-                  <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-                </svg>
-                <span>{currentLeader.role}</span>
+          ) : !currentLeader ? (
+            <div className="figma-leader-inner-card" style={{ justifyContent: 'center', minHeight: 200 }}>
+              <button
+                type="button"
+                onClick={() => navigate('/leaders')}
+                className="figma-btn-purple figma-action-btn"
+              >
+                <span>Browse Leaders</span>
+                <img src={iconRightArrow} alt="" />
+              </button>
+            </div>
+          ) : (
+            <div className="figma-leader-inner-card">
+              <div className="figma-leader-avatar-wrap">
+                <img
+                  key={currentLeader.id}
+                  src={currentLeader.avatarUrl || buildInitialsAvatarDataUri(currentLeader.name)}
+                  alt={currentLeader.name}
+                  className="figma-leader-avatar-animated"
+                  referrerPolicy="no-referrer"
+                  onError={(e) => handleAvatarImageError(e, currentLeader.name)}
+                />
               </div>
 
-              <div className="figma-leader-meta">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3B128D" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="21 8 21 21 3 21 3 8" />
-                  <rect x="1" y="3" width="22" height="5" />
-                  <line x1="10" y1="12" x2="14" y2="12" />
-                </svg>
-                <span>{currentLeader.exp}</span>
-              </div>
+              <div className="figma-leader-info-wrap" key={safeLeaderIdx}>
+                <h3 className="figma-leader-name">{currentLeader.name}</h3>
 
-              <div className="figma-leader-actions-row">
-                <button
-                  type="button"
-                  onClick={handleAction}
-                  className="figma-btn-purple figma-action-btn"
-                >
-                  <span>View Profile</span>
-                  <img src={iconRightArrow} alt="" />
-                </button>
+                <div className="figma-leader-meta">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3B128D" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="2" y1="12" x2="22" y2="12" />
+                    <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+                  </svg>
+                  <span>{currentLeader.role}</span>
+                </div>
 
-                <div className="figma-carousel-arrows">
+                <div className="figma-leader-meta">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#3B128D" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <polyline points="21 8 21 21 3 21 3 8" />
+                    <rect x="1" y="3" width="22" height="5" />
+                    <line x1="10" y1="12" x2="14" y2="12" />
+                  </svg>
+                  <span>{currentLeader.exp}</span>
+                </div>
+
+                <div className="figma-leader-actions-row">
                   <button
                     type="button"
-                    aria-label="Previous leader"
-                    onClick={handlePrevLeader}
-                    className="figma-leader-nav-arrow"
-                    title="Previous leader"
+                    onClick={() => navigate(`/leaders/${currentLeader.id}`)}
+                    className="figma-btn-purple figma-action-btn"
                   >
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#750192" strokeWidth="2.5">
-                      <path d="M15 18l-6-6 6-6" />
-                    </svg>
+                    <span>View Profile</span>
+                    <img src={iconRightArrow} alt="" />
                   </button>
+
+                  <div className="figma-carousel-arrows">
+                    <button
+                      type="button"
+                      aria-label="Previous leader"
+                      onClick={handlePrevLeader}
+                      className="figma-leader-nav-arrow"
+                      title="Previous leader"
+                    >
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#750192" strokeWidth="2.5">
+                        <path d="M15 18l-6-6 6-6" />
+                      </svg>
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Next leader"
+                      onClick={handleNextLeader}
+                      className="figma-leader-nav-arrow"
+                      title="Next leader"
+                    >
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#750192" strokeWidth="2.5">
+                        <path d="M9 18l6-6-6-6" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="figma-dots-and-link">
+                  <div className="figma-carousel-dots">
+                    {leaders.slice(0, 6).map((ldr, idx) => (
+                      <span
+                        key={ldr.id}
+                        onClick={() => setActiveLeaderIdx(idx)}
+                        className={`dot ${safeLeaderIdx === idx ? 'active' : ''}`}
+                        title={ldr.name}
+                      />
+                    ))}
+                  </div>
                   <button
                     type="button"
-                    aria-label="Next leader"
-                    onClick={handleNextLeader}
-                    className="figma-leader-nav-arrow"
-                    title="Next leader"
+                    onClick={() => navigate('/leaders')}
+                    className="figma-link-arrow figma-action-link"
                   >
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#750192" strokeWidth="2.5">
-                      <path d="M9 18l6-6-6-6" />
-                    </svg>
+                    <span>Explore All Leaders</span>
+                    <img src={iconRightArrow} alt="" />
                   </button>
                 </div>
               </div>
-
-              <div className="figma-dots-and-link">
-                <div className="figma-carousel-dots">
-                  {leadersData.map((_, idx) => (
-                    <span
-                      key={idx}
-                      onClick={() => setActiveLeaderIdx(idx)}
-                      className={`dot ${activeLeaderIdx === idx ? 'active' : ''}`}
-                      title={leadersData[idx].name}
-                    />
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  onClick={handleAction}
-                  className="figma-link-arrow figma-action-link"
-                >
-                  <span>Explore All Opportunity</span>
-                  <img src={iconRightArrow} alt="" />
-                </button>
-              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
 
@@ -292,46 +319,72 @@ export default function BusinessOpportunity() {
             </div>
             <h2 className="figma-box-title figma-title-pink">Discover Featured Services</h2>
             <p className="figma-box-subtitle">
-              Popular services, training and solutions from organizations listed on our platform.
+              Real services, consulting and solutions offered by verified providers on Fortaa.
             </p>
           </div>
 
           <div className="figma-products-outer-wrap">
             <div className="figma-products-inner-card" ref={productsScrollRef}>
-              {serviceCategories.map((item) => (
-                <div
-                  key={item.label}
-                  onClick={handleAction}
-                  className={`figma-prod-tile ${item.active ? 'active-tile' : ''}`}
-                  style={{ cursor: 'pointer' }}
-                >
-                  {item.active && (
-                    <span className="figma-prod-hot-pill">Hot Opportunity</span>
-                  )}
-                  <div className="figma-prod-img-box">
-                    <img src={item.image} alt={item.label} className="figma-prod-img" />
-                  </div>
-                  <div className="figma-prod-label-box">
-                    <div className="figma-prod-cat-circle">
-                      <img src={item.icon} alt="" className="figma-prod-cat-icon" />
-                    </div>
-                    <span className="figma-prod-label">{item.label}</span>
-                  </div>
+              {loading && services.length === 0 ? (
+                <div style={{ padding: 20, fontSize: 13, color: '#64748B', fontWeight: 600 }}>
+                  Loading featured services...
                 </div>
-              ))}
+              ) : services.length === 0 ? (
+                <div style={{ padding: 20, fontSize: 13, color: '#64748B' }}>
+                  No service offerings published yet.{' '}
+                  <button
+                    type="button"
+                    onClick={() => navigate('/services')}
+                    style={{ border: 'none', background: 'none', color: '#6220FE', fontWeight: 700, cursor: 'pointer' }}
+                  >
+                    Become a Service Provider →
+                  </button>
+                </div>
+              ) : (
+                services.map((item, idx) => (
+                  <div
+                    key={item.id}
+                    onClick={() => navigate(item.targetRoute || '/services')}
+                    className={`figma-prod-tile ${item.isFeatured || idx === 0 ? 'active-tile' : ''}`}
+                    style={{ cursor: 'pointer' }}
+                  >
+                    {(item.isFeatured || idx === 0) && (
+                      <span className="figma-prod-hot-pill">{item.price || 'Featured'}</span>
+                    )}
+                    <div className="figma-prod-img-box">
+                      <img
+                        src={item.imageUrl || buildInitialsAvatarDataUri(item.providerName || item.title)}
+                        alt={item.title}
+                        className="figma-prod-img"
+                        referrerPolicy="no-referrer"
+                        onError={(e) => handleAvatarImageError(e, item.providerName || item.title)}
+                      />
+                    </div>
+                    <div className="figma-prod-label-box">
+                      <div className="figma-prod-cat-circle">
+                        <img src={iconCatMedical} alt="" className="figma-prod-cat-icon" />
+                      </div>
+                      <span className="figma-prod-label" title={`${item.title} — ${item.providerName}`}>
+                        {item.title}
+                      </span>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
 
-            {/* Pink Next Arrow */}
-            <button
-              type="button"
-              className="figma-prod-next-arrow"
-              aria-label="Next services"
-              onClick={scrollProductsNext}
-            >
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="2.5">
-                <path d="M9 18l6-6-6-6" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </button>
+            {services.length > 1 && (
+              <button
+                type="button"
+                className="figma-prod-next-arrow"
+                aria-label="Next services"
+                onClick={scrollProductsNext}
+              >
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="2.5">
+                  <path d="M9 18l6-6-6-6" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            )}
           </div>
         </div>
 
@@ -367,7 +420,7 @@ export default function BusinessOpportunity() {
             <div className="figma-spotlight-actions-row">
               <button
                 type="button"
-                onClick={handleAction}
+                onClick={() => navigate('/promotions')}
                 className="figma-btn-magenta figma-action-btn"
               >
                 <span>Advertise With Fortaa</span>
@@ -375,7 +428,7 @@ export default function BusinessOpportunity() {
               </button>
               <button
                 type="button"
-                onClick={handleAction}
+                onClick={() => navigate('/promotions')}
                 className="figma-spotlight-underline-link figma-action-link"
               >
                 View Advertising Plans

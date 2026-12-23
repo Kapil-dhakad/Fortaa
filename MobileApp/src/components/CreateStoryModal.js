@@ -42,6 +42,7 @@ export default function CreateStoryModal({
   const [mediaUri, setMediaUri] = useState(null);
   const [mediaTypePicked, setMediaTypePicked] = useState('photo');
   const [mediaFileName, setMediaFileName] = useState('');
+  const [mediaMeta, setMediaMeta] = useState(null);
   const [caption, setCaption] = useState('');
 
   // Text Story
@@ -61,6 +62,7 @@ export default function CreateStoryModal({
     if (!visible) {
       setMediaUri(null);
       setMediaFileName('');
+      setMediaMeta(null);
       setCaption('');
       setTextContent('');
       setPollQuestion('');
@@ -88,10 +90,19 @@ export default function CreateStoryModal({
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         const asset = result.assets[0];
+        if (targetType === 'video' && asset.fileSize && asset.fileSize > 100 * 1024 * 1024) {
+          Alert.alert('Video Too Large', 'Please choose a video smaller than 100MB.');
+          return;
+        }
         setMediaUri(asset.uri);
         setMediaTypePicked(targetType);
         const name = asset.fileName || asset.uri.split('/').pop() || (targetType === 'video' ? 'video.mp4' : 'photo.jpg');
         setMediaFileName(name);
+        setMediaMeta({
+          fileName: asset.fileName || name,
+          mimeType: asset.mimeType || null,
+          fileSize: asset.fileSize || null,
+        });
       }
     } catch (err) {
       console.warn('Media pick error:', err);
@@ -137,7 +148,13 @@ export default function CreateStoryModal({
       let uploadedUrl = null;
 
       if ((activeTab === 'photo' || activeTab === 'video') && mediaUri) {
-        uploadedUrl = await uploadMediaApi(mediaUri, activeTab === 'video');
+        uploadedUrl = await uploadMediaApi(
+          mediaUri,
+          activeTab === 'video',
+          'stories',
+          mediaMeta,
+          { throwOnError: true }
+        );
         if (!uploadedUrl || !String(uploadedUrl).startsWith('http')) {
           throw new Error('Media upload failed. Please check your internet connection and try again.');
         }

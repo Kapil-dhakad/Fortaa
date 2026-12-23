@@ -84,12 +84,32 @@ function compressVideo(inputPath, outputPath) {
  * 3. Clean up temp files
  * 4. Return public/CDN URL
  */
+function inferVideoContentType(ext, originalMime) {
+  const mime = String(originalMime || '').toLowerCase();
+  if (mime.startsWith('video/')) return mime;
+  const map = {
+    '.mp4': 'video/mp4',
+    '.m4v': 'video/mp4',
+    '.mov': 'video/quicktime',
+    '.webm': 'video/webm',
+    '.mkv': 'video/x-matroska',
+    '.avi': 'video/x-msvideo',
+    '.3gp': 'video/3gpp',
+    '.3gpp': 'video/3gpp',
+    '.ogv': 'video/ogg',
+    '.mpeg': 'video/mpeg',
+    '.mpg': 'video/mpeg',
+  };
+  return map[ext] || 'video/mp4';
+}
+
 async function processAndUploadVideo(file, folder = 'videos') {
   const bucket = process.env.AWS_S3_BUCKET || 'fortaa-media-storage';
+  const rawExt = path.extname(file.originalname || '').toLowerCase();
+  const safeOriginalExt = /^\.(mp4|m4v|webm|mov|avi|mkv|3gp|3gpp|mpeg|mpg|ogv)$/i.test(rawExt) ? rawExt : '.mp4';
   const cleanOriginalName = (file.originalname || 'video')
     .replace(/\.[^/.]+$/, '')
     .replace(/[^a-zA-Z0-9_-]/g, '_');
-  const targetKey = `${folder}/${Date.now()}-${cleanOriginalName}.mp4`;
 
   let finalFilePath = file.path;
   let compressed = false;
@@ -118,6 +138,10 @@ async function processAndUploadVideo(file, folder = 'videos') {
     console.log('[Video Compression Info]: FFmpeg not detected on host system. Uploading original file. (Install FFmpeg via "sudo apt install ffmpeg" on EC2 to enable automatic 80% compression).');
   }
 
+  const finalExt = compressed ? '.mp4' : safeOriginalExt;
+  const contentType = compressed ? 'video/mp4' : inferVideoContentType(safeOriginalExt, file.mimetype);
+  const targetKey = `${folder}/${Date.now()}-${cleanOriginalName}${finalExt}`;
+
   // Upload to S3
   try {
     const fileStream = fs.createReadStream(finalFilePath);
@@ -125,7 +149,7 @@ async function processAndUploadVideo(file, folder = 'videos') {
       Bucket: bucket,
       Key: targetKey,
       Body: fileStream,
-      ContentType: 'video/mp4',
+      ContentType: contentType,
       CacheControl: 'public, max-age=31536000, immutable',
     };
 
@@ -139,7 +163,7 @@ async function processAndUploadVideo(file, folder = 'videos') {
       key: targetKey,
       size: finalSize,
       compressed,
-      mimetype: 'video/mp4',
+      mimetype: contentType,
     };
   } finally {
     // Clean up temporary files safely

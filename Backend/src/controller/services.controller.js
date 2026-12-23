@@ -27,6 +27,9 @@ async function ensureServiceExtendedSchema() {
       db.query(`ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS price_max VARCHAR(80)`),
       db.query(`ALTER TABLE service_offerings ADD COLUMN IF NOT EXISTS demo_url TEXT`),
       db.query(`ALTER TABLE service_reviews ADD COLUMN IF NOT EXISTS likes_count INTEGER DEFAULT 0`),
+      db.query(`ALTER TABLE service_reviews ADD COLUMN IF NOT EXISTS reviewer_email VARCHAR(255)`),
+      db.query(`ALTER TABLE service_reviews ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP`),
+      db.query(`CREATE INDEX IF NOT EXISTS idx_service_reviews_provider_email ON service_reviews (provider_id, LOWER(reviewer_email))`),
       db.query(`
         CREATE TABLE IF NOT EXISTS service_review_likes (
           id SERIAL PRIMARY KEY,
@@ -272,16 +275,22 @@ async function getServiceProviderById(req, res) {
 
     const reviewsSql = activeUserId
       ? `SELECT sr.*,
+          COALESCE(NULLIF(sr.reviewer_email, ''), u.email) AS reviewer_email,
           COALESCE(sr.likes_count, 0) AS likes_count,
           EXISTS (
             SELECT 1 FROM service_review_likes l WHERE l.review_id = sr.id AND l.user_id = $2
           ) AS is_liked
          FROM service_reviews sr
+         LEFT JOIN users u ON u.id = sr.user_id
          WHERE sr.provider_id = $1
          ORDER BY sr.created_at DESC
          LIMIT 50`
-      : `SELECT sr.*, COALESCE(sr.likes_count, 0) AS likes_count, FALSE AS is_liked
+      : `SELECT sr.*,
+          COALESCE(NULLIF(sr.reviewer_email, ''), u.email) AS reviewer_email,
+          COALESCE(sr.likes_count, 0) AS likes_count,
+          FALSE AS is_liked
          FROM service_reviews sr
+         LEFT JOIN users u ON u.id = sr.user_id
          WHERE sr.provider_id = $1
          ORDER BY sr.created_at DESC
          LIMIT 50`;
@@ -1040,13 +1049,37 @@ async function updateServiceBookingStatus(req, res) {
   }
 }
 
-// 11. Add Service Provider Review (recalculates average rating + increments review count)
+async function syncProviderRatingStats(providerId) {
+  const statsRes = await db.query(
+    `SELECT COUNT(*)::int AS total_reviews,
+            COALESCE(ROUND(AVG(rating)::numeric, 1), 0) AS avg_rating
+     FROM service_reviews
+     WHERE provider_id = $1`,
+    [providerId]
+  );
+  const calculatedAvg = Number(statsRes.rows[0]?.avg_rating) || 0;
+  const totalReviews = statsRes.rows[0]?.total_reviews ?? 0;
+
+  const upd = await db.query(
+    `UPDATE service_providers
+     SET reviews_count = $3,
+         rating = $2,
+         updated_at = CURRENT_TIMESTAMP
+     WHERE id = $1
+     RETURNING rating, reviews_count`,
+    [providerId, calculatedAvg, totalReviews]
+  );
+  return upd.rows[0] || { rating: calculatedAvg, reviews_count: totalReviews };
+}
+
+// 11. Add Service Provider Review (1 review per email/user per provider; recalculates average rating)
 async function addServiceReview(req, res) {
   try {
     const providerId = parsePositiveInt(req.params.id);
     const {
       userId = null,
       reviewerName = 'Fortaa Member',
+      reviewerEmail = null,
       reviewerAvatar = null,
       rating = 5,
       comment = '',
@@ -1067,41 +1100,80 @@ async function addServiceReview(req, res) {
     }
 
     const activeUserId = parsePositiveInt(req.userId) || parsePositiveInt(userId) || null;
+    let resolvedUser = null;
+    if (activeUserId) {
+      const userRes = await db.query('SELECT id, name, email, avatar_url FROM users WHERE id = $1', [activeUserId]);
+      if (userRes.rows.length > 0) {
+        resolvedUser = userRes.rows[0];
+      }
+    }
+
+    const normalizedEmail = String(resolvedUser?.email || reviewerEmail || '')
+      .trim()
+      .toLowerCase() || null;
+
+    if (!activeUserId && !normalizedEmail) {
+      return res.status(401).json({
+        success: false,
+        message: 'Please sign in with your account email to submit a review.',
+      });
+    }
+
+    const dupConditions = [];
+    const dupParams = [providerId];
+    if (activeUserId) {
+      dupParams.push(activeUserId);
+      dupConditions.push(`sr.user_id = $${dupParams.length}`);
+    }
+    if (normalizedEmail) {
+      dupParams.push(normalizedEmail);
+      dupConditions.push(`LOWER(COALESCE(NULLIF(sr.reviewer_email, ''), u.email, '')) = $${dupParams.length}`);
+    }
+
+    if (dupConditions.length > 0) {
+      const existingRev = await db.query(
+        `SELECT sr.*, COALESCE(NULLIF(sr.reviewer_email, ''), u.email) AS reviewer_email
+         FROM service_reviews sr
+         LEFT JOIN users u ON u.id = sr.user_id
+         WHERE sr.provider_id = $1 AND (${dupConditions.join(' OR ')})
+         LIMIT 1`,
+        dupParams
+      );
+      if (existingRev.rows.length > 0) {
+        return res.status(409).json({
+          success: false,
+          code: 'REVIEW_EXISTS',
+          existingReview: existingRev.rows[0],
+          message: 'Only one review per email is allowed for this provider. You can edit your existing review.',
+        });
+      }
+    }
+
+    const finalReviewerName = String(reviewerName || resolvedUser?.name || 'Fortaa Member').trim();
+    const finalReviewerAvatar = reviewerAvatar || resolvedUser?.avatar_url || null;
+
     const ins = await db.query(
-      `INSERT INTO service_reviews (provider_id, user_id, reviewer_name, reviewer_avatar, rating, comment)
-       VALUES ($1,$2,$3,$4,$5,$6)
+      `INSERT INTO service_reviews (provider_id, user_id, reviewer_name, reviewer_email, reviewer_avatar, rating, comment)
+       VALUES ($1,$2,$3,$4,$5,$6,$7)
        RETURNING *`,
       [
         providerId,
         activeUserId,
-        String(reviewerName || 'Fortaa Member').trim(),
-        reviewerAvatar,
+        finalReviewerName,
+        normalizedEmail,
+        finalReviewerAvatar,
         numRating,
         String(comment).trim(),
       ]
     );
 
-    const avgRes = await db.query(
-      'SELECT ROUND(AVG(rating)::numeric, 1) AS avg_rating FROM service_reviews WHERE provider_id = $1',
-      [providerId]
-    );
-    const calculatedAvg = Number(avgRes.rows[0]?.avg_rating) || numRating;
-
-    const upd = await db.query(
-      `UPDATE service_providers
-       SET reviews_count = COALESCE(reviews_count, 0) + 1,
-           rating = $2,
-           updated_at = CURRENT_TIMESTAMP
-       WHERE id = $1
-       RETURNING rating, reviews_count`,
-      [providerId, calculatedAvg]
-    );
+    const stats = await syncProviderRatingStats(providerId);
 
     if (provRes.rows[0].user_id) {
       await createUserNotification({
         userId: provRes.rows[0].user_id,
         actorId: activeUserId,
-        actorName: String(reviewerName || 'Fortaa Member').trim(),
+        actorName: finalReviewerName,
         type: 'service_review',
         message: `left a ${numRating}-star review on your provider profile`,
         refId: providerId,
@@ -1111,12 +1183,100 @@ async function addServiceReview(req, res) {
     return res.status(201).json({
       success: true,
       review: { ...ins.rows[0], likes_count: 0, is_liked: false },
-      rating: upd.rows[0]?.rating,
-      reviews_count: upd.rows[0]?.reviews_count,
+      rating: stats.rating,
+      reviews_count: stats.reviews_count,
     });
   } catch (error) {
     console.error('addServiceReview error:', error);
     return res.status(500).json({ success: false, message: 'Failed to submit review' });
+  }
+}
+
+// 11b. Edit Service Provider Review (Only the original reviewer can edit their own review)
+async function updateServiceReview(req, res) {
+  try {
+    const reviewId = parsePositiveInt(req.params.reviewId);
+    const { userId = null, reviewerEmail = null, rating, comment = '' } = req.body || {};
+    const trimmedComment = String(comment || '').trim();
+    const numRating = Math.min(5, Math.max(1, parseInt(rating, 10) || 5));
+
+    if (!reviewId || !trimmedComment) {
+      return res.status(400).json({ success: false, message: 'Valid review ID and comment are required' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+    await ensureServiceExtendedSchema();
+
+    const activeUserId = parsePositiveInt(req.userId) || parsePositiveInt(userId) || null;
+    if (!activeUserId) {
+      return res.status(401).json({ success: false, message: 'Please sign in to edit your review' });
+    }
+
+    const revRes = await db.query(
+      `SELECT sr.*, COALESCE(NULLIF(sr.reviewer_email, ''), u.email) AS effective_email
+       FROM service_reviews sr
+       LEFT JOIN users u ON u.id = sr.user_id
+       WHERE sr.id = $1`,
+      [reviewId]
+    );
+    if (revRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Review not found' });
+    }
+    const existing = revRes.rows[0];
+
+    let callerEmail = String(reviewerEmail || '').trim().toLowerCase() || null;
+    const callerRes = await db.query('SELECT id, email FROM users WHERE id = $1', [activeUserId]);
+    if (callerRes.rows.length > 0 && callerRes.rows[0].email) {
+      callerEmail = String(callerRes.rows[0].email).trim().toLowerCase();
+    }
+
+    const isOwnerById = Boolean(existing.user_id && Number(existing.user_id) === Number(activeUserId));
+    const isOwnerByEmail = Boolean(
+      callerEmail &&
+      existing.effective_email &&
+      callerEmail === String(existing.effective_email).trim().toLowerCase()
+    );
+
+    if (!isOwnerById && !isOwnerByEmail) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only the user who wrote this review can edit it.',
+      });
+    }
+
+    const updRev = await db.query(
+      `UPDATE service_reviews
+       SET rating = $2,
+           comment = $3,
+           reviewer_email = COALESCE(NULLIF(reviewer_email, ''), $4),
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $1
+       RETURNING *`,
+      [reviewId, numRating, trimmedComment, existing.effective_email || callerEmail]
+    );
+
+    const stats = await syncProviderRatingStats(existing.provider_id);
+
+    const likeCheck = await db.query(
+      'SELECT 1 FROM service_review_likes WHERE review_id = $1 AND user_id = $2',
+      [reviewId, activeUserId]
+    );
+
+    return res.status(200).json({
+      success: true,
+      review: {
+        ...updRev.rows[0],
+        reviewer_email: updRev.rows[0]?.reviewer_email || existing.effective_email || callerEmail,
+        likes_count: Number(updRev.rows[0]?.likes_count || 0),
+        is_liked: likeCheck.rows.length > 0,
+      },
+      rating: stats.rating,
+      reviews_count: stats.reviews_count,
+    });
+  } catch (error) {
+    console.error('updateServiceReview error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to update review' });
   }
 }
 
@@ -1332,6 +1492,7 @@ module.exports = {
   getProviderBookings,
   updateServiceBookingStatus,
   addServiceReview,
+  updateServiceReview,
   toggleLikeServiceReview,
   deleteServiceReview,
   addPortfolioItem,

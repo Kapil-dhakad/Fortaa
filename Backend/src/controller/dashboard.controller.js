@@ -1793,8 +1793,262 @@ async function addServiceReview(req, res) {
   }
 }
 
+async function sanitizePublicMediaUrl(url) {
+  const raw = String(url || '').trim();
+  if (!raw) return null;
+  if (/^https?:\/\//i.test(raw)) return raw;
+  return null;
+}
+
+// 10. Public Landing Page Overview (100% Real Postgres Data for unauthenticated home page)
+async function getLandingOverview(req, res) {
+  try {
+    if (!db.isDBConnected()) {
+      return res.status(200).json({
+        success: true,
+        stats: { companies: 0, leaders: 0, opportunities: 0, community: 0 },
+        companies: [],
+        opportunities: [],
+        leaders: [],
+        services: [],
+        stories: [],
+        events: [],
+      });
+    }
+
+    const demoExcluded = "('rahul.sharma@fortaa.com', 'sneha.patel@fortaa.com')";
+
+    const [
+      countsRes,
+      providersRes,
+      bizUsersRes,
+      oppsRes,
+      leadersRes,
+      offeringsRes,
+      reviewsRes,
+      eventsRes,
+    ] = await Promise.all([
+      db.query(`
+        SELECT
+          (SELECT COUNT(*)::int FROM service_providers WHERE COALESCE(status, 'approved') = 'approved') AS providers_count,
+          (SELECT COUNT(*)::int FROM users WHERE email NOT IN ${demoExcluded} AND COALESCE(account_type, '') <> 'Administrator') AS users_count,
+          (SELECT COUNT(*)::int FROM opportunities WHERE COALESCE(status, 'approved') = 'approved') AS opportunities_count,
+          (SELECT COUNT(*)::int FROM service_offerings WHERE COALESCE(is_active, TRUE) = TRUE) AS offerings_count
+      `),
+      db.query(`
+        SELECT id, name, business_name, specialization, category, location, rating, reviews_count,
+               avatar_url, is_featured, is_verified, tags
+        FROM service_providers
+        WHERE COALESCE(status, 'approved') = 'approved'
+        ORDER BY is_featured DESC, rating DESC, reviews_count DESC, id DESC
+        LIMIT 12
+      `),
+      db.query(`
+        SELECT id, name, business_name, company_brand, business_category, account_type, avatar_url, location
+        FROM users
+        WHERE email NOT IN ${demoExcluded}
+          AND COALESCE(account_type, '') <> 'Administrator'
+          AND (
+            account_type = 'Business / Company'
+            OR COALESCE(NULLIF(TRIM(company_brand), ''), NULLIF(TRIM(business_name), '')) IS NOT NULL
+          )
+        ORDER BY id DESC
+        LIMIT 15
+      `),
+      db.query(`
+        SELECT id, title, category, location, price, is_free, badge, tags, description,
+               duration, eligibility, highlights, image_url, host_name, host_avatar, created_at
+        FROM opportunities
+        WHERE COALESCE(status, 'approved') = 'approved'
+        ORDER BY is_featured DESC, created_at DESC, id DESC
+        LIMIT 6
+      `),
+      db.query(`
+        SELECT u.id, u.name, u.designation, u.account_type, u.experience,
+               COALESCE(NULLIF(TRIM(u.company_brand), ''), NULLIF(TRIM(u.business_name), ''), '') AS company_brand,
+               u.location, u.bio, u.avatar_url,
+               (SELECT COUNT(*) FROM follows WHERE following_id = u.id)::int AS followers_count
+        FROM users u
+        WHERE u.email NOT IN ${demoExcluded}
+          AND COALESCE(u.account_type, '') <> 'Administrator'
+          AND COALESCE(TRIM(u.name), '') <> ''
+        ORDER BY
+          (CASE WHEN COALESCE(u.avatar_url, '') ~* '^https?://' THEN 1 ELSE 0 END) DESC,
+          (CASE WHEN COALESCE(TRIM(u.bio), '') <> '' OR COALESCE(TRIM(u.designation), '') <> '' THEN 1 ELSE 0 END) DESC,
+          followers_count DESC,
+          u.id DESC
+        LIMIT 10
+      `),
+      db.query(`
+        SELECT so.id, so.provider_id, so.title, so.description, so.price, so.price_unit,
+               sp.name AS provider_name, sp.category AS provider_category, sp.avatar_url AS provider_avatar,
+               sp.rating AS provider_rating, sp.is_featured AS provider_featured
+        FROM service_offerings so
+        JOIN service_providers sp ON sp.id = so.provider_id
+        WHERE COALESCE(so.is_active, TRUE) = TRUE
+          AND COALESCE(sp.status, 'approved') = 'approved'
+        ORDER BY sp.is_featured DESC, sp.rating DESC, so.id DESC
+        LIMIT 10
+      `),
+      db.query(`
+        SELECT sr.id, sr.reviewer_name, sr.reviewer_avatar, sr.rating, sr.comment, sr.created_at,
+               sp.name AS provider_name, sp.specialization AS provider_spec
+        FROM service_reviews sr
+        JOIN service_providers sp ON sp.id = sr.provider_id
+        WHERE COALESCE(TRIM(sr.comment), '') <> ''
+        ORDER BY sr.rating DESC, sr.created_at DESC
+        LIMIT 6
+      `),
+      db.query(`SELECT id, date, month, title, type FROM events ORDER BY id ASC LIMIT 6`),
+    ]);
+
+    const cRow = countsRes.rows[0] || {};
+    const providers = providersRes.rows || [];
+    const bizUsers = bizUsersRes.rows || [];
+
+    const seenCompanyNames = new Set();
+    const companies = [];
+
+    for (const sp of providers) {
+      const displayName = String(sp.business_name || sp.name || '').trim();
+      if (!displayName) continue;
+      const key = displayName.toLowerCase();
+      if (seenCompanyNames.has(key)) continue;
+      seenCompanyNames.add(key);
+      companies.push({
+        id: `sp-${sp.id}`,
+        targetRoute: `/services/provider/${sp.id}`,
+        name: displayName,
+        category: sp.category || sp.specialization || 'Verified Business',
+        location: sp.location || 'India',
+        rating: Number(sp.rating || 0).toFixed(1),
+        reviewsCount: Number(sp.reviews_count || 0),
+        badge: sp.is_featured ? 'Featured' : 'Verified',
+        avatarUrl: await sanitizePublicMediaUrl(sp.avatar_url),
+      });
+    }
+
+    for (const u of bizUsers) {
+      const displayName = String(u.company_brand || u.business_name || '').trim();
+      if (!displayName) continue;
+      const key = displayName.toLowerCase();
+      if (seenCompanyNames.has(key)) continue;
+      seenCompanyNames.add(key);
+      companies.push({
+        id: `user-${u.id}`,
+        targetRoute: `/leaders/${u.id}`,
+        name: displayName,
+        category: u.business_category || u.account_type || 'Member Business',
+        location: u.location || 'India',
+        rating: null,
+        reviewsCount: 0,
+        badge: 'Member Brand',
+        avatarUrl: await sanitizePublicMediaUrl(u.avatar_url),
+      });
+    }
+
+    const opportunities = await Promise.all(
+      (oppsRes.rows || []).map(async (opp) => ({
+        ...opp,
+        image_url: await sanitizePublicMediaUrl(opp.image_url),
+        host_avatar: await sanitizePublicMediaUrl(opp.host_avatar),
+      }))
+    );
+
+    const leaders = await Promise.all(
+      (leadersRes.rows || []).map(async (l) => ({
+        id: l.id,
+        name: l.name,
+        role: l.designation || l.account_type || 'Industry Member',
+        exp: l.experience
+          ? `${l.experience} Experience`
+          : l.company_brand || l.location || 'FORTAA Community Member',
+        companyBrand: l.company_brand || '',
+        location: l.location || '',
+        avatarUrl: await sanitizePublicMediaUrl(l.avatar_url),
+      }))
+    );
+
+    let services = await Promise.all(
+      (offeringsRes.rows || []).map(async (s) => ({
+        id: `offering-${s.id}`,
+        targetRoute: `/services/offering/${s.id}`,
+        title: s.title,
+        providerName: s.provider_name,
+        category: s.provider_category || 'Service',
+        price: s.price || 'Contact for quote',
+        imageUrl: await sanitizePublicMediaUrl(s.provider_avatar),
+        isFeatured: Boolean(s.provider_featured),
+      }))
+    );
+
+    if (services.length < 4) {
+      const includedProviderNames = new Set(services.map((s) => s.providerName.toLowerCase()));
+      for (const sp of providers) {
+        if (includedProviderNames.has(String(sp.name || '').toLowerCase())) continue;
+        services.push({
+          id: `provider-${sp.id}`,
+          targetRoute: `/services/provider/${sp.id}`,
+          title: sp.specialization || sp.category || sp.name,
+          providerName: sp.business_name || sp.name,
+          category: sp.category || 'Services',
+          price: Number(sp.reviews_count || 0) > 0 ? `★ ${Number(sp.rating).toFixed(1)}` : 'Verified',
+          imageUrl: await sanitizePublicMediaUrl(sp.avatar_url),
+          isFeatured: Boolean(sp.is_featured),
+        });
+      }
+    }
+
+    const stories = [];
+    const hasReadableSentence = (text) => {
+      const cleaned = String(text || '').trim();
+      return cleaned.length >= 12 && /[a-zA-Z]{2,}\s+[a-zA-Z]{2,}/.test(cleaned);
+    };
+    for (const rev of reviewsRes.rows || []) {
+      if (!hasReadableSentence(rev.comment)) continue;
+      stories.push({
+        id: `rev-${rev.id}`,
+        quote: rev.comment,
+        author: rev.reviewer_name,
+        role: `Client Review for ${rev.provider_name}`,
+        avatarUrl: await sanitizePublicMediaUrl(rev.reviewer_avatar),
+      });
+    }
+    for (const l of leadersRes.rows || []) {
+      if (!hasReadableSentence(l.bio)) continue;
+      stories.push({
+        id: `bio-${l.id}`,
+        quote: String(l.bio).trim(),
+        author: l.name,
+        role: l.designation || l.company_brand || l.account_type || 'Community Member',
+        avatarUrl: await sanitizePublicMediaUrl(l.avatar_url),
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      stats: {
+        companies: Math.max(Number(cRow.providers_count || 0), companies.length),
+        leaders: Number(cRow.users_count || 0),
+        opportunities: Number(cRow.opportunities_count || 0),
+        community: Number(cRow.users_count || 0),
+      },
+      companies,
+      opportunities,
+      leaders,
+      services,
+      stories,
+      events: eventsRes.rows || [],
+    });
+  } catch (error) {
+    console.error('getLandingOverview error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load landing data' });
+  }
+}
+
 module.exports = {
   getDashboardOverview,
+  getLandingOverview,
   getPosts,
   createPost,
   votePoll,

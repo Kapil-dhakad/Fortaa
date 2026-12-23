@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import heroMobileBg from '../assets/figma/hero_mobile_bg.png';
 import heroMountainBg from '../assets/figma/hero_mountain_bg.png';
@@ -30,15 +31,26 @@ const quickCategories = [
   { icon: iconOpportunities, label: 'Opportunities', href: '#opportunities', targetId: 'opportunities' },
 ];
 
-const statsList = [
-  { icon: iconStatCompany, count: '500+', label: 'Companies' },
-  { icon: iconStatLeader, count: '10k+', label: 'Leaders' },
-  { icon: iconStatOpp, count: '50k+', label: 'Opportunities' },
-  { icon: iconStatComm, count: '1M+', label: 'Community' },
-];
+function formatStatCount(value, loading) {
+  if (value === undefined || value === null) {
+    return loading ? '...' : '0';
+  }
+  const num = Number(value) || 0;
+  if (num >= 1000000) return `${(num / 1000000).toFixed(1).replace(/\.0$/, '')}M+`;
+  if (num >= 1000) return `${(num / 1000).toFixed(1).replace(/\.0$/, '')}K+`;
+  return String(num);
+}
 
-export default function HeroSection() {
+export default function HeroSection({ stats = null, loading = false }) {
   const navigate = useNavigate();
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const statsList = [
+    { icon: iconStatCompany, count: formatStatCount(stats?.companies, loading), label: 'Companies' },
+    { icon: iconStatLeader, count: formatStatCount(stats?.leaders, loading), label: 'Leaders' },
+    { icon: iconStatOpp, count: formatStatCount(stats?.opportunities, loading), label: 'Opportunities' },
+    { icon: iconStatComm, count: formatStatCount(stats?.community, loading), label: 'Community' },
+  ];
 
   const handleScrollTo = (e, targetId) => {
     e.preventDefault();
@@ -51,7 +63,8 @@ export default function HeroSection() {
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
-    navigate('/login');
+    const q = searchQuery.trim();
+    navigate(q ? `/services?search=${encodeURIComponent(q)}` : '/login');
   };
 
   return (
@@ -124,6 +137,8 @@ export default function HeroSection() {
             />
             <input
               type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search companies, services, leaders or opportunities..."
             />
             <button type="submit" className="figma-hero-search-submit" aria-label="Search">
