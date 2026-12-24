@@ -609,6 +609,36 @@ export async function voteStoryPollApi(storyId, optionId, userId) {
   }
 }
 
+function uploadFormDataWithXhr(url, formData, timeoutMs = 180000) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url);
+    xhr.timeout = timeoutMs;
+    xhr.setRequestHeader('Accept', 'application/json');
+
+    xhr.onload = () => {
+      const rawText = xhr.responseText || '';
+      let data = null;
+      try {
+        data = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        data = null;
+      }
+      resolve({ status: xhr.status, ok: xhr.status >= 200 && xhr.status < 300, data, rawText });
+    };
+
+    xhr.onerror = () => {
+      reject(new Error('Network error while uploading media. Please check internet connection and try again.'));
+    };
+
+    xhr.ontimeout = () => {
+      reject(new Error('Video upload timed out. Please try a shorter/smaller clip or stronger connection.'));
+    };
+
+    xhr.send(formData);
+  });
+}
+
 // 21. Upload Media
 export async function uploadMediaApi(uri, isVideo = false, folder = null, fileMeta = null, options = {}) {
   const targetFolder = folder || (isVideo ? 'videos' : 'posts');
@@ -662,21 +692,32 @@ export async function uploadMediaApi(uri, isVideo = false, folder = null, fileMe
 
     const baseEndpoint = isVideo ? `${BASE_URL}/api/upload/video` : `${BASE_URL}/api/upload/image`;
     const endpoint = `${baseEndpoint}?folder=${encodeURIComponent(targetFolder)}`;
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      body: formData,
-    });
 
-    const data = await parseJsonSafe(res);
-    if (res.ok && data?.success && data?.url) {
+    let status = 0;
+    let ok = false;
+    let data = null;
+
+    if (Platform.OS === 'web') {
+      const res = await fetch(endpoint, { method: 'POST', body: formData });
+      status = res.status;
+      ok = res.ok;
+      data = await parseJsonSafe(res);
+    } else {
+      const xhrRes = await uploadFormDataWithXhr(endpoint, formData, isVideo ? 240000 : 90000);
+      status = xhrRes.status;
+      ok = xhrRes.ok;
+      data = xhrRes.data;
+    }
+
+    if (ok && data?.success && data?.url) {
       return data.url;
     }
 
     const serverMsg =
-      res.status === 413
+      status === 413
         ? `File is too large for upload (max ${isVideo ? '100MB' : '25MB'}).`
-        : data?.message || `Upload failed (HTTP ${res.status})`;
-    console.warn('Upload API error:', res.status, serverMsg, data);
+        : data?.message || `Upload failed (HTTP ${status})`;
+    console.warn('Upload API error:', status, serverMsg, data);
     if (options?.throwOnError) {
       throw new Error(serverMsg);
     }

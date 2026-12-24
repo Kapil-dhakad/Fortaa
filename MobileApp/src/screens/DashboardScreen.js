@@ -532,11 +532,13 @@ export default function DashboardScreen({
   const [createPostVisible, setCreatePostVisible] = useState(false);
   const [composerInitialMediaUri, setComposerInitialMediaUri] = useState(null);
   const [composerInitialMediaType, setComposerInitialMediaType] = useState(null);
+  const [composerInitialMediaMeta, setComposerInitialMediaMeta] = useState(null);
   const [composerInitialPollOpen, setComposerInitialPollOpen] = useState(false);
 
   const handleQuickOpenTextPost = () => {
     setComposerInitialMediaUri(null);
     setComposerInitialMediaType(null);
+    setComposerInitialMediaMeta(null);
     setComposerInitialPollOpen(false);
     setCreatePostVisible(true);
   };
@@ -556,8 +558,14 @@ export default function DashboardScreen({
         quality: 0.85,
       });
       if (!res.canceled && res.assets && res.assets.length > 0) {
-        setComposerInitialMediaUri(res.assets[0].uri);
+        const asset = res.assets[0];
+        setComposerInitialMediaUri(asset.uri);
         setComposerInitialMediaType('image');
+        setComposerInitialMediaMeta({
+          fileName: asset.fileName || null,
+          mimeType: asset.mimeType || null,
+          fileSize: asset.fileSize || null,
+        });
         setComposerInitialPollOpen(false);
         setCreatePostVisible(true);
       }
@@ -577,12 +585,22 @@ export default function DashboardScreen({
       }
       const res = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['videos'],
-        allowsEditing: Platform.OS !== 'web',
+        allowsEditing: false,
         quality: 0.85,
       });
       if (!res.canceled && res.assets && res.assets.length > 0) {
-        setComposerInitialMediaUri(res.assets[0].uri);
+        const asset = res.assets[0];
+        if (asset.fileSize && asset.fileSize > 100 * 1024 * 1024) {
+          Alert.alert('Video Too Large', 'Please select a video smaller than 100MB.');
+          return;
+        }
+        setComposerInitialMediaUri(asset.uri);
         setComposerInitialMediaType('video');
+        setComposerInitialMediaMeta({
+          fileName: asset.fileName || null,
+          mimeType: asset.mimeType || null,
+          fileSize: asset.fileSize || null,
+        });
         setComposerInitialPollOpen(false);
         setCreatePostVisible(true);
       }
@@ -594,6 +612,7 @@ export default function DashboardScreen({
   const handleQuickOpenPoll = () => {
     setComposerInitialMediaUri(null);
     setComposerInitialMediaType(null);
+    setComposerInitialMediaMeta(null);
     setComposerInitialPollOpen(true);
     setCreatePostVisible(true);
   };
@@ -1578,11 +1597,13 @@ export default function DashboardScreen({
           setCreatePostVisible(false);
           setComposerInitialMediaUri(null);
           setComposerInitialMediaType(null);
+          setComposerInitialMediaMeta(null);
           setComposerInitialPollOpen(false);
         }}
         user={user}
         initialMediaUri={composerInitialMediaUri}
         initialMediaType={composerInitialMediaType}
+        initialMediaMeta={composerInitialMediaMeta}
         initialPollOpen={composerInitialPollOpen}
         onPostCreated={handlePostCreated}
       />

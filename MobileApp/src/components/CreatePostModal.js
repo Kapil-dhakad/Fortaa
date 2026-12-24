@@ -38,6 +38,7 @@ export default function CreatePostModal({
   onPostCreated,
   initialMediaUri = null,
   initialMediaType = null,
+  initialMediaMeta = null,
   initialPollOpen = false,
 }) {
   const [postText, setPostText] = useState('');
@@ -62,11 +63,13 @@ export default function CreatePostModal({
       if (initialMediaUri) {
         setMediaUri(initialMediaUri);
         setMediaType(initialMediaType || 'image');
+        setMediaMeta(initialMediaMeta || null);
         setIsPollOpen(false);
       } else if (initialPollOpen) {
         setIsPollOpen(true);
         setMediaUri(null);
         setMediaType(null);
+        setMediaMeta(null);
       }
 
       Animated.spring(slideAnim, {
@@ -82,7 +85,7 @@ export default function CreatePostModal({
         useNativeDriver: true,
       }).start();
     }
-  }, [visible, initialMediaUri, initialMediaType, initialPollOpen]);
+  }, [visible, initialMediaUri, initialMediaType, initialMediaMeta, initialPollOpen]);
 
   // Pick Image from Gallery
   const handlePickImage = async () => {

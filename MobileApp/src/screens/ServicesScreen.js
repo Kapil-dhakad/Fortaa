@@ -474,8 +474,15 @@ export default function ServicesScreen({
         quality: 0.85,
       });
       if (res.canceled || !res.assets?.[0]?.uri) return;
+      const asset = res.assets[0];
       setBusy(true);
-      const url = await uploadMediaApi(res.assets[0].uri, isVideo);
+      const url = await uploadMediaApi(
+        asset.uri,
+        isVideo,
+        'services',
+        { fileName: asset.fileName || null, mimeType: asset.mimeType || null, fileSize: asset.fileSize || null },
+        { throwOnError: true }
+      );
       if (url) onUploaded(url);
       else showNotice('Upload Failed', 'Could not upload file.');
     } catch (err) {
