@@ -77,10 +77,12 @@ export default function CreateStoryModal({
   // Pick Media (Photo or Video)
   const handlePickMedia = async (targetType) => {
     try {
-      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted) {
-        Alert.alert('Permission Denied', 'Please grant photo gallery permission to select media.');
-        return;
+      if (Platform.OS !== 'web') {
+        const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!permission.granted) {
+          Alert.alert('Permission Denied', 'Please grant photo gallery permission to select media.');
+          return;
+        }
       }
 
       const result = await ImagePicker.launchImageLibraryAsync({
@@ -97,7 +99,10 @@ export default function CreateStoryModal({
         }
         setMediaUri(asset.uri);
         setMediaTypePicked(targetType);
-        const name = asset.fileName || asset.uri.split('/').pop() || (targetType === 'video' ? 'video.mp4' : 'photo.jpg');
+        const isOpaque = String(asset.uri || '').startsWith('data:') || String(asset.uri || '').startsWith('blob:');
+        const fallbackName = targetType === 'video' ? 'video.mp4' : 'photo.jpg';
+        const uriName = !isOpaque ? String(asset.uri || '').split('?')[0].split('/').pop() : '';
+        const name = asset.fileName || (uriName && uriName.length <= 100 ? uriName : fallbackName);
         setMediaFileName(name);
         setMediaMeta({
           fileName: asset.fileName || name,

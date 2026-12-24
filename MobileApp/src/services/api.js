@@ -573,7 +573,7 @@ export async function recordStoryViewApi(storyId, viewerId) {
     const res = await fetch(`${BASE_URL}/api/stories/${storyId}/view`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ viewerId }),
+      body: JSON.stringify({ userId: viewerId, viewerId }),
     });
     return await res.json();
   } catch (err) {
@@ -643,8 +643,11 @@ function uploadFormDataWithXhr(url, formData, timeoutMs = 180000) {
 export async function uploadMediaApi(uri, isVideo = false, folder = null, fileMeta = null, options = {}) {
   const targetFolder = folder || (isVideo ? 'videos' : 'posts');
   try {
-    const rawFromUri = String(uri || '').split('?')[0].split('/').pop() || '';
-    const rawName = String(fileMeta?.fileName || rawFromUri || (isVideo ? 'upload.mp4' : 'upload.jpg'))
+    const rawUriStr = String(uri || '');
+    const isOpaqueUri = rawUriStr.startsWith('data:') || rawUriStr.startsWith('blob:');
+    const rawFromUri = !isOpaqueUri ? (rawUriStr.split('?')[0].split('/').pop() || '') : '';
+    const safeRawFromUri = rawFromUri.length <= 100 ? rawFromUri : '';
+    const rawName = String(fileMeta?.fileName || safeRawFromUri || (isVideo ? 'upload.mp4' : 'upload.jpg'))
       .replace(/[^a-zA-Z0-9._-]/g, '_');
 
     let filename = rawName || (isVideo ? 'upload.mp4' : 'upload.jpg');
@@ -715,7 +718,7 @@ export async function uploadMediaApi(uri, isVideo = false, folder = null, fileMe
             return presign.publicUrl;
           }
         } else {
-          const s3Xhr = await uploadFormDataWithXhr(presign.uploadUrl, s3Form, isVideo ? 300000 : 90000);
+          const s3Xhr = await uploadFormDataWithXhr(presign.uploadUrl, s3Form, isVideo ? 900000 : 120000);
           if (s3Xhr.ok) {
             return presign.publicUrl;
           }

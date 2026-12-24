@@ -192,7 +192,10 @@ async function createStory(req, res) {
 async function recordStoryView(req, res) {
   try {
     const storyId = parseInt(req.params.id, 10);
-    const viewerId = parseInt(req.body.userId || req.query.userId || 0, 10);
+    const viewerId = parseInt(
+      req.body?.userId || req.body?.viewerId || req.query?.userId || req.query?.viewerId || 0,
+      10
+    );
 
     if (!storyId || !viewerId) {
       return res.status(400).json({ success: false, message: 'Invalid story ID or viewer ID' });
