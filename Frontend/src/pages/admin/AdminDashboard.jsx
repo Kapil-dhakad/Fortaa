@@ -42,9 +42,6 @@ import searchIconPurple from '../../assets/dashboard/search_icon_purple.png';
 import userAvatarImg from '../../assets/dashboard/user_avatar_rahul.png';
 import adminPromoMegaphone from '../../assets/dashboard/admin_promo_megaphone.png';
 import adminPromoBars from '../../assets/dashboard/admin_promo_bars.png';
-import companyAmway from '../../assets/figma/company_amway.png';
-import companyHerbalife from '../../assets/figma/company_herbalife.png';
-import companyOriflame from '../../assets/figma/company_oriflame.png';
 import bellIconImg from '../../assets/dashboard/bell-icon.png';
 import messageIconImg from '../../assets/dashboard/message-icon.png';
 
@@ -57,6 +54,8 @@ import {
   fetchAdminLatestCompanies,
   fetchAdminRecentEvents,
   fetchAdminPlatformStats,
+  fetchAdminOverviewCharts,
+  buildAreaChartGeometry,
 } from '../../services/admin.service';
 import AdminSupportChatModal from '../../components/admin/AdminSupportChatModal';
 import AdminAccountTypesModal from '../../components/admin/AdminAccountTypesModal';
@@ -88,22 +87,45 @@ export default function AdminDashboard() {
   }, []);
 
   const [dbStats, setDbStats] = useState({
-    totalUsers: 24892,
-    totalCompanies: 156,
-    totalProducts: 482,
-    totalEvents: 38,
-    newUsersThisMonth: 12,
+    totalUsers: 0,
+    totalCompanies: 0,
+    totalProducts: 0,
+    totalEvents: 0,
+    totalPosts: 0,
+    totalStories: 0,
+    activeStories: 0,
+    totalGroups: 0,
+    totalServiceProviders: 0,
+    totalServiceOfferings: 0,
+    totalServiceReviews: 0,
+    totalOpportunities: 0,
+    activeCampaigns: 0,
+    totalAdEvents: 0,
+    totalCommissions: 0,
+    pendingPayouts: 0,
+    unreadSupportCount: 0,
+    newUsersThisMonth: 0,
+    newCompaniesThisMonth: 0,
+    newProductsThisMonth: 0,
+    newEventsThisMonth: 0,
+    usersGrowthPct: 0,
+    companiesGrowthPct: 0,
+    productsGrowthPct: 0,
+    eventsGrowthPct: 0,
   });
   const [activities, setActivities] = useState([]);
   const [categories, setCategories] = useState([]);
   const [companies, setCompanies] = useState([]);
   const [events, setEvents] = useState([]);
   const [latestUsers, setLatestUsers] = useState([]);
+  const [trafficSeries, setTrafficSeries] = useState([]);
+  const [hoveredTrafficIdx, setHoveredTrafficIdx] = useState(null);
   const [platformStats, setPlatformStats] = useState({
-    totalPageViews: '1,24,568',
-    totalClicks: '1,24,568',
-    conversionRate: '4.8%',
-    activeUsers: '18,642',
+    totalPageViews: 0,
+    totalClicks: 0,
+    conversionRate: '0.0%',
+    activeUsers: 0,
+    totalAdEvents: 0,
   });
 
   // Collapsible sidebar accordion states
@@ -152,177 +174,26 @@ export default function AdminDashboard() {
 
         if (!isMounted) return;
 
-        // 1. Dashboard Stats
         if (statsRes?.success && statsRes?.stats) {
-          setDbStats((prev) => ({
-            ...prev,
-            ...statsRes.stats,
-          }));
+          setDbStats((prev) => ({ ...prev, ...statsRes.stats }));
         }
-
-        // 2. Activities
-        if (actRes?.success && Array.isArray(actRes.activities) && actRes.activities.length > 0) {
+        if (actRes?.success && Array.isArray(actRes.activities)) {
           setActivities(actRes.activities);
-        } else {
-          // Default fallback activities if brand new db
-          setActivities([
-            {
-              icon: '👤',
-              title: 'New user registered',
-              desc: 'Rahul Sharma joined as Member',
-              timeAgo: '2 min ago',
-              color: '#8B5CF6',
-            },
-            {
-              icon: '🏢',
-              title: 'New company added',
-              desc: 'Digital Marketing Solutions',
-              timeAgo: '12 min ago',
-              color: '#EC4899',
-            },
-            {
-              icon: '📅',
-              title: 'Event updated',
-              desc: 'Business Growth Workshop',
-              timeAgo: '26 min ago',
-              color: '#10B981',
-            },
-            {
-              icon: '📦',
-              title: 'New product added',
-              desc: 'Leadership program',
-              timeAgo: '45 min ago',
-              color: '#F59E0B',
-            },
-            {
-              icon: '🖼️',
-              title: 'Banner updated',
-              desc: 'Homepage Banner #3',
-              timeAgo: '1 hour ago',
-              color: '#EF4444',
-            },
-            {
-              icon: '📰',
-              title: 'News published',
-              desc: 'Industry Growth News',
-              timeAgo: '2 hour ago',
-              color: '#3B82F6',
-            },
-            {
-              icon: '👤',
-              title: 'New lead received',
-              desc: 'Priya Verma',
-              timeAgo: '3 hour ago',
-              color: '#10B981',
-            },
-          ]);
         }
-
-        // 3. Categories
-        if (catsRes?.success && Array.isArray(catsRes.categories) && catsRes.categories.length > 0) {
+        if (catsRes?.success && Array.isArray(catsRes.categories)) {
           setCategories(catsRes.categories);
-        } else {
-          setCategories([
-            { id: 1, name: 'Herbal & wellness', icon: '💖', count: 48, status: 'Active' },
-            { id: 2, name: 'Business Opportunity', icon: '💼', count: 72, status: 'Active' },
-            { id: 3, name: 'Leadership', icon: '👔', count: 36, status: 'Active' },
-            { id: 4, name: 'Product Training', icon: '📦', count: 28, status: 'Active' },
-            { id: 5, name: 'Marketing Tools', icon: '📢', count: 42, status: 'Active' },
-            { id: 6, name: 'Lifestyle', icon: '⭐', count: 18, status: 'Active' },
-          ]);
         }
-
-        // 4. Latest Companies
-        if (compsRes?.success && Array.isArray(compsRes.companies) && compsRes.companies.length > 0) {
+        if (compsRes?.success && Array.isArray(compsRes.companies)) {
           setCompanies(compsRes.companies);
-        } else {
-          setCompanies([
-            { id: 1, name: 'Fortaa Wellness', category: 'Health & Wellness', status: 'Active', logo: logoIconImg },
-            { id: 2, name: 'Amway Lifestyle', category: 'Lifestyle', status: 'Active', logo: companyAmway },
-            { id: 3, name: 'Oriflame Personal...', category: 'Beauty & Care', status: 'Active', logo: companyOriflame },
-            { id: 4, name: 'Herbalife Nutrition', category: 'Nutrition', status: 'Active', logo: companyHerbalife },
-            { id: 5, name: 'Digital Marketing Pro', category: 'Marketing Tools', status: 'Active', logo: logoIconImg },
-            { id: 6, name: 'Tata Business', category: 'Business Opportunity', status: 'Active', logo: logoIconImg },
-          ]);
         }
-
-        // 5. Recent Events
-        if (evtsRes?.success && Array.isArray(evtsRes.events) && evtsRes.events.length > 0) {
+        if (evtsRes?.success && Array.isArray(evtsRes.events)) {
           setEvents(evtsRes.events);
-        } else {
-          setEvents([
-            { id: 1, name: 'Business Growth Workshop', date: '28 May 2025', status: 'Live', type: 'live' },
-            { id: 2, name: 'Leadership Seminar', date: '02 jun 2025', status: 'Upcoming', type: 'upcoming' },
-            { id: 3, name: 'Network Marketing Seminar', date: '15 jun 2025', status: 'Upcoming', type: 'upcoming' },
-            { id: 4, name: 'Product Training Webinar', date: '22 jun 2025', status: 'Upcoming', type: 'upcoming' },
-            { id: 5, name: 'Success Stories Meeting', date: '30 jun 2025', status: 'Upcoming', type: 'upcoming' },
-          ]);
         }
-
-        // 6. Latest Users / Leads
-        if (usersRes?.success && Array.isArray(usersRes.users) && usersRes.users.length > 0) {
+        if (usersRes?.success && Array.isArray(usersRes.users)) {
           setLatestUsers(usersRes.users);
-        } else {
-          setLatestUsers([
-            {
-              id: 1,
-              name: 'Neha Verma',
-              email: 'neha@gmail.com',
-              mobile_number: '+91 9095832210',
-              source: 'Website',
-              status: 'New',
-              statusClass: 'status-new',
-              date: '28 May 2025',
-            },
-            {
-              id: 2,
-              name: 'Amit Kumar',
-              email: 'amit@gmail.com',
-              mobile_number: '+91 909758642',
-              source: 'Facebook',
-              status: 'Connected',
-              statusClass: 'status-connected',
-              date: '28 May 2025',
-            },
-            {
-              id: 3,
-              name: 'Sneha Patel',
-              email: 'sneha@gmail.com',
-              mobile_number: '+91 902564324',
-              source: 'Instagram',
-              status: 'New',
-              statusClass: 'status-new',
-              date: '28 May 2025',
-            },
-            {
-              id: 4,
-              name: 'Rohit Singh',
-              email: 'rohit@gmail.com',
-              mobile_number: '+91 90958364',
-              source: 'Referral',
-              status: 'Follow Up',
-              statusClass: 'status-followup',
-              date: '28 May 2025',
-            },
-            {
-              id: 5,
-              name: 'Pooja Sharma',
-              email: 'pooja@gmail.com',
-              mobile_number: '+91 909583263',
-              source: 'Website',
-              status: 'Connected',
-              statusClass: 'status-connected',
-              date: '28 May 2025',
-            },
-          ]);
         }
-
-        // 7. Platform Statistics
         if (platRes?.success && platRes?.platformStats) {
-          setPlatformStats((prev) => ({
-            ...prev,
-            ...platRes.platformStats,
-          }));
+          setPlatformStats((prev) => ({ ...prev, ...platRes.platformStats }));
         }
       } catch (err) {
         console.error('Error loading admin data:', err);
@@ -337,40 +208,69 @@ export default function AdminDashboard() {
     };
   }, [loadUnreadSupport]);
 
+  // Load dynamic chart series whenever timeframe changes
+  useEffect(() => {
+    let active = true;
+    fetchAdminOverviewCharts(trafficTimeframe).then((res) => {
+      if (active && res?.success && Array.isArray(res.trafficSeries)) {
+        setTrafficSeries(res.trafficSeries);
+        setHoveredTrafficIdx(null);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [trafficTimeframe]);
+
   // Format numbers nicely
   const formatNum = (n) => {
     if (n === undefined || n === null) return '0';
     return Number(n).toLocaleString('en-IN');
   };
 
-  // Top 4 Stat Cards from DB
+  const formatTrend = (pct, added) => {
+    if (pct > 0) return { text: `+${pct}%`, up: true, sub: `+${added} in 30d` };
+    if (pct < 0) return { text: `${pct}%`, up: false, sub: `${added} in 30d` };
+    return { text: `+${added}`, up: true, sub: 'in last 30d' };
+  };
+
+  const usersTrend = formatTrend(dbStats.usersGrowthPct, dbStats.newUsersThisMonth || 0);
+  const compTrend = formatTrend(dbStats.companiesGrowthPct, dbStats.newCompaniesThisMonth || 0);
+  const prodTrend = formatTrend(dbStats.productsGrowthPct, dbStats.newProductsThisMonth || 0);
+  const eventTrend = formatTrend(dbStats.eventsGrowthPct, dbStats.newEventsThisMonth || 0);
+
+  // Top 4 Stat Cards from real DB
   const statsCards = [
     {
       label: 'Total Users',
-      value: formatNum(dbStats.totalUsers || 24892),
-      trend: '↑ +12%',
-      trendLabel: 'vs last month',
+      value: formatNum(dbStats.totalUsers),
+      trend: usersTrend.text,
+      trendUp: usersTrend.up,
+      trendLabel: usersTrend.sub,
       icon: <FiUsers size={18} />,
     },
     {
-      label: 'Total Companies',
-      value: formatNum(dbStats.totalCompanies || 156),
-      trend: '↑ +3%',
-      trendLabel: 'vs last month',
+      label: 'Companies & Groups',
+      value: formatNum(dbStats.totalCompanies),
+      trend: compTrend.text,
+      trendUp: compTrend.up,
+      trendLabel: compTrend.sub,
       icon: <FiBriefcase size={18} />,
     },
     {
-      label: 'Total Products',
-      value: formatNum(dbStats.totalProducts || 482),
-      trend: '↑ +6.1%',
-      trendLabel: 'vs last month',
+      label: 'Services & Opps',
+      value: formatNum(dbStats.totalProducts),
+      trend: prodTrend.text,
+      trendUp: prodTrend.up,
+      trendLabel: prodTrend.sub,
       icon: <FiPackage size={18} />,
     },
     {
       label: 'Total Events',
-      value: formatNum(dbStats.totalEvents || 38),
-      trend: '↑ +10.7%',
-      trendLabel: 'vs last month',
+      value: formatNum(dbStats.totalEvents),
+      trend: eventTrend.text,
+      trendUp: eventTrend.up,
+      trendLabel: eventTrend.sub,
       icon: <FiCalendar size={18} />,
     },
   ];
@@ -413,6 +313,11 @@ export default function AdminDashboard() {
     if (icon.includes('comp') || icon === '🏢') return <FiBriefcase size={15} />;
     if (icon.includes('event') || icon === '📅') return <FiCalendar size={15} />;
     if (icon.includes('prod') || icon === '📦') return <FiPackage size={15} />;
+    if (icon.includes('story') || icon === '🎬') return <FiActivity size={15} />;
+    if (icon.includes('post') || icon === '📝') return <FiFileText size={15} />;
+    if (icon.includes('review') || icon === '⭐') return <FiTag size={15} />;
+    if (icon.includes('support')) return <FiHelpCircle size={15} />;
+    if (icon.includes('commission')) return <FiGift size={15} />;
     if (icon.includes('banner') || icon === '🖼️') return <FiLayers size={15} />;
     if (icon.includes('news') || icon === '📰') return <FiFileText size={15} />;
     if (icon.includes('lead') || icon === '🎯') return <FiTarget size={15} />;
@@ -493,10 +398,15 @@ export default function AdminDashboard() {
           <button
             type="button"
             className="ud-icon-circle-btn"
-            title="Notifications"
+            title="Pending Alerts"
+            onClick={() => setReferralPayoutsOpen(true)}
           >
             <img src={bellIconImg} alt="Notifications" className="ud-header-action-icon" />
-            <span className="ud-badge-count">3</span>
+            {(dbStats.pendingPayouts || 0) + unreadSupportCount > 0 && (
+              <span className="ud-badge-count">
+                {(dbStats.pendingPayouts || 0) + unreadSupportCount}
+              </span>
+            )}
           </button>
 
           {/* Chat / Messages Icon */}
@@ -805,8 +715,12 @@ export default function AdminDashboard() {
                       <span className="adm-stat-label">{st.label}</span>
                       <div className="adm-stat-number">{st.value}</div>
                       <div className="adm-stat-trend">
-                        <span className="trend-arrow">↑</span>
-                        <span className="trend-up">{st.trend.replace('↑ ', '')}</span>
+                        <span className="trend-arrow" style={{ color: st.trendUp ? '#059669' : '#DC2626' }}>
+                          {st.trendUp ? '↑' : '↓'}
+                        </span>
+                        <span className="trend-up" style={{ color: st.trendUp ? '#059669' : '#DC2626' }}>
+                          {st.trend}
+                        </span>
                       </div>
                       <span className="adm-stat-vs">{st.trendLabel}</span>
                     </div>
@@ -831,98 +745,76 @@ export default function AdminDashboard() {
                   </div>
                 </div>
 
-                {/* SVG Traffic Area Chart */}
-                <div className="adm-chart-wrap">
-                  <div className="adm-chart-y-axis">
-                    <span>10K</span>
-                    <span>8K</span>
-                    <span>6K</span>
-                    <span>4K</span>
-                    <span>2K</span>
-                    <span>0</span>
-                  </div>
+                {/* Dynamic Real SVG Traffic & Activity Area Chart */}
+                {(() => {
+                  const chart = buildAreaChartGeometry(trafficSeries, { bottomY: 185, topY: 15 });
+                  const peakIdx = chart.coords.reduce(
+                    (best, pt, i, arr) => (pt.value >= arr[best].value ? i : best),
+                    0
+                  );
+                  const activeIdx = hoveredTrafficIdx !== null && chart.coords[hoveredTrafficIdx] ? hoveredTrafficIdx : peakIdx;
+                  const activePt = chart.coords[activeIdx] || { x: 325, y: 185, label: 'Today', value: 0 };
+                  const leftPct = Math.min(82, Math.max(8, (activePt.x / 650) * 100));
+                  const topPct = Math.min(68, Math.max(8, (activePt.y / 200) * 100 - 12));
 
-                  <div className="adm-chart-svg-area">
-                    {/* Tooltip over May 26 */}
-                    <div className="adm-chart-tooltip" style={{ left: '55%', top: '22%' }}>
-                      <span className="tooltip-date">May 26</span>
-                      <span className="tooltip-val">Total Visitors: <strong>6,482</strong></span>
+                  return (
+                    <div className="adm-chart-wrap">
+                      <div className="adm-chart-y-axis">
+                        {chart.yTicks.map((tick, tIdx) => (
+                          <span key={tIdx}>{tick}</span>
+                        ))}
+                      </div>
+
+                      <div className="adm-chart-svg-area">
+                        <div className="adm-chart-tooltip" style={{ left: `${leftPct}%`, top: `${topPct}%` }}>
+                          <span className="tooltip-date">{activePt.label}</span>
+                          <span className="tooltip-val">Platform Activity: <strong>{formatNum(activePt.value)}</strong></span>
+                        </div>
+
+                        <svg viewBox="0 0 650 200" className="adm-svg-chart" preserveAspectRatio="none">
+                          <defs>
+                            <linearGradient id="trafficGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                              <stop offset="0%" stopColor="#9F21FE" stopOpacity="0.35" />
+                              <stop offset="50%" stopColor="#D51CFD" stopOpacity="0.15" />
+                              <stop offset="100%" stopColor="#EDE9FE" stopOpacity="0.02" />
+                            </linearGradient>
+                          </defs>
+
+                          {[15, 50, 85, 120, 155, 185].map((gy) => (
+                            <line key={gy} x1="0" y1={gy} x2="650" y2={gy} stroke="#F1F5F9" strokeWidth="1" />
+                          ))}
+
+                          {chart.coords.map((pt, idx) => (
+                            <line key={idx} x1={pt.x} y1="10" x2={pt.x} y2="185" stroke="#F8FAFC" strokeWidth="1" />
+                          ))}
+
+                          <path d={chart.areaPath} fill="url(#trafficGrad)" />
+                          <path d={chart.linePath} fill="none" stroke="#8B21E0" strokeWidth="2.5" />
+
+                          {chart.coords.map((pt, idx) => (
+                            <circle
+                              key={idx}
+                              cx={pt.x}
+                              cy={pt.y}
+                              r={idx === activeIdx ? 5 : 3.5}
+                              fill="#8B21E0"
+                              stroke={idx === activeIdx ? '#FFFFFF' : 'none'}
+                              strokeWidth={idx === activeIdx ? 1.5 : 0}
+                              style={{ cursor: 'pointer' }}
+                              onMouseEnter={() => setHoveredTrafficIdx(idx)}
+                            />
+                          ))}
+                        </svg>
+
+                        <div className="adm-chart-x-axis">
+                          {chart.coords.map((pt, idx) => (
+                            <span key={idx}>{pt.label}</span>
+                          ))}
+                        </div>
+                      </div>
                     </div>
-
-                    <svg viewBox="0 0 650 200" className="adm-svg-chart" preserveAspectRatio="none">
-                      <defs>
-                        <linearGradient id="trafficGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                          <stop offset="0%" stopColor="#9F21FE" stopOpacity="0.35" />
-                          <stop offset="50%" stopColor="#D51CFD" stopOpacity="0.15" />
-                          <stop offset="100%" stopColor="#EDE9FE" stopOpacity="0.02" />
-                        </linearGradient>
-                      </defs>
-
-                      {/* Horizontal Grid lines */}
-                      <line x1="0" y1="10" x2="650" y2="10" stroke="#F1F5F9" strokeWidth="1" />
-                      <line x1="0" y1="50" x2="650" y2="50" stroke="#F1F5F9" strokeWidth="1" />
-                      <line x1="0" y1="90" x2="650" y2="90" stroke="#F1F5F9" strokeWidth="1" />
-                      <line x1="0" y1="130" x2="650" y2="130" stroke="#F1F5F9" strokeWidth="1" />
-                      <line x1="0" y1="170" x2="650" y2="170" stroke="#F1F5F9" strokeWidth="1" />
-
-                      {/* Vertical grid lines */}
-                      <line x1="30" y1="0" x2="30" y2="190" stroke="#F8FAFC" strokeWidth="1" />
-                      <line x1="130" y1="0" x2="130" y2="190" stroke="#F8FAFC" strokeWidth="1" />
-                      <line x1="230" y1="0" x2="230" y2="190" stroke="#F8FAFC" strokeWidth="1" />
-                      <line x1="330" y1="0" x2="330" y2="190" stroke="#F8FAFC" strokeWidth="1" />
-                      <line x1="430" y1="0" x2="430" y2="190" stroke="#F8FAFC" strokeWidth="1" />
-                      <line x1="530" y1="0" x2="530" y2="190" stroke="#F8FAFC" strokeWidth="1" />
-                      <line x1="620" y1="0" x2="620" y2="190" stroke="#F8FAFC" strokeWidth="1" />
-
-                      {/* Area Fill */}
-                      <path
-                        d="M 30,150 
-                           C 80,140 100,120 130,125 
-                           C 160,130 180,145 230,135 
-                           C 280,125 300,70 330,65 
-                           C 360,60 400,110 430,95 
-                           C 480,80 500,60 530,55 
-                           C 580,50 600,65 620,70 
-                           L 620,190 L 30,190 Z"
-                        fill="url(#trafficGrad)"
-                      />
-
-                      {/* Purple Curve Stroke */}
-                      <path
-                        d="M 30,150 
-                           C 80,140 100,120 130,125 
-                           C 160,130 180,145 230,135 
-                           C 280,125 300,70 330,65 
-                           C 360,60 400,110 430,95 
-                           C 480,80 500,60 530,55 
-                           C 580,50 600,65 620,70"
-                        fill="none"
-                        stroke="#8B21E0"
-                        strokeWidth="2.5"
-                      />
-
-                      {/* Data Dots */}
-                      <circle cx="30" cy="150" r="3.5" fill="#8B21E0" />
-                      <circle cx="130" cy="125" r="3.5" fill="#8B21E0" />
-                      <circle cx="230" cy="135" r="3.5" fill="#8B21E0" />
-                      <circle cx="330" cy="65" r="4.5" fill="#8B21E0" stroke="#FFFFFF" strokeWidth="1.5" />
-                      <circle cx="430" cy="95" r="3.5" fill="#8B21E0" />
-                      <circle cx="530" cy="55" r="3.5" fill="#8B21E0" />
-                      <circle cx="620" cy="70" r="3.5" fill="#8B21E0" />
-                    </svg>
-
-                    {/* X-Axis Dates */}
-                    <div className="adm-chart-x-axis">
-                      <span>May 22</span>
-                      <span>May 23</span>
-                      <span>May 24</span>
-                      <span>May 25</span>
-                      <span>May 26</span>
-                      <span>May 27</span>
-                      <span>May 28</span>
-                    </div>
-                  </div>
-                </div>
+                  );
+                })()}
               </div>
 
               {/* Row 3: 3 Mini Tables Side-by-Side (Real Data from DB) */}
@@ -944,62 +836,80 @@ export default function AdminDashboard() {
                         </tr>
                       </thead>
                       <tbody>
-                        {categories.map((c, idx) => (
-                          <tr key={c.id || idx}>
-                            <td className="adm-col-num">{idx + 1}</td>
-                            <td className="adm-col-name">
-                              <span className="adm-cat-icon">{c.icon || '🏷️'}</span>
-                              <span className="adm-text-ellipsis">{c.name}</span>
-                            </td>
-                            <td className="adm-col-count">{c.count || 0}</td>
-                            <td>
-                              <span className="adm-badge-active">{c.status || 'Active'}</span>
+                        {categories.length > 0 ? (
+                          categories.map((c, idx) => (
+                            <tr key={c.id || idx}>
+                              <td className="adm-col-num">{idx + 1}</td>
+                              <td className="adm-col-name">
+                                <span className="adm-cat-icon">{c.icon || '🏷️'}</span>
+                                <span className="adm-text-ellipsis">{c.name}</span>
+                              </td>
+                              <td className="adm-col-count">{c.count || 0}</td>
+                              <td>
+                                <span className="adm-badge-active">{c.status || 'Active'}</span>
+                              </td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan={4} style={{ textAlign: 'center', color: '#64748B', padding: 14 }}>
+                              No categories yet
                             </td>
                           </tr>
-                        ))}
+                        )}
                       </tbody>
                     </table>
                   </div>
                 </div>
 
-                {/* 2. Latest Companies Table */}
+                {/* 2. Latest Companies & Service Providers Table */}
                 <div className="adm-card adm-mini-table-card">
                   <div className="adm-card-header">
-                    <h4 className="adm-mini-title">Latest Companies</h4>
-                    <a href="#all-companies" className="adm-card-view-all">View All →</a>
+                    <h4 className="adm-mini-title">Companies &amp; Providers</h4>
+                    <Link to="/services" className="adm-card-view-all">View All →</Link>
                   </div>
                   <div className="adm-table-wrap">
                     <table className="adm-mini-table">
                       <thead>
                         <tr>
                           <th>#</th>
-                          <th>Category</th>
+                          <th>Name</th>
                           <th>Category</th>
                           <th>Status</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {companies.map((comp, idx) => (
-                          <tr key={comp.id || idx}>
-                            <td className="adm-col-num">{idx + 1}</td>
-                            <td className="adm-col-name">
-                              <img
-                                src={comp.icon_url || comp.logo || logoIconImg}
-                                alt=""
-                                className="adm-mini-logo"
-                                onError={(e) => {
-                                  e.target.onerror = null;
-                                  e.target.src = logoIconImg;
-                                }}
-                              />
-                              <span className="adm-text-ellipsis">{comp.name}</span>
-                            </td>
-                            <td className="adm-col-sub">{comp.category || 'General'}</td>
-                            <td>
-                              <span className="adm-badge-active">Active</span>
+                        {companies.length > 0 ? (
+                          companies.slice(0, 6).map((comp, idx) => (
+                            <tr key={`${comp.kind || 'c'}-${comp.id || idx}`}>
+                              <td className="adm-col-num">{idx + 1}</td>
+                              <td className="adm-col-name">
+                                <img
+                                  src={comp.icon_url || comp.logo || logoIconImg}
+                                  alt=""
+                                  className="adm-mini-logo"
+                                  onError={(e) => {
+                                    e.target.onerror = null;
+                                    e.target.src = logoIconImg;
+                                  }}
+                                />
+                                <span className="adm-text-ellipsis">{comp.name}</span>
+                              </td>
+                              <td className="adm-col-sub">{comp.category || 'General'}</td>
+                              <td>
+                                <span className="adm-badge-active">
+                                  {comp.status === 'pending' ? 'Pending' : 'Active'}
+                                </span>
+                              </td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan={4} style={{ textAlign: 'center', color: '#64748B', padding: 14 }}>
+                              No companies or providers yet
                             </td>
                           </tr>
-                        ))}
+                        )}
                       </tbody>
                     </table>
                   </div>
@@ -1009,7 +919,7 @@ export default function AdminDashboard() {
                 <div className="adm-card adm-mini-table-card">
                   <div className="adm-card-header">
                     <h4 className="adm-mini-title">Recent Events</h4>
-                    <a href="#all-events" className="adm-card-view-all">View All →</a>
+                    <Link to="/events" className="adm-card-view-all">View All →</Link>
                   </div>
                   <div className="adm-table-wrap">
                     <table className="adm-mini-table">
@@ -1021,34 +931,67 @@ export default function AdminDashboard() {
                         </tr>
                       </thead>
                       <tbody>
-                        {events.map((ev, idx) => {
-                          const evDate = ev.date && ev.month ? `${ev.date} ${ev.month}` : (ev.date || 'Upcoming');
-                          const isLive = ev.type === 'Online' || ev.type === 'live' || ev.status === 'Live';
-                          return (
-                            <tr key={ev.id || idx}>
-                              <td className="adm-col-name">
-                                <span className="adm-event-thumb">📅</span>
-                                <span className="adm-text-ellipsis">{ev.title || ev.name}</span>
-                              </td>
-                              <td className="adm-col-sub">{evDate}</td>
-                              <td>
-                                <span className={isLive ? 'adm-badge-live' : 'adm-badge-upcoming'}>
-                                  {isLive ? 'Live' : 'Upcoming'}
-                                </span>
-                              </td>
-                            </tr>
-                          );
-                        })}
+                        {events.length > 0 ? (
+                          events.map((ev, idx) => {
+                            const evDate = ev.date && ev.month ? `${ev.date} ${ev.month}` : (ev.date || 'Upcoming');
+                            const isLive = ev.type === 'Online' || ev.type === 'live' || ev.status === 'Live';
+                            return (
+                              <tr key={ev.id || idx}>
+                                <td className="adm-col-name">
+                                  <span className="adm-event-thumb">📅</span>
+                                  <span className="adm-text-ellipsis">{ev.title || ev.name}</span>
+                                </td>
+                                <td className="adm-col-sub">{evDate}</td>
+                                <td>
+                                  <span className={isLive ? 'adm-badge-live' : 'adm-badge-upcoming'}>
+                                    {isLive ? 'Live' : 'Upcoming'}
+                                  </span>
+                                </td>
+                              </tr>
+                            );
+                          })
+                        ) : (
+                          <tr>
+                            <td colSpan={3} style={{ textAlign: 'center', color: '#64748B', padding: 14 }}>
+                              No events scheduled
+                            </td>
+                          </tr>
+                        )}
                       </tbody>
                     </table>
                   </div>
                 </div>
               </div>
 
-              {/* Row 4: Latest Companies / Registrations Detailed Table (Real Users from DB) */}
+              {/* Row 3.5: Real-Time Completed User Modules Summary */}
+              <div className="adm-card" style={{ padding: '14px 18px' }}>
+                <div className="adm-card-header" style={{ marginBottom: 12 }}>
+                  <h4 className="adm-card-title">Live Platform Modules Overview</h4>
+                  <span style={{ fontSize: 12, color: '#64748B', fontWeight: 600 }}>Real PostgreSQL Counts</span>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
+                  {[
+                    { label: 'Feed Posts', val: formatNum(dbStats.totalPosts), sub: `${formatNum(dbStats.newPostsThisMonth)} in 30d`, bg: '#EEF2FF', color: '#4338CA' },
+                    { label: '24h Stories', val: formatNum(dbStats.totalStories), sub: `${formatNum(dbStats.activeStories)} active now`, bg: '#FDF2F8', color: '#BE185D' },
+                    { label: 'Service Providers', val: formatNum(dbStats.totalServiceProviders), sub: `${formatNum(dbStats.totalServiceOfferings)} services • ${formatNum(dbStats.totalServiceReviews)} reviews`, bg: '#ECFDF5', color: '#047857' },
+                    { label: 'Opportunities', val: formatNum(dbStats.totalOpportunities), sub: `${formatNum(dbStats.totalGroups)} groups`, bg: '#FFFBEB', color: '#B45309' },
+                    { label: 'Sponsored Ads', val: formatNum(dbStats.activeCampaigns), sub: `${formatNum(dbStats.totalAdEvents)} ad events`, bg: '#F5F3FF', color: '#6D28D9' },
+                    { label: 'Referrals & Support', val: formatNum(dbStats.totalCommissions), sub: `${formatNum(dbStats.pendingPayouts)} payouts • ${formatNum(unreadSupportCount)} unread`, bg: '#EFF6FF', color: '#1D4ED8' },
+                  ].map((m, i) => (
+                    <div key={i} style={{ background: m.bg, borderRadius: 10, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 3 }}>
+                      <span style={{ fontSize: 11.5, fontWeight: 700, color: '#475569' }}>{m.label}</span>
+                      <span style={{ fontSize: 20, fontWeight: 800, color: m.color }}>{m.val}</span>
+                      <span style={{ fontSize: 11, color: '#64748B' }}>{m.sub}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Row 4: Latest Registered Users Detailed Table (Real Users from DB) */}
               <div className="adm-card adm-large-table-card">
                 <div className="adm-card-header">
-                  <h4 className="adm-card-title">Latest Companies</h4>
+                  <h4 className="adm-card-title">Latest Registered Users</h4>
+                  <Link to="/admin/users" className="adm-card-view-all">View All Users →</Link>
                 </div>
                 <div className="adm-table-wrap">
                   <table className="adm-full-table">
@@ -1058,46 +1001,52 @@ export default function AdminDashboard() {
                         <th>Name</th>
                         <th>Email</th>
                         <th>Phone</th>
-                        <th>Source</th>
+                        <th>Role</th>
                         <th>Status</th>
                         <th>Date</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {latestUsers.map((row, idx) => {
-                        const statusClass = row.statusClass || (idx % 2 === 0 ? 'status-connected' : 'status-new');
-                        const statusText = row.status || (idx % 2 === 0 ? 'Connected' : 'New');
-                        const userDate = row.created_at
-                          ? new Date(row.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-                          : (row.date || '28 May 2025');
+                      {latestUsers.length > 0 ? (
+                        latestUsers.map((row, idx) => {
+                          const userDate = row.created_at
+                            ? new Date(row.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+                            : 'Recently';
 
-                        return (
-                          <tr key={row.id || idx}>
-                            <td className="adm-col-num">{idx + 1}</td>
-                            <td className="adm-col-name">
-                              <img
-                                src={row.avatar_url || userAvatarImg}
-                                alt=""
-                                className="adm-table-avatar"
-                                onError={(e) => {
-                                  e.target.onerror = null;
-                                  e.target.src = userAvatarImg;
-                                }}
-                              />
-                              <span className="adm-lead-name">{row.name}</span>
-                            </td>
-                            <td className="adm-col-email">{row.email}</td>
-                            <td className="adm-col-phone">{row.mobile_number || '+91 9095832210'}</td>
-                            <td className="adm-col-source">{row.source || 'Website'}</td>
-                            <td>
-                              <span className={`adm-pill-status ${statusClass}`}>
-                                {statusText}
-                              </span>
-                            </td>
-                            <td className="adm-col-date">{userDate}</td>
-                          </tr>
-                        );
-                      })}
+                          return (
+                            <tr key={row.id || idx}>
+                              <td className="adm-col-num">{idx + 1}</td>
+                              <td className="adm-col-name">
+                                <img
+                                  src={row.avatar_url || userAvatarImg}
+                                  alt=""
+                                  className="adm-table-avatar"
+                                  onError={(e) => {
+                                    e.target.onerror = null;
+                                    e.target.src = userAvatarImg;
+                                  }}
+                                />
+                                <span className="adm-lead-name">{row.name}</span>
+                              </td>
+                              <td className="adm-col-email">{row.email}</td>
+                              <td className="adm-col-phone">{row.mobile_number || '-'}</td>
+                              <td className="adm-col-source">{row.designation || 'Member'}</td>
+                              <td>
+                                <span className="adm-pill-status status-connected">
+                                  Active
+                                </span>
+                              </td>
+                              <td className="adm-col-date">{userDate}</td>
+                            </tr>
+                          );
+                        })
+                      ) : (
+                        <tr>
+                          <td colSpan={7} style={{ textAlign: 'center', color: '#64748B', padding: 18 }}>
+                            No registered users found
+                          </td>
+                        </tr>
+                      )}
                     </tbody>
                   </table>
                 </div>
@@ -1130,54 +1079,60 @@ export default function AdminDashboard() {
                   <a href="#activities" className="adm-card-view-all">View All →</a>
                 </div>
                 <div className="adm-activities-list">
-                  {activities.map((act, i) => (
-                    <div key={i} className="adm-activity-item">
-                      <div className="adm-activity-icon" style={{ color: act.color || '#8B5CF6' }}>
-                        {renderActivityIcon(act.icon)}
+                  {activities.length > 0 ? (
+                    activities.map((act, i) => (
+                      <div key={i} className="adm-activity-item">
+                        <div className="adm-activity-icon" style={{ color: act.color || '#8B5CF6' }}>
+                          {renderActivityIcon(act.icon)}
+                        </div>
+                        <div className="adm-activity-details">
+                          <span className="adm-activity-title">{act.title}</span>
+                          <span className="adm-activity-sub">{act.desc}</span>
+                        </div>
+                        <span className="adm-activity-time">{act.timeAgo || act.time || 'recently'}</span>
                       </div>
-                      <div className="adm-activity-details">
-                        <span className="adm-activity-title">{act.title}</span>
-                        <span className="adm-activity-sub">{act.desc}</span>
-                      </div>
-                      <span className="adm-activity-time">{act.timeAgo || act.time || 'recently'}</span>
+                    ))
+                  ) : (
+                    <div style={{ textAlign: 'center', padding: 16, color: '#64748B', fontSize: 13 }}>
+                      No recent activities yet
                     </div>
-                  ))}
+                  )}
                 </div>
               </div>
 
-              {/* Card 3: Platform Statistics — Figma Frame 163 (purple outer, 2x2 white inner) */}
+              {/* Card 3: Platform Statistics — Real DB Metrics */}
               <div className="adm-platform-stats-card">
                 <div className="adm-platform-stats-header">
                   <h4 className="adm-platform-stats-title">Platform Statistics</h4>
                 </div>
                 <div className="adm-ps-grid">
-                  {/* Total Page Views */}
+                  {/* Total Page & Profile Views */}
                   <div className="adm-ps-item">
                     <div className="adm-ps-icon-wrap"><FiEye size={18} /></div>
                     <div className="adm-ps-meta">
-                      <span className="adm-ps-label">Total Page Views</span>
+                      <span className="adm-ps-label">Total Content Views</span>
                       <span className="adm-ps-val">{formatNum(platformStats.totalPageViews)}</span>
-                      <span className="adm-ps-trend">↑ +15.2%</span>
+                      <span className="adm-ps-trend">Profiles, Opps &amp; Ads</span>
                     </div>
                   </div>
 
-                  {/* Total Clicks */}
+                  {/* Total Engagement / Clicks */}
                   <div className="adm-ps-item">
                     <div className="adm-ps-icon-wrap"><FiMousePointer size={18} /></div>
                     <div className="adm-ps-meta">
-                      <span className="adm-ps-label">Total Clicks</span>
+                      <span className="adm-ps-label">Total Interactions</span>
                       <span className="adm-ps-val">{formatNum(platformStats.totalClicks)}</span>
-                      <span className="adm-ps-trend">↑ +15.2%</span>
+                      <span className="adm-ps-trend">Likes, Comments &amp; Clicks</span>
                     </div>
                   </div>
 
-                  {/* Common / Conversion Rate */}
+                  {/* Engagement Rate */}
                   <div className="adm-ps-item">
                     <div className="adm-ps-icon-wrap"><FiPercent size={18} /></div>
                     <div className="adm-ps-meta">
-                      <span className="adm-ps-label">Common Rate</span>
+                      <span className="adm-ps-label">Engagement Rate</span>
                       <span className="adm-ps-val">{platformStats.conversionRate}</span>
-                      <span className="adm-ps-trend">↑ +2.3%</span>
+                      <span className="adm-ps-trend">{formatNum(dbStats.totalMessages)} messages</span>
                     </div>
                   </div>
 
@@ -1185,9 +1140,9 @@ export default function AdminDashboard() {
                   <div className="adm-ps-item">
                     <div className="adm-ps-icon-wrap"><FiUsers size={18} /></div>
                     <div className="adm-ps-meta">
-                      <span className="adm-ps-label">Active Users</span>
+                      <span className="adm-ps-label">Active Users (30d)</span>
                       <span className="adm-ps-val">{formatNum(platformStats.activeUsers)}</span>
-                      <span className="adm-ps-trend">↑ +9.7%</span>
+                      <span className="adm-ps-trend">of {formatNum(dbStats.totalUsers)} users</span>
                     </div>
                   </div>
                 </div>

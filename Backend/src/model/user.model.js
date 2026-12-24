@@ -287,27 +287,71 @@ const userModel = {
   },
 
   /**
-   * Get total statistics
+   * Get total real statistics from PostgreSQL
    */
   async getStats() {
-    let totalCount = 0;
-    if (db.isConnected()) {
-      try {
-        const countRes = await db.query('SELECT COUNT(*) FROM users');
-        totalCount = parseInt(countRes.rows[0].count, 10);
-      } catch (err) {
-        totalCount = memoryUsers.length;
-      }
-    } else {
-      totalCount = memoryUsers.length;
+    if (!db.isConnected()) {
+      const total = memoryUsers.length;
+      return {
+        totalUsers: total,
+        approvedUsers: total,
+        pendingApprovals: 0,
+        rejectedUsers: 0,
+        totalCompanies: 0,
+      };
     }
 
+    const safeInt = async (sql, params = []) => {
+      try {
+        const res = await db.query(sql, params);
+        return parseInt(res.rows[0]?.cnt ?? res.rows[0]?.count ?? 0, 10) || 0;
+      } catch {
+        return 0;
+      }
+    };
+
+    const [
+      totalUsers,
+      approvedUsers,
+      rejectedUsers,
+      pendingProviders,
+      pendingDeletions,
+      totalGroups,
+      totalProviders,
+      newUsers30d,
+      prevUsers30d,
+      newCompanies30d,
+      prevCompanies30d,
+    ] = await Promise.all([
+      safeInt('SELECT COUNT(*)::int AS cnt FROM users'),
+      safeInt("SELECT COUNT(*)::int AS cnt FROM users WHERE role IS DISTINCT FROM 'suspended'"),
+      safeInt("SELECT COUNT(*)::int AS cnt FROM users WHERE role = 'suspended'"),
+      safeInt("SELECT COUNT(*)::int AS cnt FROM service_providers WHERE status = 'pending'"),
+      safeInt("SELECT COUNT(*)::int AS cnt FROM account_deletion_requests WHERE status = 'pending'"),
+      safeInt('SELECT COUNT(*)::int AS cnt FROM groups'),
+      safeInt('SELECT COUNT(*)::int AS cnt FROM service_providers'),
+      safeInt("SELECT COUNT(*)::int AS cnt FROM users WHERE created_at >= NOW() - INTERVAL '30 days'"),
+      safeInt("SELECT COUNT(*)::int AS cnt FROM users WHERE created_at >= NOW() - INTERVAL '60 days' AND created_at < NOW() - INTERVAL '30 days'"),
+      safeInt("SELECT COUNT(*)::int AS cnt FROM groups WHERE created_at >= NOW() - INTERVAL '30 days'"),
+      safeInt("SELECT COUNT(*)::int AS cnt FROM groups WHERE created_at >= NOW() - INTERVAL '60 days' AND created_at < NOW() - INTERVAL '30 days'"),
+    ]);
+
+    const calcPct = (curr, prev) => {
+      if (prev > 0) return Math.round(((curr - prev) / prev) * 100);
+      return curr > 0 ? 100 : 0;
+    };
+
     return {
-      totalUsers: 24892 + totalCount,
-      approvedUsers: 21568 + totalCount,
-      pendingApprovals: 2147,
-      rejectedUsers: 178,
-      totalCompanies: 342,
+      totalUsers,
+      approvedUsers,
+      pendingApprovals: pendingProviders + pendingDeletions,
+      rejectedUsers,
+      totalCompanies: totalGroups + totalProviders,
+      totalGroups,
+      totalServiceProviders: totalProviders,
+      newUsersThisMonth: newUsers30d,
+      usersTrendPct: calcPct(newUsers30d, prevUsers30d),
+      companiesTrendPct: calcPct(newCompanies30d, prevCompanies30d),
     };
   },
 

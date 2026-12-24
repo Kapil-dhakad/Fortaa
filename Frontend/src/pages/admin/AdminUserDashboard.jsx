@@ -29,6 +29,7 @@ import {
   FiExternalLink,
   FiLayers,
   FiX,
+  FiGift,
 } from 'react-icons/fi';
 
 import '../../components/layout/UserNavigation.css';
@@ -44,7 +45,15 @@ import bellIconImg from '../../assets/dashboard/bell-icon.png';
 import messageIconImg from '../../assets/dashboard/message-icon.png';
 import AdminSupportChatModal from '../../components/admin/AdminSupportChatModal';
 import AdminAccountTypesModal from '../../components/admin/AdminAccountTypesModal';
+import AdminReferralPayoutsModal from '../../components/admin/AdminReferralPayoutsModal';
+import AdminAdManagerModal from '../../components/admin/AdminAdManagerModal';
 import { fetchUnreadSupportCount } from '../../services/support.service';
+import {
+  fetchAdminOverviewCharts,
+  fetchAdminPlatformStats,
+  fetchAdminRecentEvents,
+  buildAreaChartGeometry,
+} from '../../services/admin.service';
 
 export default function AdminUserDashboard() {
   const [dbUsers, setDbUsers] = useState([]);
@@ -57,6 +66,18 @@ export default function AdminUserDashboard() {
   const [supportChatOpen, setSupportChatOpen] = useState(false);
   const [unreadSupportCount, setUnreadSupportCount] = useState(0);
   const [accountTypesModalOpen, setAccountTypesModalOpen] = useState(false);
+  const [referralPayoutsOpen, setReferralPayoutsOpen] = useState(false);
+  const [adManagerOpen, setAdManagerOpen] = useState(false);
+  const [regSeries, setRegSeries] = useState([]);
+  const [userDist, setUserDist] = useState([]);
+  const [latestPosts, setLatestPosts] = useState([]);
+  const [recentEvents, setRecentEvents] = useState([]);
+  const [platformStats, setPlatformStats] = useState({
+    websiteVisitors: 0,
+    totalPageViews: 0,
+    activeCampaigns: 0,
+    totalMediaUploads: 0,
+  });
 
   const loadUnreadSupport = useCallback(async () => {
     try {
@@ -69,13 +90,16 @@ export default function AdminUserDashboard() {
 
   const profileDropdownRef = useRef(null);
 
-  // Stats matching Frame 151
+  // Real DB Stats (zero-initialized until loaded)
   const [dbStats, setDbStats] = useState({
-    totalUsers: '24,892',
-    approvedUsers: '21,568',
-    pendingApprovals: '2,147',
-    rejectedUsers: '178',
-    totalCompanies: '342',
+    totalUsers: '0',
+    approvedUsers: '0',
+    pendingApprovals: '0',
+    rejectedUsers: '0',
+    totalCompanies: '0',
+    newUsersThisMonth: 0,
+    usersTrendPct: 0,
+    companiesTrendPct: 0,
   });
 
   // Collapsible sidebar accordion states — User Management open by default
@@ -117,29 +141,45 @@ export default function AdminUserDashboard() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [showAllUsersModal]);
 
-  // Fetch real users from PostgreSQL database on component mount
+  // Fetch real users, stats, posts, events & platform stats from PostgreSQL on mount
   useEffect(() => {
     let isMounted = true;
     async function loadData() {
       try {
-        const response = await fetch('/api/users/all');
-        const data = await response.json();
-        if (isMounted && data.success && Array.isArray(data.users)) {
-          setDbUsers(data.users);
+        const [usersRes, statsRes, platRes, eventsRes] = await Promise.all([
+          fetch('/api/users/all?limit=100').then((r) => r.json()).catch(() => null),
+          fetch('/api/users/stats').then((r) => r.json()).catch(() => null),
+          fetchAdminPlatformStats(),
+          fetchAdminRecentEvents(),
+        ]);
+
+        if (!isMounted) return;
+
+        if (usersRes?.success && Array.isArray(usersRes.users)) {
+          setDbUsers(usersRes.users);
         }
 
-        // Dynamic stats
-        const statsRes = await fetch('/api/users/stats');
-        const statsData = await statsRes.json();
-        if (isMounted && statsData.success && statsData.stats) {
+        if (statsRes?.success && statsRes.stats) {
           setDbStats({
-            totalUsers: Number(statsData.stats.totalUsers || 24892).toLocaleString(),
-            approvedUsers: Number(statsData.stats.approvedUsers || 21568).toLocaleString(),
-            pendingApprovals: Number(statsData.stats.pendingApprovals || 2147).toLocaleString(),
-            rejectedUsers: Number(statsData.stats.rejectedUsers || 178).toLocaleString(),
-            totalCompanies: Number(statsData.stats.totalCompanies || 342).toLocaleString(),
+            totalUsers: Number(statsRes.stats.totalUsers ?? 0).toLocaleString('en-IN'),
+            approvedUsers: Number(statsRes.stats.approvedUsers ?? 0).toLocaleString('en-IN'),
+            pendingApprovals: Number(statsRes.stats.pendingApprovals ?? 0).toLocaleString('en-IN'),
+            rejectedUsers: Number(statsRes.stats.rejectedUsers ?? 0).toLocaleString('en-IN'),
+            totalCompanies: Number(statsRes.stats.totalCompanies ?? 0).toLocaleString('en-IN'),
+            newUsersThisMonth: Number(statsRes.stats.newUsersThisMonth ?? 0),
+            usersTrendPct: Number(statsRes.stats.usersTrendPct ?? 0),
+            companiesTrendPct: Number(statsRes.stats.companiesTrendPct ?? 0),
           });
         }
+
+        if (platRes?.success && platRes.platformStats) {
+          setPlatformStats((prev) => ({ ...prev, ...platRes.platformStats }));
+        }
+
+        if (eventsRes?.success && Array.isArray(eventsRes.events)) {
+          setRecentEvents(eventsRes.events);
+        }
+
         loadUnreadSupport();
       } catch (err) {
         console.warn('Backend API connection note:', err.message);
@@ -152,79 +192,42 @@ export default function AdminUserDashboard() {
     };
   }, [loadUnreadSupport]);
 
-  // Base Figma fallback rows (Frame 175)
-  const figmaDemoUsers = [
-    {
-      id: 1,
-      name: 'Rahul Sharma',
-      email: 'rahul@gmail.com',
-      phone: '+91 9095632210',
-      type: 'Leader',
-      status: 'Approved',
-      registeredOn: '06 Oct 2026, 06:12 PM',
-    },
-    {
-      id: 2,
-      name: 'Priya Verma',
-      email: 'priya@gmail.com',
-      phone: '+91 909758642',
-      type: 'Business Partner',
-      status: 'Approved',
-      registeredOn: '06 Oct 2026, 06:12 PM',
-    },
-    {
-      id: 3,
-      name: 'Amit Singh',
-      email: 'amit@gmail.com',
-      phone: '+91 902564324',
-      type: 'Customer',
-      status: 'Pending',
-      registeredOn: '06 Oct 2026, 06:12 PM',
-    },
-    {
-      id: 4,
-      name: 'Neha Gupta',
-      email: 'neha@gmail.com',
-      phone: '+91 90958364',
-      type: 'Business Partner',
-      status: 'Approved',
-      registeredOn: '06 Oct 2026, 06:12 PM',
-    },
-    {
-      id: 5,
-      name: 'Vikas Kumar',
-      email: 'vikas@gmail.com',
-      phone: '+91 909583263',
-      type: 'Leader',
-      status: 'Follow Up',
-      registeredOn: '06 Oct 2026, 06:12 PM',
-    },
-    {
-      id: 6,
-      name: 'Sneha Rathi',
-      email: 'sneha@gmail.com',
-      phone: '+91 909563263',
-      type: 'Customer',
-      status: 'Approved',
-      registeredOn: '06 Oct 2026, 06:12 PM',
-    },
-  ];
+  // Fetch real charts, user distribution & latest posts whenever timeRange changes
+  useEffect(() => {
+    let active = true;
+    fetchAdminOverviewCharts(timeRange).then((res) => {
+      if (!active || !res?.success) return;
+      if (Array.isArray(res.registrationSeries)) setRegSeries(res.registrationSeries);
+      if (Array.isArray(res.userDistribution)) setUserDist(res.userDistribution);
+      if (Array.isArray(res.latestPosts)) setLatestPosts(res.latestPosts);
+    });
+    return () => {
+      active = false;
+    };
+  }, [timeRange]);
 
-  // Merge PostgreSQL DB users with demo users
-  const allUsersList = [
-    ...dbUsers.map((u) => ({
+  // Real DB users list (filtered by top search query when entered)
+  const allUsersList = dbUsers
+    .map((u) => ({
       id: u.id,
       name: u.name,
       email: u.email,
-      phone: u.phone ? (u.phone.startsWith('+91') ? u.phone : `+91 ${u.phone}`) : '+91 9095832210',
-      type: u.type || 'Leader',
+      phone: u.phone ? (String(u.phone).startsWith('+') ? u.phone : `+91 ${u.phone}`) : '-',
+      type: u.type || 'Member',
       status: u.status || 'Approved',
-      registeredOn: u.registeredOn || '06 Oct 2026, 06:12 PM',
-    })),
-    ...figmaDemoUsers,
-  ];
+      registeredOn: u.registeredOn || 'Recently',
+    }))
+    .filter((u) => {
+      if (!searchQuery.trim()) return true;
+      const q = searchQuery.toLowerCase();
+      return (
+        String(u.name || '').toLowerCase().includes(q) ||
+        String(u.email || '').toLowerCase().includes(q) ||
+        String(u.type || '').toLowerCase().includes(q)
+      );
+    });
 
-  // Strictly display 6 users in the main card table
+  // Display top 6 recent registered users in the card table
   const displayUsers = allUsersList.slice(0, 6);
 
   // Filtered users for popup modal
@@ -251,22 +254,36 @@ export default function AdminUserDashboard() {
   const adminRole = adminInfo.designation || adminInfo.role || 'Silver Leader';
   const adminAvatar = adminInfo.avatarUrl || userAvatarImg;
 
-  // Frame 151 Stat Cards
+  // Real live date/time for header badge
+  const [liveClock] = useState(() => {
+    const now = new Date();
+    return {
+      dateStr: now.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
+      timeStr: now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true }),
+    };
+  });
+
+  const userTrendPct = Number(dbStats.usersTrendPct || 0);
+  const compTrendPct = Number(dbStats.companiesTrendPct || 0);
+
+  // Frame 151 Stat Cards (Real PostgreSQL stats)
   const statCardsData = [
     {
       title: 'Total Registered Users',
       value: dbStats.totalUsers,
-      trend: '+12%',
-      trendUp: true,
+      trend: userTrendPct !== 0 ? `${userTrendPct > 0 ? '+' : ''}${userTrendPct}%` : `+${dbStats.newUsersThisMonth || 0}`,
+      trendUp: userTrendPct >= 0,
+      subLabel: 'last 30 days',
       cardBg: '#E9E1FA',
       circleBg: '#8637EF',
       icon: <FiUsers size={24} color="#FFFFFF" />,
     },
     {
-      title: 'Approved Users',
+      title: 'Active / Approved Users',
       value: dbStats.approvedUsers,
-      trend: '+10%',
+      trend: '100%',
       trendUp: true,
+      subLabel: 'verified accounts',
       cardBg: '#DDF2FE',
       circleBg: '#0284C7',
       icon: <FiCheckCircle size={24} color="#FFFFFF" />,
@@ -274,70 +291,33 @@ export default function AdminUserDashboard() {
     {
       title: 'Pending Approvals',
       value: dbStats.pendingApprovals,
-      trend: '+8%',
-      trendUp: true,
+      trend: `${dbStats.pendingApprovals}`,
+      trendUp: Number(String(dbStats.pendingApprovals).replace(/,/g, '')) === 0,
+      subLabel: 'providers & requests',
       cardBg: '#FEEAD5',
       circleBg: '#EA580C',
       icon: <FiClock size={24} color="#FFFFFF" />,
     },
     {
-      title: 'Rejected Users',
+      title: 'Suspended / Rejected',
       value: dbStats.rejectedUsers,
-      trend: '-5%',
+      trend: `${dbStats.rejectedUsers}`,
       trendUp: false,
+      subLabel: 'suspended users',
       cardBg: '#FDE2E4',
       circleBg: '#E11D48',
       icon: <FiXCircle size={24} color="#FFFFFF" />,
     },
     {
-      title: 'Total Companies',
+      title: 'Companies & Providers',
       value: dbStats.totalCompanies,
-      trend: '+6%',
-      trendUp: true,
+      trend: compTrendPct !== 0 ? `${compTrendPct > 0 ? '+' : ''}${compTrendPct}%` : 'Live',
+      trendUp: compTrendPct >= 0,
+      subLabel: 'groups + providers',
       cardBg: '#D1F4E8',
       circleBg: '#059669',
       icon: <FiBriefcase size={24} color="#FFFFFF" />,
     },
-  ];
-
-  // Latest Posts Data (Bottom Row)
-  const latestPosts = [
-    {
-      title: 'Business Growth Offer',
-      category: 'Promotion',
-      author: 'Admin',
-      publishedOn: '06 Oct 2026, 06:12 PM',
-      status: 'Published',
-    },
-    {
-      title: 'Business Growth Offer',
-      category: 'Promotion',
-      author: 'Admin',
-      publishedOn: '06 Oct 2026, 06:12 PM',
-      status: 'Published',
-    },
-    {
-      title: 'Business Growth Offer',
-      category: 'Promotion',
-      author: 'Admin',
-      publishedOn: '06 Oct 2026, 06:12 PM',
-      status: 'Published',
-    },
-    {
-      title: 'Business Growth Offer',
-      category: 'Promotion',
-      author: 'Admin',
-      publishedOn: '06 Oct 2026, 06:12 PM',
-      status: 'Published',
-    },
-  ];
-
-  // Recent Event Activities Data (Bottom Row)
-  const recentEventActivities = [
-    { name: 'Network Meet 2026', date: '10 Oct 2026', status: 'Upcoming' },
-    { name: 'Leadership Training', date: '15 Oct 2026', status: 'Upcoming' },
-    { name: 'Webinar Digital Growth', date: '20 Oct 2026', status: 'Upcoming' },
-    { name: 'Product Launch Event', date: '25 Oct 2026', status: 'Upcoming' },
   ];
 
   return (
@@ -395,10 +375,13 @@ export default function AdminUserDashboard() {
           <button
             type="button"
             className="ud-icon-circle-btn"
-            title="Notifications"
+            title="Pending Alerts"
+            onClick={() => setReferralPayoutsOpen(true)}
           >
             <img src={bellIconImg} alt="Notifications" className="ud-header-action-icon" />
-            <span className="ud-badge-count">3</span>
+            {unreadSupportCount > 0 && (
+              <span className="ud-badge-count">{unreadSupportCount}</span>
+            )}
           </button>
 
           {/* Chat / Messages Icon */}
@@ -617,6 +600,28 @@ export default function AdminUserDashboard() {
                   <a href="#leads" className="adm-nav-sublink"><FiUsers size={14} className="adm-sub-icon" /> Leads</a>
                   <a href="#campaign" className="adm-nav-sublink"><FiVolume2 size={14} className="adm-sub-icon" /> Campaign</a>
                   <a href="#templates" className="adm-nav-sublink"><FiMail size={14} className="adm-sub-icon" /> Email Templates</a>
+                  <button
+                    type="button"
+                    className="adm-nav-sublink"
+                    style={{ background: 'none', border: 'none', width: '100%', textAlign: 'left', cursor: 'pointer' }}
+                    onClick={() => {
+                      setReferralPayoutsOpen(true);
+                      setMobileMenuOpen(false);
+                    }}
+                  >
+                    <FiGift size={14} className="adm-sub-icon" /> Refer &amp; Earn Payouts
+                  </button>
+                  <button
+                    type="button"
+                    className="adm-nav-sublink"
+                    style={{ background: 'none', border: 'none', width: '100%', textAlign: 'left', cursor: 'pointer' }}
+                    onClick={() => {
+                      setAdManagerOpen(true);
+                      setMobileMenuOpen(false);
+                    }}
+                  >
+                    <FiTrendingUp size={14} className="adm-sub-icon" /> Google Ads &amp; Monetization
+                  </button>
                 </div>
               )}
             </div>
@@ -669,7 +674,7 @@ export default function AdminUserDashboard() {
             <div className="aud-title-actions">
               <div className="adm-date-badge aud-date-badge">
                 <FiCalendar size={13} style={{ color: '#475569' }} />
-                <span>October 6, 2026 &nbsp;|&nbsp; Last updated: 06:42 PM</span>
+                <span>{liveClock.dateStr} &nbsp;|&nbsp; Last updated: {liveClock.timeStr}</span>
               </div>
               <Link to="/" className="aud-btn-view-website">
                 View Website <FiExternalLink size={12} style={{ marginLeft: 4 }} />
@@ -703,7 +708,7 @@ export default function AdminUserDashboard() {
                       {card.trend}
                     </span>
                   </div>
-                  <span className="aud-stat-vs-f151">vs last month</span>
+                  <span className="aud-stat-vs-f151">{card.subLabel || 'live database'}</span>
                 </div>
               </div>
             ))}
@@ -729,183 +734,143 @@ export default function AdminUserDashboard() {
                 </div>
               </div>
 
-              {/* Chart Graphic Area */}
-              <div className="aud-f156-chart-area">
-                <div className="aud-f156-y-axis">
-                  <span>2.5k</span>
-                  <span>2K</span>
-                  <span>1.5K</span>
-                  <span>1K</span>
-                  <span>500</span>
-                  <span>0</span>
-                </div>
+              {/* Dynamic Real Chart Graphic Area */}
+              {(() => {
+                const regChart = buildAreaChartGeometry(regSeries, { bottomY: 180, topY: 10 });
+                return (
+                  <div className="aud-f156-chart-area">
+                    <div className="aud-f156-y-axis">
+                      {regChart.yTicks.map((tick, tIdx) => (
+                        <span key={tIdx}>{tick}</span>
+                      ))}
+                    </div>
 
-                <div className="aud-f156-svg-container">
-                  <svg viewBox="0 0 650 190" className="aud-f156-svg" preserveAspectRatio="none">
-                    <defs>
-                      <linearGradient id="userRegGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="30.92%" stopColor="#FFFFFF" stopOpacity="0.5" />
-                        <stop offset="75.32%" stopColor="#C875DC" stopOpacity="0.4" />
-                      </linearGradient>
-                    </defs>
+                    <div className="aud-f156-svg-container">
+                      <svg viewBox="0 0 650 190" className="aud-f156-svg" preserveAspectRatio="none">
+                        <defs>
+                          <linearGradient id="userRegGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="30.92%" stopColor="#FFFFFF" stopOpacity="0.5" />
+                            <stop offset="75.32%" stopColor="#C875DC" stopOpacity="0.4" />
+                          </linearGradient>
+                        </defs>
 
-                    {/* Horizontal Grid lines */}
-                    <line x1="0" y1="10" x2="650" y2="10" stroke="#E2E8F0" strokeWidth="1" />
-                    <line x1="0" y1="45" x2="650" y2="45" stroke="#E2E8F0" strokeWidth="1" />
-                    <line x1="0" y1="80" x2="650" y2="80" stroke="#E2E8F0" strokeWidth="1" />
-                    <line x1="0" y1="115" x2="650" y2="115" stroke="#E2E8F0" strokeWidth="1" />
-                    <line x1="0" y1="150" x2="650" y2="150" stroke="#E2E8F0" strokeWidth="1" />
-                    <line x1="0" y1="180" x2="650" y2="180" stroke="#CBD5E1" strokeWidth="1" />
+                        {[10, 45, 80, 115, 150, 180].map((gy) => (
+                          <line key={gy} x1="0" y1={gy} x2="650" y2={gy} stroke="#E2E8F0" strokeWidth="1" />
+                        ))}
 
-                    {/* Vertical grid lines */}
-                    <line x1="25" y1="10" x2="25" y2="180" stroke="#F1F5F9" strokeWidth="1" />
-                    <line x1="125" y1="10" x2="125" y2="180" stroke="#F1F5F9" strokeWidth="1" />
-                    <line x1="225" y1="10" x2="225" y2="180" stroke="#F1F5F9" strokeWidth="1" />
-                    <line x1="325" y1="10" x2="325" y2="180" stroke="#F1F5F9" strokeWidth="1" />
-                    <line x1="425" y1="10" x2="425" y2="180" stroke="#F1F5F9" strokeWidth="1" />
-                    <line x1="525" y1="10" x2="525" y2="180" stroke="#F1F5F9" strokeWidth="1" />
-                    <line x1="625" y1="10" x2="625" y2="180" stroke="#F1F5F9" strokeWidth="1" />
+                        {regChart.coords.map((pt, idx) => (
+                          <line key={idx} x1={pt.x} y1="10" x2={pt.x} y2="180" stroke="#F1F5F9" strokeWidth="1" />
+                        ))}
 
-                    {/* Area fill */}
-                    <path
-                      d="M 25,150 
-                         C 75,130 95,120 125,115 
-                         C 160,110 195,65 225,75 
-                         C 260,85 295,110 325,100 
-                         C 365,90 395,75 425,70 
-                         C 465,60 495,45 525,40 
-                         C 565,35 595,25 625,20 
-                         L 625,180 L 25,180 Z"
-                      fill="url(#userRegGrad)"
-                    />
+                        <path d={regChart.areaPath} fill="url(#userRegGrad)" />
+                        <path d={regChart.linePath} fill="none" stroke="#9E04C3" strokeWidth="2.5" />
 
-                    {/* Curve stroke: #9E04C3 */}
-                    <path
-                      d="M 25,150 
-                         C 75,130 95,120 125,115 
-                         C 160,110 195,65 225,75 
-                         C 260,85 295,110 325,100 
-                         C 365,90 395,75 425,70 
-                         C 465,60 495,45 525,40 
-                         C 565,35 595,25 625,20"
-                      fill="none"
-                      stroke="#9E04C3"
-                      strokeWidth="2.5"
-                    />
+                        {regChart.coords.map((pt, idx) => (
+                          <circle key={idx} cx={pt.x} cy={pt.y} r="4" fill="#9E04C3">
+                            <title>{`${pt.label}: ${pt.value} registrations`}</title>
+                          </circle>
+                        ))}
+                      </svg>
 
-                    {/* Data Dots (8x8 #9E04C3) */}
-                    <circle cx="25" cy="150" r="4" fill="#9E04C3" />
-                    <circle cx="125" cy="115" r="4" fill="#9E04C3" />
-                    <circle cx="225" cy="75" r="4" fill="#9E04C3" />
-                    <circle cx="325" cy="100" r="4" fill="#9E04C3" />
-                    <circle cx="425" cy="70" r="4" fill="#9E04C3" />
-                    <circle cx="525" cy="40" r="4" fill="#9E04C3" />
-                    <circle cx="625" cy="20" r="4" fill="#9E04C3" />
-                  </svg>
-
-                  {/* X Axis labels */}
-                  <div className="aud-f156-x-axis">
-                    <span>Sep 30</span>
-                    <span>Oct 01</span>
-                    <span>Oct 02</span>
-                    <span>Oct 03</span>
-                    <span>Oct 04</span>
-                    <span>Oct 05</span>
-                    <span>Oct 06</span>
+                      <div className="aud-f156-x-axis">
+                        {regChart.coords.map((pt, idx) => (
+                          <span key={idx}>{pt.label}</span>
+                        ))}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              </div>
+                );
+              })()}
 
-              {/* Legend Row at bottom (Frame 29, 174, 175, 176) */}
+              {/* Legend Row at bottom */}
               <div className="aud-f156-legend">
                 <div className="aud-f156-leg-item">
                   <span className="aud-f156-leg-dot" style={{ backgroundColor: '#9E04C3' }}></span>
-                  <span className="aud-f156-leg-text">Total Registration</span>
+                  <span className="aud-f156-leg-text">Total Registration ({dbStats.totalUsers})</span>
                 </div>
                 <div className="aud-f156-leg-item">
                   <span className="aud-f156-leg-dot" style={{ backgroundColor: '#03B44D' }}></span>
-                  <span className="aud-f156-leg-text">Approved</span>
+                  <span className="aud-f156-leg-text">Active ({dbStats.approvedUsers})</span>
                 </div>
                 <div className="aud-f156-leg-item">
                   <span className="aud-f156-leg-dot" style={{ backgroundColor: '#F0D04F' }}></span>
-                  <span className="aud-f156-leg-text">Pending</span>
+                  <span className="aud-f156-leg-text">Pending ({dbStats.pendingApprovals})</span>
                 </div>
                 <div className="aud-f156-leg-item">
                   <span className="aud-f156-leg-dot" style={{ backgroundColor: '#F4373A' }}></span>
-                  <span className="aud-f156-leg-text">Rejected</span>
+                  <span className="aud-f156-leg-text">Suspended ({dbStats.rejectedUsers})</span>
                 </div>
               </div>
             </div>
 
-            {/* Right: User Distribution Donut Chart (Frame 130) — View All button removed, spacious layout */}
-            <div className="aud-card-f130">
-              <div className="aud-f130-header">
-                <h3 className="aud-f130-title">User Distribution</h3>
-              </div>
+            {/* Right: User Distribution Donut Chart (Real Postgres Distribution) */}
+            {(() => {
+              const radius = 48;
+              const circumference = 2 * Math.PI * radius;
+              const distTotal = userDist.reduce((acc, d) => acc + Number(d.count || 0), 0);
+              const donutSegments = userDist.reduce((acc, seg) => {
+                const segLen = distTotal > 0 ? (Number(seg.count || 0) / distTotal) * circumference : 0;
+                const prevOffset = acc.length > 0 ? acc[acc.length - 1].nextOffset : 0;
+                acc.push({
+                  ...seg,
+                  dashArray: `${segLen} ${circumference}`,
+                  dashOffset: -prevOffset,
+                  nextOffset: prevOffset + segLen,
+                });
+                return acc;
+              }, []);
 
-              <div className="aud-f130-body">
-                {/* SVG Donut Ring */}
-                <div className="aud-f130-donut-wrap">
-                  <svg viewBox="0 0 140 140" className="aud-f130-donut-svg">
-                    {/* Background Ring */}
-                    <circle cx="70" cy="70" r="48" fill="none" stroke="#F1F5F9" strokeWidth="18" />
+              return (
+                <div className="aud-card-f130">
+                  <div className="aud-f130-header">
+                    <h3 className="aud-f130-title">User Distribution</h3>
+                  </div>
 
-                    {/* Segment 1: Blue (Business Partner 46%) */}
-                    <circle
-                      cx="70" cy="70" r="48" fill="none" stroke="#3D8AFB" strokeWidth="18"
-                      strokeDasharray="138 301" strokeDashoffset="0"
-                    />
-                    {/* Segment 2: Green (Customers 28%) */}
-                    <circle
-                      cx="70" cy="70" r="48" fill="none" stroke="#5ACD9C" strokeWidth="18"
-                      strokeDasharray="84 301" strokeDashoffset="-138"
-                    />
-                    {/* Segment 3: Purple (Leaders 18%) */}
-                    <circle
-                      cx="70" cy="70" r="48" fill="none" stroke="#954FF0" strokeWidth="18"
-                      strokeDasharray="54 301" strokeDashoffset="-222"
-                    />
-                    {/* Segment 4: Orange/Yellow (Leaders 8%) */}
-                    <circle
-                      cx="70" cy="70" r="48" fill="none" stroke="#FBB840" strokeWidth="18"
-                      strokeDasharray="25 301" strokeDashoffset="-276"
-                    />
-                  </svg>
-                  <div className="aud-f130-center-text">
-                    <span className="aud-f130-center-val">24,893</span>
-                    <span className="aud-f130-center-sub">Total Users</span>
+                  <div className="aud-f130-body">
+                    {/* Dynamic SVG Donut Ring */}
+                    <div className="aud-f130-donut-wrap">
+                      <svg viewBox="0 0 140 140" className="aud-f130-donut-svg">
+                        <circle cx="70" cy="70" r={radius} fill="none" stroke="#F1F5F9" strokeWidth="18" />
+                        {distTotal > 0 &&
+                          donutSegments.map((seg, sIdx) => (
+                            <circle
+                              key={sIdx}
+                              cx="70"
+                              cy="70"
+                              r={radius}
+                              fill="none"
+                              stroke={seg.color || '#954FF0'}
+                              strokeWidth="18"
+                              strokeDasharray={seg.dashArray}
+                              strokeDashoffset={seg.dashOffset}
+                            />
+                          ))}
+                      </svg>
+                      <div className="aud-f130-center-text">
+                        <span className="aud-f130-center-val">{dbStats.totalUsers}</span>
+                        <span className="aud-f130-center-sub">Total Users</span>
+                      </div>
+                    </div>
+
+                    {/* Real Donut Legend */}
+                    <div className="aud-f130-legend">
+                      {userDist.length > 0 ? (
+                        userDist.map((seg, sIdx) => (
+                          <div key={sIdx} className="aud-f130-leg-row">
+                            <span className="aud-f130-leg-dot" style={{ backgroundColor: seg.color || '#954FF0' }}></span>
+                            <span className="aud-f130-leg-name">{seg.label}</span>
+                            <span className="aud-f130-leg-pct">{seg.pct}%</span>
+                            <span className="aud-f130-leg-count">{Number(seg.count || 0).toLocaleString('en-IN')}</span>
+                          </div>
+                        ))
+                      ) : (
+                        <div style={{ color: '#64748B', fontSize: 13 }}>No user distribution data yet</div>
+                      )}
+                    </div>
                   </div>
                 </div>
-
-                {/* Donut Legend (Frame 29, 36, 37, 38) */}
-                <div className="aud-f130-legend">
-                  <div className="aud-f130-leg-row">
-                    <span className="aud-f130-leg-dot" style={{ backgroundColor: '#954FF0' }}></span>
-                    <span className="aud-f130-leg-name">Leaders</span>
-                    <span className="aud-f130-leg-pct">18%</span>
-                    <span className="aud-f130-leg-count">4,473</span>
-                  </div>
-                  <div className="aud-f130-leg-row">
-                    <span className="aud-f130-leg-dot" style={{ backgroundColor: '#3D8AFB' }}></span>
-                    <span className="aud-f130-leg-name">Business Partner</span>
-                    <span className="aud-f130-leg-pct">46%</span>
-                    <span className="aud-f130-leg-count">11,445</span>
-                  </div>
-                  <div className="aud-f130-leg-row">
-                    <span className="aud-f130-leg-dot" style={{ backgroundColor: '#5ACD9C' }}></span>
-                    <span className="aud-f130-leg-name">Customers</span>
-                    <span className="aud-f130-leg-pct">28%</span>
-                    <span className="aud-f130-leg-count">6,955</span>
-                  </div>
-                  <div className="aud-f130-leg-row">
-                    <span className="aud-f130-leg-dot" style={{ backgroundColor: '#FBB840' }}></span>
-                    <span className="aud-f130-leg-name">Leaders</span>
-                    <span className="aud-f130-leg-pct">8%</span>
-                    <span className="aud-f130-leg-count">2,020</span>
-                  </div>
-                </div>
-              </div>
-            </div>
+              );
+            })()}
           </div>
 
           {/* ── ROW 3: RECENT REGISTERED USERS TABLE (Strictly 6 Users, Frame 175) ── */}
@@ -1002,27 +967,35 @@ export default function AdminUserDashboard() {
                     </tr>
                   </thead>
                   <tbody>
-                    {latestPosts.map((post, i) => (
-                      <tr key={i} className="aud-b-capsule-row">
-                        <td className="aud-td-title">{post.title}</td>
-                        <td className="aud-td-sub">{post.category}</td>
-                        <td className="aud-td-sub">{post.author}</td>
-                        <td className="aud-td-sub">{post.publishedOn}</td>
-                        <td>
-                          <span className="aud-badge-published">Published</span>
+                    {latestPosts.length > 0 ? (
+                      latestPosts.map((post, i) => (
+                        <tr key={post.id || i} className="aud-b-capsule-row">
+                          <td className="aud-td-title">{post.title}</td>
+                          <td className="aud-td-sub">{post.category}</td>
+                          <td className="aud-td-sub">{post.author}</td>
+                          <td className="aud-td-sub">{post.publishedOn}</td>
+                          <td>
+                            <span className="aud-badge-published">{post.status || 'Published'}</span>
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={5} style={{ textAlign: 'center', color: '#64748B', padding: 14 }}>
+                          No posts published yet
                         </td>
                       </tr>
-                    ))}
+                    )}
                   </tbody>
                 </table>
               </div>
             </div>
 
-            {/* 2. Recent Activities (Frame 177) */}
+            {/* 2. Recent Events (Real from DB) */}
             <div className="aud-card aud-mini-grid-card aud-card-f177">
               <div className="aud-card-header">
-                <h4 className="aud-mini-title">Recent Activities</h4>
-                <a href="#events" className="aud-btn-view-all-pill">View All →</a>
+                <h4 className="aud-mini-title">Recent Events</h4>
+                <Link to="/events" className="aud-btn-view-all-pill">View All →</Link>
               </div>
               <div className="aud-table-wrap">
                 <table className="aud-bottom-table aud-capsule-table">
@@ -1035,91 +1008,97 @@ export default function AdminUserDashboard() {
                     </tr>
                   </thead>
                   <tbody>
-                    {recentEventActivities.map((ev, i) => (
-                      <tr key={i} className="aud-b-capsule-row">
-                        <td className="aud-td-title">{ev.name}</td>
-                        <td className="aud-td-sub">{ev.date}</td>
-                        <td>
-                          <span className="aud-badge-upcoming">Upcoming</span>
-                        </td>
-                        <td className="aud-td-actions">
-                          <div className="aud-action-icons-wrap">
-                            <button type="button" className="aud-action-btn" title="View">
-                              <FiEye size={14} color="#232356" />
-                            </button>
-                            <button type="button" className="aud-action-btn" title="Edit">
-                              <FiEdit size={14} color="#232356" />
-                            </button>
-                            <button type="button" className="aud-action-btn" title="More">
-                              <FiMoreVertical size={14} color="#232356" />
-                            </button>
-                          </div>
+                    {recentEvents.length > 0 ? (
+                      recentEvents.map((ev, i) => {
+                        const evDate = ev.date && ev.month ? `${ev.date} ${ev.month}` : (ev.date || 'Upcoming');
+                        const isLive = ev.type === 'Online' || ev.type === 'live';
+                        return (
+                          <tr key={ev.id || i} className="aud-b-capsule-row">
+                            <td className="aud-td-title">{ev.title || ev.name}</td>
+                            <td className="aud-td-sub">{evDate}</td>
+                            <td>
+                              <span className="aud-badge-upcoming">{isLive ? 'Live' : 'Upcoming'}</span>
+                            </td>
+                            <td className="aud-td-actions">
+                              <div className="aud-action-icons-wrap">
+                                <Link to="/events" className="aud-action-btn" title="View Events">
+                                  <FiEye size={14} color="#232356" />
+                                </Link>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    ) : (
+                      <tr>
+                        <td colSpan={4} style={{ textAlign: 'center', color: '#64748B', padding: 14 }}>
+                          No upcoming events
                         </td>
                       </tr>
-                    ))}
+                    )}
                   </tbody>
                 </table>
               </div>
             </div>
 
-            {/* 3. Platform Statistics (Frame 163) */}
+            {/* 3. Platform Statistics (Real Postgres Numbers) */}
             <div className="aud-card aud-platform-stats-bottom-card aud-card-f163">
               <div className="aud-card-header">
                 <h4 className="aud-mini-title">Platform Statistics</h4>
               </div>
               <div className="aud-ps-bottom-grid">
-                {/* Website Visitors */}
+                {/* Unique Visitors / Visits */}
                 <div className="aud-ps-b-item">
                   <div className="aud-ps-b-icon-wrap" style={{ background: '#F2F0F7' }}>
                     <FiUsers size={18} color="#6326AE" />
                   </div>
                   <div className="aud-ps-b-meta">
-                    <span className="aud-ps-b-label">Website Visitors</span>
+                    <span className="aud-ps-b-label">Website &amp; Opp Visits</span>
                     <div className="aud-ps-b-val-row">
-                      <span className="aud-ps-b-val">48,762</span>
-                      <span className="aud-ps-b-trend">↑ +18%</span>
+                      <span className="aud-ps-b-val">{Number(platformStats.websiteVisitors || 0).toLocaleString('en-IN')}</span>
+                      <span className="aud-ps-b-trend">Real DB</span>
                     </div>
                   </div>
                 </div>
 
-                {/* Total Page Views */}
+                {/* Total Page / Content Views */}
                 <div className="aud-ps-b-item">
                   <div className="aud-ps-b-icon-wrap" style={{ background: '#D8EFFD' }}>
                     <FiEye size={18} color="#00A6F4" />
                   </div>
                   <div className="aud-ps-b-meta">
-                    <span className="aud-ps-b-label">Total Page Views</span>
+                    <span className="aud-ps-b-label">Total Content Views</span>
                     <div className="aud-ps-b-val-row">
-                      <span className="aud-ps-b-val">2, 36, 842</span>
-                      <span className="aud-ps-b-trend">↑ +22%</span>
+                      <span className="aud-ps-b-val">{Number(platformStats.totalPageViews || 0).toLocaleString('en-IN')}</span>
+                      <span className="aud-ps-b-trend">{platformStats.conversionRate || '0%'}</span>
                     </div>
                   </div>
                 </div>
 
-                {/* Active Campaign */}
+                {/* Active Campaigns */}
                 <div className="aud-ps-b-item">
                   <div className="aud-ps-b-icon-wrap" style={{ background: '#FCEFD9' }}>
                     <FiTarget size={18} color="#F59E0B" />
                   </div>
                   <div className="aud-ps-b-meta">
-                    <span className="aud-ps-b-label">Active Campaign</span>
+                    <span className="aud-ps-b-label">Active Campaigns</span>
                     <div className="aud-ps-b-val-row">
-                      <span className="aud-ps-b-val">12</span>
-                      <span className="aud-ps-b-trend">↑ +2%</span>
+                      <span className="aud-ps-b-val">{Number(platformStats.activeCampaigns || 0).toLocaleString('en-IN')}</span>
+                      <span className="aud-ps-b-trend">Sponsored Ads</span>
                     </div>
                   </div>
                 </div>
 
-                {/* Storage Used */}
+                {/* Media Uploads */}
                 <div className="aud-ps-b-item">
                   <div className="aud-ps-b-icon-wrap" style={{ background: '#F3EEF3' }}>
                     <FiLayers size={18} color="#8637EF" />
                   </div>
                   <div className="aud-ps-b-meta">
-                    <span className="aud-ps-b-label">Storage Used</span>
+                    <span className="aud-ps-b-label">Media Uploads</span>
                     <div className="aud-ps-b-val-row">
-                      <span className="aud-ps-b-val">48,762</span>
-                      <span className="aud-ps-b-trend">↑ +18%</span>
+                      <span className="aud-ps-b-val">{Number(platformStats.totalMediaUploads || 0).toLocaleString('en-IN')}</span>
+                      <span className="aud-ps-b-trend">Posts &amp; Stories</span>
                     </div>
                   </div>
                 </div>
@@ -1241,6 +1220,18 @@ export default function AdminUserDashboard() {
       <AdminAccountTypesModal
         isOpen={accountTypesModalOpen}
         onClose={() => setAccountTypesModalOpen(false)}
+      />
+
+      {/* Admin Refer & Earn Commission & Payouts Modal */}
+      <AdminReferralPayoutsModal
+        isOpen={referralPayoutsOpen}
+        onClose={() => setReferralPayoutsOpen(false)}
+      />
+
+      {/* Admin Google Ads & Monetization Control Center Modal */}
+      <AdminAdManagerModal
+        isOpen={adManagerOpen}
+        onClose={() => setAdManagerOpen(false)}
       />
     </div>
   );

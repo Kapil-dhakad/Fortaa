@@ -9,6 +9,7 @@ const {
   getAdminLatestCompanies,
   getAdminRecentEvents,
   getAdminPlatformStats,
+  getAdminOverviewCharts,
   getAdminOpportunities,
   updateAdminOpportunityStatus,
   getAdminServiceProviders,
@@ -18,7 +19,7 @@ const {
 // Admin Login Endpoint
 router.post('/login', adminLogin);
 
-// Admin Dashboard Stats (Total Users, Companies, Products, Events)
+// Admin Dashboard Stats (Total Users, Companies, Products, Events + module counts)
 router.get('/stats', getAdminDashboardStats);
 
 // Recent Activities feed
@@ -30,7 +31,7 @@ router.get('/latest-users', getAdminLatestUsers);
 // Top Categories
 router.get('/top-categories', getAdminTopCategories);
 
-// Latest Companies / Groups
+// Latest Companies / Groups / Providers
 router.get('/latest-companies', getAdminLatestCompanies);
 
 // Recent Events
@@ -38,6 +39,9 @@ router.get('/recent-events', getAdminRecentEvents);
 
 // Platform Statistics
 router.get('/platform-stats', getAdminPlatformStats);
+
+// Real Time-Series Charts, User Distribution & Latest Posts
+router.get('/overview-charts', getAdminOverviewCharts);
 
 // Opportunities & Services Moderation
 router.get('/opportunities', getAdminOpportunities);
