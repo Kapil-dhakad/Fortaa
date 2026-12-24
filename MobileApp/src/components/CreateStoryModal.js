@@ -17,6 +17,7 @@ import {
 import { Feather, Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
+import FeedVideoPlayer from './FeedVideoPlayer';
 import { createStoryApi, uploadMediaApi } from '../services/api';
 
 const { width, height } = Dimensions.get('window');
@@ -263,6 +264,7 @@ export default function CreateStoryModal({
                     setActiveTab(tab.id);
                     setMediaUri(null);
                     setMediaFileName('');
+                    setMediaMeta(null);
                   }}
                   activeOpacity={0.7}
                 >
@@ -296,15 +298,20 @@ export default function CreateStoryModal({
                   {activeTab === 'photo' || activeTab === 'video' ? (
                     mediaUri ? (
                       <View style={styles.mediaPreviewWrap}>
-                        <Image
-                          source={{ uri: mediaUri }}
-                          style={styles.canvasMedia}
-                          resizeMode="cover"
-                        />
-                        {activeTab === 'video' && (
-                          <View style={styles.videoIndicatorOverlay}>
-                            <Feather name="play-circle" size={32} color="#FFFFFF" />
-                          </View>
+                        {activeTab === 'video' ? (
+                          <FeedVideoPlayer
+                            key={mediaUri}
+                            videoUrl={mediaUri}
+                            isActive={visible}
+                            allowLocalUri={true}
+                            style={styles.canvasMedia}
+                          />
+                        ) : (
+                          <Image
+                            source={{ uri: mediaUri }}
+                            style={styles.canvasMedia}
+                            resizeMode="cover"
+                          />
                         )}
                         {caption ? (
                           <View style={styles.canvasCaptionBox}>

@@ -1,8 +1,115 @@
 const express = require('express');
+const path = require('path');
+const { createPresignedPost } = require('@aws-sdk/s3-presigned-post');
 const router = express.Router();
+const s3 = require('../config/s3');
 const { uploadImageMemory, uploadDocument, uploadVideoTemp } = require('../middleware/upload.middleware');
 const { processAndUploadImage } = require('../services/image.service');
-const { processAndUploadVideo } = require('../services/video.service');
+const { processAndUploadVideo, getMediaUrl } = require('../services/video.service');
+
+const PRESIGN_VIDEO_EXTS = new Set([
+  '.mp4', '.m4v', '.mov', '.webm', '.mkv', '.avi', '.3gp', '.3gpp', '.mpeg', '.mpg', '.ogv',
+]);
+const PRESIGN_IMAGE_EXTS = new Set([
+  '.jpg', '.jpeg', '.png', '.webp', '.gif', '.heic', '.heif',
+]);
+
+function inferPresignMime(ext, requestedMime, isVideo) {
+  const cleanMime = String(requestedMime || '').trim().toLowerCase();
+  if (isVideo) {
+    if (cleanMime.startsWith('video/')) return cleanMime;
+    const vMap = {
+      '.mp4': 'video/mp4',
+      '.m4v': 'video/mp4',
+      '.mov': 'video/quicktime',
+      '.webm': 'video/webm',
+      '.mkv': 'video/x-matroska',
+      '.avi': 'video/x-msvideo',
+      '.3gp': 'video/3gpp',
+      '.3gpp': 'video/3gpp',
+      '.ogv': 'video/ogg',
+      '.mpeg': 'video/mpeg',
+      '.mpg': 'video/mpeg',
+    };
+    return vMap[ext] || 'video/mp4';
+  }
+  if (cleanMime.startsWith('image/')) return cleanMime;
+  const iMap = {
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.png': 'image/png',
+    '.webp': 'image/webp',
+    '.gif': 'image/gif',
+    '.heic': 'image/heic',
+    '.heif': 'image/heif',
+  };
+  return iMap[ext] || 'image/jpeg';
+}
+
+/**
+ * @route   POST /api/upload/presign
+ * @desc    Generate a direct-to-S3 Presigned POST policy so mobile/web uploads bypass Nginx size/timeout limits
+ */
+router.post('/presign', async (req, res) => {
+  try {
+    const {
+      filename = 'upload.mp4',
+      contentType = '',
+      folder = 'videos',
+      kind = 'video',
+    } = req.body || {};
+
+    const isVideo = kind === 'video' || String(contentType).toLowerCase().startsWith('video/');
+    const rawExt = path.extname(String(filename || '')).toLowerCase();
+    const fallbackExt = isVideo ? '.mp4' : '.jpg';
+    const validExts = isVideo ? PRESIGN_VIDEO_EXTS : PRESIGN_IMAGE_EXTS;
+    const finalExt = validExts.has(rawExt) ? rawExt : fallbackExt;
+
+    const cleanBase = path
+      .basename(String(filename || 'upload'), rawExt)
+      .replace(/[^a-zA-Z0-9_-]/g, '_')
+      .slice(0, 60) || 'media';
+    const safeFolder = String(folder || (isVideo ? 'videos' : 'images'))
+      .replace(/[^a-zA-Z0-9_-]/g, '') || (isVideo ? 'videos' : 'images');
+
+    const key = `${safeFolder}/${Date.now()}-${cleanBase}${finalExt}`;
+    const resolvedContentType = inferPresignMime(finalExt, contentType, isVideo);
+    const bucket = process.env.AWS_S3_BUCKET || 'fortaa-media-storage';
+    const maxBytes = isVideo ? 105 * 1024 * 1024 : 25 * 1024 * 1024;
+    const cacheControl = 'public, max-age=31536000, immutable';
+
+    const { url, fields } = await createPresignedPost(s3, {
+      Bucket: bucket,
+      Key: key,
+      Conditions: [
+        ['content-length-range', 1, maxBytes],
+        ['eq', '$Content-Type', resolvedContentType],
+        ['eq', '$Cache-Control', cacheControl],
+      ],
+      Fields: {
+        'Content-Type': resolvedContentType,
+        'Cache-Control': cacheControl,
+      },
+      Expires: 600,
+    });
+
+    return res.status(200).json({
+      success: true,
+      uploadUrl: url,
+      fields,
+      key,
+      publicUrl: getMediaUrl(key),
+      contentType: resolvedContentType,
+    });
+  } catch (err) {
+    console.error('[Presign Upload Error]:', err);
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to prepare direct media upload',
+      error: err.message,
+    });
+  }
+});
 
 /**
  * @route   POST /api/upload/image

@@ -137,6 +137,38 @@ export async function uploadSingleVideo(file, folder = 'videos', options = {}) {
 
   // const toastId = toast.loading('Uploading video (this may take a few moments)...');
   try {
+    // 1. Try direct-to-S3 Presigned POST first (bypasses Nginx body/timeout limits)
+    try {
+      const presignRes = await fetch(`${API_BASE}/presign`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          filename: file.name || 'video.mp4',
+          contentType: file.type || 'video/mp4',
+          folder,
+          kind: 'video',
+        }),
+      });
+      if (presignRes.ok) {
+        const presign = await presignRes.json();
+        if (presign?.success && presign?.uploadUrl && presign?.fields && presign?.publicUrl) {
+          const s3Form = new FormData();
+          Object.entries(presign.fields).forEach(([k, v]) => s3Form.append(k, v));
+          s3Form.append('file', file);
+          const s3Res = await fetch(presign.uploadUrl, {
+            method: 'POST',
+            body: s3Form,
+          });
+          if (s3Res.ok) {
+            return presign.publicUrl;
+          }
+        }
+      }
+    } catch (presignErr) {
+      console.warn('[Direct S3 Video Upload Fallback]:', presignErr);
+    }
+
+    // 2. Fallback to backend multipart endpoint
     const formData = new FormData();
     formData.append('file', file);
 

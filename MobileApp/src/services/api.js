@@ -677,11 +677,59 @@ export async function uploadMediaApi(uri, isVideo = false, folder = null, fileMe
       ? (metaMime.startsWith('video/') ? metaMime : videoMimeMap[ext] || 'video/mp4')
       : (metaMime.startsWith('image/') ? metaMime : `image/${ext === 'png' ? 'png' : 'jpeg'}`);
 
-    const formData = new FormData();
+    let webBlob = null;
     if (Platform.OS === 'web') {
       const fetchRes = await fetch(uri);
-      const blob = await fetchRes.blob();
-      formData.append('file', blob, filename);
+      webBlob = await fetchRes.blob();
+    }
+
+    // 1. Primary path: Direct-to-S3 Presigned POST (bypasses EC2/Nginx 413 & 60s proxy timeouts)
+    try {
+      const presignRes = await fetch(`${BASE_URL}/api/upload/presign`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          filename,
+          contentType: type,
+          folder: targetFolder,
+          kind: isVideo ? 'video' : 'image',
+        }),
+      });
+      const presign = await parseJsonSafe(presignRes);
+      if (presignRes.ok && presign?.success && presign?.uploadUrl && presign?.fields && presign?.publicUrl) {
+        const s3Form = new FormData();
+        Object.entries(presign.fields).forEach(([k, v]) => s3Form.append(k, String(v)));
+        if (Platform.OS === 'web' && webBlob) {
+          s3Form.append('file', webBlob, filename);
+        } else {
+          s3Form.append('file', {
+            uri,
+            name: filename,
+            type: presign.contentType || type,
+          });
+        }
+
+        if (Platform.OS === 'web') {
+          const s3Resp = await fetch(presign.uploadUrl, { method: 'POST', body: s3Form });
+          if (s3Resp.ok) {
+            return presign.publicUrl;
+          }
+        } else {
+          const s3Xhr = await uploadFormDataWithXhr(presign.uploadUrl, s3Form, isVideo ? 300000 : 90000);
+          if (s3Xhr.ok) {
+            return presign.publicUrl;
+          }
+          console.warn('Direct S3 XHR upload status:', s3Xhr.status, s3Xhr.rawText?.slice?.(0, 200));
+        }
+      }
+    } catch (directErr) {
+      console.warn('Direct S3 presign upload fallback:', directErr?.message || directErr);
+    }
+
+    // 2. Fallback path: Backend multipart upload
+    const formData = new FormData();
+    if (Platform.OS === 'web' && webBlob) {
+      formData.append('file', webBlob, filename);
     } else {
       formData.append('file', {
         uri,
