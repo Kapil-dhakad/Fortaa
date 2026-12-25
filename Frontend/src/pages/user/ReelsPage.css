@@ -73,6 +73,9 @@
   height: 100%;
   overflow-y: auto;
   scroll-snap-type: y mandatory;
+  scroll-snap-stop: always;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
@@ -189,189 +192,143 @@
   pointer-events: auto;
 }
 
-.reels-tabs-row {
+/* Floating Instagram Top Bar (+ | Reels v | Friends) */
+.reels-insta-topbar {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 8px;
 }
 
-.reels-brand-pill {
+.reels-top-plus-btn {
+  width: 34px;
+  height: 34px;
+  background: none;
+  border: none;
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.reels-insta-center {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.reels-mode-btn,
+.reels-friends-btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 5px 11px;
-  border-radius: 999px;
-  background: linear-gradient(135deg, #7C3AED 0%, #5B21B6 100%);
-  color: #FFFFFF;
-  font-size: 12.5px;
-  font-weight: 700;
-  flex-shrink: 0;
-}
-
-.reels-tabs-scroll {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex: 1;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.reels-tabs-scroll::-webkit-scrollbar {
-  display: none;
-}
-
-.reels-tab-btn {
   background: none;
   border: none;
-  color: rgba(255, 255, 255, 0.78);
-  font-size: 13px;
-  font-weight: 600;
-  padding: 4px 0;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 17px;
+  font-weight: 700;
   cursor: pointer;
-  white-space: nowrap;
-  position: relative;
+  padding: 4px 2px;
 }
 
-.reels-tab-btn.active {
+.reels-mode-btn.active,
+.reels-friends-btn.active {
   color: #FFFFFF;
   font-weight: 800;
 }
 
-.reels-tab-btn.active::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 2px;
-  border-radius: 2px;
-  background: #FFFFFF;
+.reels-friends-stack {
+  display: inline-flex;
+  align-items: center;
 }
 
-.reels-sliders-btn {
+.reels-friend-mini-av {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid #FFFFFF;
+}
+
+.reels-friend-mini-av + .reels-friend-mini-av {
+  margin-left: -7px;
+}
+
+.reels-mode-dropdown {
+  align-self: center;
+  width: 160px;
+  background: rgba(18, 12, 36, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 12px;
+  padding: 6px 0;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.reels-mode-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 14px;
   background: none;
   border: none;
   color: #FFFFFF;
+  font-size: 13.5px;
+  font-weight: 600;
   cursor: pointer;
-  padding: 4px;
-  flex-shrink: 0;
+  text-align: left;
 }
 
-.reels-author-row {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
+.reels-mode-option.selected {
+  background: rgba(124, 58, 237, 0.28);
 }
 
-.reels-author-left {
+.reels-bottom-author-row {
   display: flex;
   align-items: center;
-  gap: 9px;
-  flex: 1;
+  gap: 10px;
+  padding-right: 72px;
+}
+
+.reels-bottom-author-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
   cursor: pointer;
 }
 
-.reels-author-avatar {
-  width: 36px;
-  height: 36px;
+.reels-bottom-author-avatar {
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   object-fit: cover;
   border: 1.5px solid #FFFFFF;
   flex-shrink: 0;
 }
 
-.reels-author-meta {
-  min-width: 0;
-}
-
-.reels-author-name {
+.reels-bottom-author-name {
   color: #FFFFFF;
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 700;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.reels-author-sub {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: rgba(255, 255, 255, 0.84);
-  font-size: 11.5px;
-}
-
-.reels-header-right {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 7px;
-  flex-shrink: 0;
-}
-
-.reels-header-icons {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.reels-icon-btn {
-  position: relative;
-  background: none;
-  border: none;
-  color: #FFFFFF;
-  cursor: pointer;
-  padding: 2px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.reels-bell-badge {
-  position: absolute;
-  top: -4px;
-  right: -5px;
-  min-width: 16px;
-  height: 16px;
-  border-radius: 8px;
-  background: #EF4444;
-  color: #FFFFFF;
-  font-size: 9.5px;
-  font-weight: 800;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 3px;
-}
-
-.reels-mini-avatar {
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  object-fit: cover;
-  border: 1.5px solid #FFFFFF;
-  cursor: pointer;
-}
-
-.reels-follow-dots-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .reels-follow-btn {
-  border: 1px solid rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.85);
   background: rgba(15, 10, 35, 0.35);
   color: #FFFFFF;
-  border-radius: 999px;
-  padding: 4px 14px;
+  border-radius: 8px;
+  padding: 4px 12px;
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .reels-follow-btn.active {
@@ -379,42 +336,21 @@
   background: rgba(124, 58, 237, 0.58);
 }
 
-.reels-search-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 36px;
-  padding: 0 12px;
-  border-radius: 10px;
-  background: rgba(20, 11, 48, 0.82);
-  border: 1px solid rgba(196, 181, 253, 0.4);
-}
-
-.reels-search-row input {
-  flex: 1;
-  background: transparent;
-  border: none;
-  outline: none;
-  color: #FFFFFF;
-  font-size: 13px;
-}
-
-.reels-search-row input::placeholder {
-  color: rgba(255, 255, 255, 0.65);
-}
-
-.reels-search-row button {
+.reels-rail-more-btn {
   background: none;
   border: none;
+  padding: 4px;
   cursor: pointer;
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 /* Right Action Rail */
 .reels-right-rail {
   position: absolute;
   right: 12px;
-  bottom: 84px;
+  bottom: 24px;
   z-index: 15;
   display: flex;
   flex-direction: column;
@@ -518,6 +454,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  padding-right: 64px;
 }
 
 .reels-audio-left {

@@ -14,7 +14,6 @@ import {
   Dimensions,
   Platform,
   KeyboardAvoidingView,
-  ScrollView,
   Alert,
 } from 'react-native';
 import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -41,9 +40,8 @@ import {
 
 const { height: WINDOW_HEIGHT } = Dimensions.get('window');
 
-const REEL_TABS = [
+const REEL_MODES = [
   { key: 'for_you', label: 'For you' },
-  { key: 'following', label: 'Following' },
   { key: 'trending', label: 'Trending' },
   { key: 'leaders', label: 'Leaders' },
 ];
@@ -56,19 +54,6 @@ function formatCompactCount(val) {
   if (n >= 1000000) return `${(n / 1000000).toFixed(1).replace(/\.0$/, '')}M`;
   if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`;
   return String(n);
-}
-
-function formatReelTimeAgo(dateStr) {
-  if (!dateStr) return 'Just now';
-  const sec = Math.max(0, Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000));
-  if (sec < 60) return 'Just now';
-  const min = Math.floor(sec / 60);
-  if (min < 60) return `${min}m ago`;
-  const hrs = Math.floor(min / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  if (days < 7) return `${days}d ago`;
-  return `${Math.floor(days / 7)}w ago`;
 }
 
 function extractHashtags(post) {
@@ -88,9 +73,7 @@ function extractHashtags(post) {
   }
   const contentMatches = String(post?.content || '').match(/#[a-zA-Z0-9_]+/g);
   if (contentMatches) contentMatches.forEach(pushTag);
-  if (collected.length === 0) {
-    collected.push('#Fortaa', '#Reels');
-  }
+  if (collected.length === 0) collected.push('#Fortaa', '#Reels');
   return collected.slice(0, 4);
 }
 
@@ -352,6 +335,7 @@ export default function ReelsScreen({
   const topPad = getSafeTopPadding(insets, 6);
 
   const [activeTab, setActiveTab] = useState('for_you');
+  const [reelsMenuOpen, setReelsMenuOpen] = useState(false);
   const [reels, setReels] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -360,6 +344,7 @@ export default function ReelsScreen({
   const [isMuted, setIsMuted] = useState(false);
   const [playbackProgress, setPlaybackProgress] = useState(0);
   const [expandedCaptions, setExpandedCaptions] = useState({});
+  const wheelLockRef = useRef(0);
 
   // Follow maps
   const [followingIds, setFollowingIds] = useState(new Set());
@@ -382,7 +367,7 @@ export default function ReelsScreen({
   const [actionReel, setActionReel] = useState(null);
 
   const flatListRef = useRef(null);
-  const viewabilityConfigRef = useRef({ itemVisiblePercentThreshold: 65 });
+  const viewabilityConfigRef = useRef({ itemVisiblePercentThreshold: 50, minimumViewTime: 40 });
   const onViewableItemsChangedRef = useRef(({ viewableItems }) => {
     if (viewableItems && viewableItems.length > 0 && viewableItems[0].index !== null) {
       setActiveIndex(viewableItems[0].index);
@@ -427,10 +412,6 @@ export default function ReelsScreen({
   }, [loadReels, feedRefreshKey]);
 
   const displayedReels = reels;
-
-  const currentReel = displayedReels[activeIndex] || displayedReels[0] || null;
-  const currentAuthorId = currentReel ? Number(currentReel.author_id || currentReel.user_id || 0) : 0;
-  const isOwnCurrentReel = Boolean(user?.id && currentAuthorId && Number(user.id) === currentAuthorId);
 
   const getFollowState = (authorId) => {
     const numId = Number(authorId || 0);
@@ -601,7 +582,17 @@ export default function ReelsScreen({
     }
   };
 
-  const activeAuthorStatus = currentReel ? getFollowState(currentAuthorId) : 'none';
+  const friendAvatars = [];
+  const seenAuthorIds = new Set();
+  for (const r of reels) {
+    const aid = r.author_id || r.user_id || r.author_name;
+    const av = getFullAvatarUrl(r.author_avatar);
+    if (av && aid && !seenAuthorIds.has(aid)) {
+      seenAuthorIds.add(aid);
+      friendAvatars.push({ key: String(aid), uri: av, name: r.author_name || 'F' });
+      if (friendAvatars.length >= 3) break;
+    }
+  }
 
   return (
     <View
@@ -610,6 +601,25 @@ export default function ReelsScreen({
         const h = Math.round(e?.nativeEvent?.layout?.height || 0);
         if (h > 300) setContainerHeight(h);
       }}
+      onWheel={
+        Platform.OS === 'web'
+          ? (e) => {
+              if (displayedReels.length <= 1) return;
+              const dy = e?.nativeEvent?.deltaY ?? e?.deltaY ?? 0;
+              if (Math.abs(dy) < 18) return;
+              const now = Date.now();
+              if (now - wheelLockRef.current < 260) return;
+              wheelLockRef.current = now;
+              const nextIdx = Math.max(
+                0,
+                Math.min(displayedReels.length - 1, activeIndex + (dy > 0 ? 1 : -1))
+              );
+              if (nextIdx !== activeIndex) {
+                flatListRef.current?.scrollToIndex({ index: nextIdx, animated: false });
+              }
+            }
+          : undefined
+      }
     >
       {/* ─── FULL-SCREEN VERTICAL REELS PAGER ─── */}
       {loading ? (
@@ -623,12 +633,12 @@ export default function ReelsScreen({
             <MaterialCommunityIcons name="movie-open-play-outline" size={42} color="#C4B5FD" />
           </View>
           <Text style={styles.emptyTitle}>
-            {activeTab === 'following' ? 'No Following Reels Yet' : 'No Reels Published Yet'}
+            {activeTab === 'following' ? 'No Friends Reels Yet' : 'No Reels Published Yet'}
           </Text>
           <Text style={styles.emptySub}>
             {activeTab === 'following'
-              ? 'Connect with leaders or upload your first video reel using the + button.'
-              : 'Upload a vertical video post using + to appear in Fortaa Reels!'}
+              ? 'Connect with leaders or upload your first video reel using the + button above.'
+              : 'Upload a video reel using + in the top-left to appear here!'}
           </Text>
           {onCreateReel && (
             <TouchableOpacity style={styles.createReelBtn} onPress={onCreateReel} activeOpacity={0.85}>
@@ -642,10 +652,18 @@ export default function ReelsScreen({
           ref={flatListRef}
           data={displayedReels}
           keyExtractor={(item, idx) => String(item?.id ?? idx)}
+          style={
+            Platform.OS === 'web'
+              ? { scrollSnapType: 'y mandatory', overscrollBehaviorY: 'contain' }
+              : undefined
+          }
           pagingEnabled
           snapToInterval={containerHeight}
           snapToAlignment="start"
-          decelerationRate="fast"
+          decelerationRate={Platform.OS === 'ios' ? 0.82 : 'fast'}
+          disableIntervalMomentum
+          bounces={false}
+          overScrollMode="never"
           showsVerticalScrollIndicator={false}
           viewabilityConfig={viewabilityConfigRef.current}
           onViewableItemsChanged={onViewableItemsChangedRef.current}
@@ -659,19 +677,26 @@ export default function ReelsScreen({
             setRefreshing(true);
             loadReels(true);
           }}
-          windowSize={3}
-          initialNumToRender={2}
-          maxToRenderPerBatch={2}
+          windowSize={5}
+          initialNumToRender={3}
+          maxToRenderPerBatch={3}
           removeClippedSubviews={Platform.OS === 'android'}
           renderItem={({ item, index }) => {
             const isActive = index === activeIndex && !commentsReel && !selectedLeader && !actionReel;
-            const hashtags = extractHashtags(item);
             const isExpanded = Boolean(expandedCaptions[item.id]);
             const authorAvatarUrl = getFullAvatarUrl(item.author_avatar);
-            const audioLabel = `Original Audio - ${item.author_name || 'Fortaa'}`;
+            const itemAuthorId = Number(item.author_id || item.user_id || 0);
+            const isOwnItem = Boolean(user?.id && itemAuthorId && Number(user.id) === itemAuthorId);
+            const itemFollowStatus = getFollowState(itemAuthorId);
 
             return (
-              <View style={[styles.reelPage, { height: containerHeight }]}>
+              <View
+                style={[
+                  styles.reelPage,
+                  { height: containerHeight },
+                  Platform.OS === 'web' ? { scrollSnapAlign: 'start', scrollSnapStop: 'always' } : null,
+                ]}
+              >
                 <ReelVideoLayer
                   videoUrl={item.video_url}
                   isActive={isActive}
@@ -684,12 +709,12 @@ export default function ReelsScreen({
 
                 {/* Top & Bottom Contrast Vignette */}
                 <LinearGradient
-                  colors={['rgba(7,3,18,0.68)', 'rgba(7,3,18,0.12)', 'transparent']}
+                  colors={['rgba(7,3,18,0.62)', 'rgba(7,3,18,0.1)', 'transparent']}
                   style={styles.topGradient}
                   pointerEvents="none"
                 />
                 <LinearGradient
-                  colors={['transparent', 'rgba(7,3,18,0.45)', 'rgba(7,3,18,0.88)']}
+                  colors={['transparent', 'rgba(7,3,18,0.48)', 'rgba(7,3,18,0.9)']}
                   style={styles.bottomGradient}
                   pointerEvents="none"
                 />
@@ -748,12 +773,60 @@ export default function ReelsScreen({
                     onPress={() => setIsMuted((m) => !m)}
                     activeOpacity={0.85}
                   >
-                    <Feather name={isMuted ? 'volume-x' : 'music'} size={18} color="#FFFFFF" />
+                    <Feather name={isMuted ? 'volume-x' : 'volume-2'} size={18} color="#FFFFFF" />
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.railMoreBtn}
+                    onPress={() => setActionReel(item)}
+                    activeOpacity={0.8}
+                  >
+                    <Feather name="more-vertical" size={20} color="#FFFFFF" />
                   </TouchableOpacity>
                 </View>
 
-                {/* ── Bottom Left Caption, Hashtags & Audio Strip ── */}
+                {/* ── Bottom Left Creator Profile + Follow + Clean Description ── */}
                 <View style={styles.bottomInfoWrap}>
+                  <View style={styles.bottomAuthorRow}>
+                    <TouchableOpacity
+                      style={styles.bottomAuthorLeft}
+                      onPress={() => openAuthorProfile(item)}
+                      activeOpacity={0.85}
+                    >
+                      {authorAvatarUrl ? (
+                        <Image source={{ uri: authorAvatarUrl }} style={styles.bottomAuthorAvatar} />
+                      ) : (
+                        <LinearGradient colors={['#6220FE', '#9333EA']} style={styles.bottomAuthorAvatar}>
+                          <Text style={styles.bottomAuthorInitial}>
+                            {(item.author_name || 'F')[0].toUpperCase()}
+                          </Text>
+                        </LinearGradient>
+                      )}
+                      <Text style={styles.bottomAuthorName} numberOfLines={1}>
+                        {item.author_username || item.author_name || 'Fortaa Leader'}
+                      </Text>
+                    </TouchableOpacity>
+
+                    {!isOwnItem && itemAuthorId > 0 && (
+                      <TouchableOpacity
+                        style={[
+                          styles.followPillBtn,
+                          itemFollowStatus !== 'none' && styles.followPillBtnActive,
+                        ]}
+                        onPress={() => handleToggleFollowAuthor(itemAuthorId)}
+                        activeOpacity={0.8}
+                      >
+                        <Text style={styles.followPillText}>
+                          {itemFollowStatus === 'accepted'
+                            ? 'Following'
+                            : itemFollowStatus === 'pending'
+                            ? 'Requested'
+                            : 'Follow'}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+
                   {!!item.content && (
                     <TouchableOpacity
                       activeOpacity={0.85}
@@ -761,17 +834,14 @@ export default function ReelsScreen({
                         setExpandedCaptions((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
                       }
                     >
-                      <Text
-                        style={styles.captionText}
-                        numberOfLines={isExpanded ? 6 : 2}
-                      >
+                      <Text style={styles.captionText} numberOfLines={isExpanded ? 6 : 2}>
                         {item.content}
                       </Text>
                     </TouchableOpacity>
                   )}
 
                   <View style={styles.tagsRow}>
-                    {hashtags.map((tag) => (
+                    {extractHashtags(item).map((tag) => (
                       <View key={tag} style={styles.tagChip}>
                         <Text style={styles.tagText}>{tag}</Text>
                       </View>
@@ -785,17 +855,10 @@ export default function ReelsScreen({
                       </View>
                       <View style={styles.audioTextPill}>
                         <Text style={styles.audioText} numberOfLines={1}>
-                          {audioLabel}
+                          Original Audio - {item.author_name || 'Fortaa'}
                         </Text>
                       </View>
                     </View>
-
-                    {index === 0 && displayedReels.length > 1 && (
-                      <View style={styles.swipeHintPill}>
-                        <Feather name="chevron-up" size={12} color="#FFFFFF" />
-                        <Text style={styles.swipeHintText}>Swipe up for next reel</Text>
-                      </View>
-                    )}
                   </View>
 
                   {/* Playback Progress Bar */}
@@ -810,112 +873,105 @@ export default function ReelsScreen({
                     />
                   </View>
                 </View>
-
-                {/* Keep author avatar hidden helper reference for accessibility */}
-                {authorAvatarUrl ? null : null}
               </View>
             );
           }}
         />
       )}
 
-      {/* ─── FLOATING TOP HEADER OVERLAY ─── */}
+      {/* ─── FLOATING INSTAGRAM TOP BAR (+ left | Reels v | Friends [avatars]) ─── */}
       <View style={[styles.topOverlay, { paddingTop: topPad }]} pointerEvents="box-none">
-        {/* Row 1: Reels Badge + Filter Tabs */}
-        <View style={styles.topTabsRow}>
-          <LinearGradient colors={['#7C3AED', '#5B21B6']} style={styles.reelsPill}>
-            <MaterialCommunityIcons name="movie-open-play-outline" size={14} color="#FFFFFF" />
-            <Text style={styles.reelsPillText}>Reels</Text>
-          </LinearGradient>
-
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.tabsScroll}
+        <View style={styles.instaTopBar}>
+          <TouchableOpacity
+            style={styles.topPlusBtn}
+            onPress={() => onCreateReel?.()}
+            activeOpacity={0.8}
           >
-            {REEL_TABS.map((t) => {
-              const selected = activeTab === t.key;
+            <Feather name="plus" size={26} color="#FFFFFF" />
+          </TouchableOpacity>
+
+          <View style={styles.instaCenterSwitch}>
+            <TouchableOpacity
+              style={styles.instaModeBtn}
+              onPress={() => {
+                if (activeTab === 'following') {
+                  setActiveTab('for_you');
+                  setReelsMenuOpen(false);
+                } else {
+                  setReelsMenuOpen((prev) => !prev);
+                }
+              }}
+              activeOpacity={0.85}
+            >
+              <Text
+                style={[
+                  styles.instaModeText,
+                  activeTab !== 'following' && styles.instaModeTextActive,
+                ]}
+              >
+                Reels
+              </Text>
+              <Feather
+                name={reelsMenuOpen ? 'chevron-up' : 'chevron-down'}
+                size={18}
+                color={activeTab !== 'following' ? '#FFFFFF' : 'rgba(255,255,255,0.72)'}
+              />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.instaFriendsBtn}
+              onPress={() => {
+                setReelsMenuOpen(false);
+                setActiveTab('following');
+              }}
+              activeOpacity={0.85}
+            >
+              <Text
+                style={[
+                  styles.instaModeText,
+                  activeTab === 'following' && styles.instaModeTextActive,
+                ]}
+              >
+                Friends
+              </Text>
+              {friendAvatars.length > 0 && (
+                <View style={styles.friendsAvatarStack}>
+                  {friendAvatars.map((fa, idx) => (
+                    <Image
+                      key={fa.key}
+                      source={{ uri: fa.uri }}
+                      style={[
+                        styles.friendMiniAvatar,
+                        idx > 0 && { marginLeft: -7 },
+                      ]}
+                    />
+                  ))}
+                </View>
+              )}
+            </TouchableOpacity>
+          </View>
+
+          <View style={{ width: 32 }} />
+        </View>
+
+        {reelsMenuOpen && (
+          <View style={styles.modeDropdownCard}>
+            {REEL_MODES.map((m) => {
+              const selected = activeTab === m.key;
               return (
                 <TouchableOpacity
-                  key={t.key}
-                  style={styles.tabBtn}
-                  onPress={() => setActiveTab(t.key)}
-                  activeOpacity={0.8}
+                  key={m.key}
+                  style={[styles.modeDropdownItem, selected && styles.modeDropdownItemActive]}
+                  onPress={() => {
+                    setActiveTab(m.key);
+                    setReelsMenuOpen(false);
+                  }}
                 >
-                  <Text style={[styles.tabLabel, selected && styles.tabLabelActive]}>
-                    {t.label}
-                  </Text>
-                  {selected && <View style={styles.tabUnderline} />}
+                  <Text style={styles.modeDropdownText}>{m.label}</Text>
+                  {selected && <Feather name="check" size={14} color="#C4B5FD" />}
                 </TouchableOpacity>
               );
             })}
-          </ScrollView>
-        </View>
-
-        {/* Row 2: Active Reel Author + Follow + 3-dots */}
-        {currentReel && (
-          <View style={styles.authorHeaderRow}>
-            <TouchableOpacity
-              style={styles.authorLeft}
-              onPress={() => openAuthorProfile(currentReel)}
-              activeOpacity={0.85}
-            >
-              {getFullAvatarUrl(currentReel.author_avatar) ? (
-                <Image
-                  source={{ uri: getFullAvatarUrl(currentReel.author_avatar) }}
-                  style={styles.authorAvatar}
-                />
-              ) : (
-                <LinearGradient colors={['#6220FE', '#9333EA']} style={styles.authorAvatar}>
-                  <Text style={styles.authorAvatarInitial}>
-                    {(currentReel.author_name || 'F')[0].toUpperCase()}
-                  </Text>
-                </LinearGradient>
-              )}
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={styles.authorName} numberOfLines={1}>
-                  {currentReel.author_name || 'Fortaa Leader'}
-                </Text>
-                <View style={styles.authorSubRow}>
-                  <Text style={styles.authorHandle} numberOfLines={1}>
-                    @
-                    {(currentReel.author_username ||
-                      String(currentReel.author_name || 'fortaa')
-                        .toLowerCase()
-                        .replace(/\s+/g, '_'))}
-                  </Text>
-                  <Text style={styles.authorTime}>• {formatReelTimeAgo(currentReel.created_at)}</Text>
-                </View>
-              </View>
-            </TouchableOpacity>
-
-            <View style={styles.followRow}>
-              {!isOwnCurrentReel && currentAuthorId > 0 && (
-                <TouchableOpacity
-                  style={[
-                    styles.followPillBtn,
-                    activeAuthorStatus !== 'none' && styles.followPillBtnActive,
-                  ]}
-                  onPress={() => handleToggleFollowAuthor(currentAuthorId)}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.followPillText}>
-                    {activeAuthorStatus === 'accepted'
-                      ? 'Following'
-                      : activeAuthorStatus === 'pending'
-                      ? 'Requested'
-                      : 'Follow'}
-                  </Text>
-                </TouchableOpacity>
-              )}
-
-              <TouchableOpacity
-                style={styles.moreDotsBtn}
-                onPress={() => setActionReel(currentReel)}
-              >
-                <Feather name="more-vertical" size={18} color="#FFFFFF" />
-              </TouchableOpacity>
-            </View>
           </View>
         )}
       </View>
@@ -1196,200 +1252,150 @@ const styles = StyleSheet.create({
     gap: 10,
     zIndex: 20,
   },
-  topTabsRow: {
+  instaTopBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    justifyContent: 'space-between',
+    gap: 8,
   },
-  reelsPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 999,
-  },
-  reelsPillText: {
-    color: '#FFFFFF',
-    fontSize: 12.5,
-    fontWeight: '700',
-  },
-  tabsScroll: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    paddingRight: 8,
-  },
-  tabBtn: {
-    alignItems: 'center',
-    paddingVertical: 4,
-  },
-  tabLabel: {
-    color: 'rgba(255,255,255,0.78)',
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  tabLabelActive: {
-    color: '#FFFFFF',
-    fontWeight: '800',
-  },
-  tabUnderline: {
-    marginTop: 3,
-    width: '88%',
-    height: 2,
-    borderRadius: 1,
-    backgroundColor: '#FFFFFF',
-  },
-  topIconBtn: {
-    width: 32,
-    height: 32,
+  topPlusBtn: {
+    width: 34,
+    height: 34,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  authorHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  authorLeft: {
-    flex: 1,
-    minWidth: 0,
+  instaCenterSwitch: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 9,
+    gap: 18,
   },
-  authorAvatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+  instaModeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingVertical: 4,
+  },
+  instaFriendsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 4,
+  },
+  instaModeText: {
+    color: 'rgba(255,255,255,0.68)',
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  instaModeTextActive: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+  },
+  friendsAvatarStack: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  friendMiniAvatar: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+  },
+  modeDropdownCard: {
+    alignSelf: 'center',
+    backgroundColor: 'rgba(18, 12, 36, 0.92)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
+    borderRadius: 12,
+    paddingVertical: 6,
+    width: 160,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    elevation: 8,
+  },
+  modeDropdownItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  modeDropdownItemActive: {
+    backgroundColor: 'rgba(124, 58, 237, 0.28)',
+  },
+  modeDropdownText: {
+    color: '#FFFFFF',
+    fontSize: 13.5,
+    fontWeight: '600',
+  },
+  bottomAuthorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingRight: 72,
+  },
+  bottomAuthorLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  bottomAuthorAvatar: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     borderWidth: 1.5,
     borderColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  authorAvatarInitial: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  authorName: {
+  bottomAuthorInitial: {
     color: '#FFFFFF',
     fontSize: 13.5,
-    fontWeight: '700',
-  },
-  authorSubRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 1,
-  },
-  authorHandle: {
-    color: 'rgba(255,255,255,0.85)',
-    fontSize: 11.5,
-    fontWeight: '500',
-  },
-  authorTime: {
-    color: 'rgba(255,255,255,0.78)',
-    fontSize: 11.5,
-  },
-  headerRightCol: {
-    alignItems: 'flex-end',
-    gap: 7,
-  },
-  headerUtilityRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  utilIconBtn: {
-    position: 'relative',
-    padding: 2,
-  },
-  bellBadge: {
-    position: 'absolute',
-    top: -4,
-    right: -5,
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: '#EF4444',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 3,
-  },
-  bellBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 9.5,
     fontWeight: '800',
   },
-  miniSelfAvatar: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    borderWidth: 1.2,
-    borderColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  miniSelfInitial: {
+  bottomAuthorName: {
     color: '#FFFFFF',
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: '700',
-  },
-  followRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
+    flexShrink: 1,
   },
   followPillBtn: {
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.82)',
+    borderColor: 'rgba(255,255,255,0.85)',
     backgroundColor: 'rgba(15, 10, 35, 0.35)',
-    borderRadius: 999,
-    paddingHorizontal: 14,
+    borderRadius: 8,
+    paddingHorizontal: 12,
     paddingVertical: 4,
+    flexShrink: 0,
   },
   followPillBtnActive: {
     borderColor: '#A78BFA',
-    backgroundColor: 'rgba(124, 58, 237, 0.55)',
+    backgroundColor: 'rgba(124, 58, 237, 0.6)',
   },
   followPillText: {
     color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
   },
-  moreDotsBtn: {
-    padding: 2,
-  },
-  searchBarRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: 'rgba(20, 11, 48, 0.78)',
-    borderWidth: 1,
-    borderColor: 'rgba(196, 181, 253, 0.4)',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    height: 38,
-  },
-  searchInput: {
-    flex: 1,
-    color: '#FFFFFF',
-    fontSize: 13,
-    paddingVertical: 0,
-  },
   rightRail: {
     position: 'absolute',
     right: 12,
-    bottom: 84,
+    bottom: 24,
     alignItems: 'center',
-    gap: 16,
+    gap: 15,
     zIndex: 15,
   },
   railBtn: {
     alignItems: 'center',
-    gap: 4,
+    gap: 3,
+  },
+  railMoreBtn: {
+    padding: 4,
+    marginTop: 2,
   },
   railCount: {
     color: '#FFFFFF',
@@ -1400,15 +1406,15 @@ const styles = StyleSheet.create({
     textShadowRadius: 3,
   },
   musicDiscBtn: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: 'rgba(20, 15, 40, 0.75)',
     borderWidth: 1.5,
     borderColor: 'rgba(255,255,255,0.4)',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 4,
+    marginTop: 2,
   },
   bottomInfoWrap: {
     position: 'absolute',
@@ -1450,6 +1456,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
+    paddingRight: 64,
   },
   audioBadgeLeft: {
     flexDirection: 'row',

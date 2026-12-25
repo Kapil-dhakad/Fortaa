@@ -2,12 +2,15 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
+  FiPlus,
+  FiCheck,
   FiMoreVertical,
   FiHeart,
   FiMessageCircle,
   FiSend,
   FiGift,
   FiMusic,
+  FiVolume2,
   FiVolumeX,
   FiChevronUp,
   FiChevronDown,
@@ -41,9 +44,8 @@ import AuthGateModal from '../../components/auth/AuthGateModal';
 import userAvatarImg from '../../assets/dashboard/user_avatar_rahul.png';
 import './ReelsPage.css';
 
-const REEL_TABS = [
+const REEL_MODES = [
   { key: 'for_you', label: 'For you' },
-  { key: 'following', label: 'Following' },
   { key: 'trending', label: 'Trending' },
   { key: 'leaders', label: 'Leaders' },
 ];
@@ -53,19 +55,6 @@ function formatCompactCount(val) {
   if (n >= 1000000) return `${(n / 1000000).toFixed(1).replace(/\.0$/, '')}M`;
   if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`;
   return String(n);
-}
-
-function formatReelTimeAgo(dateStr) {
-  if (!dateStr) return 'Just now';
-  const sec = Math.max(0, Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000));
-  if (sec < 60) return 'Just now';
-  const min = Math.floor(sec / 60);
-  if (min < 60) return `${min}m ago`;
-  const hrs = Math.floor(min / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  if (days < 7) return `${days}d ago`;
-  return `${Math.floor(days / 7)}w ago`;
 }
 
 function extractHashtags(post) {
@@ -190,12 +179,14 @@ export default function ReelsPage() {
   const isUserAuthenticated = Boolean(storedUser && (storedUser.id || storedUser.email));
 
   const [activeTab, setActiveTab] = useState('for_you');
+  const [reelsMenuOpen, setReelsMenuOpen] = useState(false);
   const [reels, setReels] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeIndex, setActiveIndex] = useState(0);
   const [isMuted, setIsMuted] = useState(true);
   const [progress, setProgress] = useState(0);
   const [expandedMap, setExpandedMap] = useState({});
+  const wheelLockRef = useRef(0);
 
   // Follow maps
   const [followingIds, setFollowingIds] = useState([]);
@@ -274,15 +265,11 @@ export default function ReelsPage() {
           }
         });
       },
-      { root, threshold: 0.65 }
+      { root, threshold: 0.5 }
     );
     slides.forEach((el) => observer.observe(el));
     return () => observer.disconnect();
   }, [displayedReels.length]);
-
-  const currentReel = displayedReels[activeIndex] || displayedReels[0] || null;
-  const currentAuthorId = currentReel ? Number(currentReel.author_id || currentReel.user_id || 0) : 0;
-  const isOwnCurrentReel = Boolean(currentUserId && currentAuthorId && Number(currentUserId) === currentAuthorId);
 
   const getFollowState = (authorId) => {
     const numId = Number(authorId || 0);
@@ -392,10 +379,22 @@ export default function ReelsPage() {
     if (!root) return;
     const nextIdx = Math.max(0, Math.min(displayedReels.length - 1, activeIndex + delta));
     const slideH = root.clientHeight;
-    root.scrollTo({ top: nextIdx * slideH, behavior: 'smooth' });
+    root.scrollTo({ top: nextIdx * slideH, behavior: 'auto' });
   };
 
-  const activeFollowState = currentReel ? getFollowState(currentAuthorId) : 'none';
+  const friendAvatars = useMemo(() => {
+    const out = [];
+    const seen = new Set();
+    for (const r of reels) {
+      const aid = r.author_id || r.user_id || r.author_name;
+      if (r.author_avatar && aid && !seen.has(aid)) {
+        seen.add(aid);
+        out.push({ key: String(aid), src: r.author_avatar, name: r.author_name || 'Friend' });
+        if (out.length >= 3) break;
+      }
+    }
+    return out;
+  }, [reels]);
 
   return (
     <>
@@ -435,95 +434,109 @@ export default function ReelsPage() {
         )}
 
         <div className="reels-stage-card">
-          {/* ── Floating Top Bar Overlay ── */}
+          {/* ── Floating Instagram Top Bar (+ left | Reels v | Friends [avatars]) ── */}
           <header className="reels-top-overlay">
-            <div className="reels-tabs-row">
-              <span className="reels-brand-pill">
-                <FiFilm size={14} />
-                <span>Reels</span>
-              </span>
-              <div className="reels-tabs-scroll">
-                {REEL_TABS.map((t) => (
-                  <button
-                    key={t.key}
-                    type="button"
-                    className={`reels-tab-btn ${activeTab === t.key ? 'active' : ''}`}
-                    onClick={() => {
-                      if (activeTab !== t.key) {
-                        setLoading(true);
-                        setActiveTab(t.key);
-                      }
-                    }}
-                  >
-                    {t.label}
-                  </button>
-                ))}
+            <div className="reels-insta-topbar">
+              <button
+                type="button"
+                className="reels-top-plus-btn"
+                onClick={() => setCreateOpen(true)}
+                aria-label="Create Reel"
+              >
+                <FiPlus size={24} />
+              </button>
+
+              <div className="reels-insta-center">
+                <button
+                  type="button"
+                  className={`reels-mode-btn ${activeTab !== 'following' ? 'active' : ''}`}
+                  onClick={() => {
+                    if (activeTab === 'following') {
+                      setLoading(true);
+                      setActiveTab('for_you');
+                      setReelsMenuOpen(false);
+                    } else {
+                      setReelsMenuOpen((prev) => !prev);
+                    }
+                  }}
+                >
+                  <span>Reels</span>
+                  {reelsMenuOpen ? <FiChevronUp size={17} /> : <FiChevronDown size={17} />}
+                </button>
+
+                <button
+                  type="button"
+                  className={`reels-friends-btn ${activeTab === 'following' ? 'active' : ''}`}
+                  onClick={() => {
+                    setReelsMenuOpen(false);
+                    if (activeTab !== 'following') {
+                      setLoading(true);
+                      setActiveTab('following');
+                    }
+                  }}
+                >
+                  <span>Friends</span>
+                  {friendAvatars.length > 0 && (
+                    <span className="reels-friends-stack">
+                      {friendAvatars.map((fa) => (
+                        <img
+                          key={fa.key}
+                          src={fa.src}
+                          alt={fa.name}
+                          className="reels-friend-mini-av"
+                          onError={(e) => {
+                            e.currentTarget.onerror = null;
+                            e.currentTarget.src = userAvatarImg;
+                          }}
+                        />
+                      ))}
+                    </span>
+                  )}
+                </button>
               </div>
+
+              <span style={{ width: 32 }} />
             </div>
 
-            {currentReel && (
-              <div className="reels-author-row">
-                <div
-                  className="reels-author-left"
-                  onClick={() =>
-                    isOwnCurrentReel
-                      ? navigate('/profile')
-                      : navigate(`/leader/${currentAuthorId}`, { state: { leader: currentReel } })
-                  }
-                >
-                  <img
-                    src={currentReel.author_avatar || userAvatarImg}
-                    alt={currentReel.author_name}
-                    className="reels-author-avatar"
-                    onError={(e) => {
-                      e.currentTarget.onerror = null;
-                      e.currentTarget.src = userAvatarImg;
-                    }}
-                  />
-                  <div className="reels-author-meta">
-                    <div className="reels-author-name">{currentReel.author_name || 'Fortaa Leader'}</div>
-                    <div className="reels-author-sub">
-                      <span>
-                        @
-                        {(currentReel.author_username ||
-                          String(currentReel.author_name || 'fortaa')
-                            .toLowerCase()
-                            .replace(/\s+/g, '_'))}
-                      </span>
-                      <span>• {formatReelTimeAgo(currentReel.created_at)}</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="reels-follow-dots-row">
-                  {!isOwnCurrentReel && currentAuthorId > 0 && (
+            {reelsMenuOpen && (
+              <div className="reels-mode-dropdown">
+                {REEL_MODES.map((m) => {
+                  const selected = activeTab === m.key;
+                  return (
                     <button
+                      key={m.key}
                       type="button"
-                      className={`reels-follow-btn ${activeFollowState !== 'none' ? 'active' : ''}`}
-                      onClick={() => handleToggleFollow(currentAuthorId)}
+                      className={`reels-mode-option ${selected ? 'selected' : ''}`}
+                      onClick={() => {
+                        setReelsMenuOpen(false);
+                        if (activeTab !== m.key) {
+                          setLoading(true);
+                          setActiveTab(m.key);
+                        }
+                      }}
                     >
-                      {activeFollowState === 'accepted'
-                        ? 'Following'
-                        : activeFollowState === 'pending'
-                        ? 'Requested'
-                        : 'Follow'}
+                      <span>{m.label}</span>
+                      {selected && <FiCheck size={14} color="#C4B5FD" />}
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    className="reels-icon-btn"
-                    onClick={() => setActionMenuPost(currentReel)}
-                    aria-label="More options"
-                  >
-                    <FiMoreVertical size={18} />
-                  </button>
-                </div>
+                  );
+                })}
               </div>
             )}
           </header>
 
           {/* ── Vertical Snap Scroll Reels Feed ── */}
-          <div className="reels-snap-scroller" ref={scrollerRef}>
+          <div
+            className="reels-snap-scroller"
+            ref={scrollerRef}
+            onWheel={(e) => {
+              if (displayedReels.length <= 1) return;
+              if (Math.abs(e.deltaY) < 18) return;
+              const now = Date.now();
+              if (now - wheelLockRef.current < 260) return;
+              wheelLockRef.current = now;
+              jumpSlide(e.deltaY > 0 ? 1 : -1);
+            }}
+          >
             {loading ? (
               <div className="reels-empty-state">
                 <p>Loading Fortaa Reels...</p>
@@ -534,9 +547,9 @@ export default function ReelsPage() {
                   <FiFilm size={36} color="#C4B5FD" />
                 </div>
                 <h3>
-                  {activeTab === 'following' ? 'No Following Reels Yet' : 'No Reels Published Yet'}
+                  {activeTab === 'following' ? 'No Friends Reels Yet' : 'No Reels Published Yet'}
                 </h3>
-                <p>Tap the + button below to upload a video post and see it here in Reels.</p>
+                <p>Tap the + icon at top-left to upload a video reel and see it here.</p>
                 <button
                   type="button"
                   className="reels-create-cta"
@@ -549,8 +562,10 @@ export default function ReelsPage() {
             ) : (
               displayedReels.map((reel, idx) => {
                 const isActive = idx === activeIndex && !commentsPostId && !sharePost && !createOpen;
-                const hashtags = extractHashtags(reel);
                 const isExpanded = Boolean(expandedMap[reel.id]);
+                const reelAuthorId = Number(reel.author_id || reel.user_id || 0);
+                const isOwnReel = Boolean(currentUserId && reelAuthorId && Number(currentUserId) === reelAuthorId);
+                const reelFollowState = getFollowState(reelAuthorId);
 
                 return (
                   <article
@@ -643,12 +658,59 @@ export default function ReelsPage() {
                         onClick={() => setIsMuted((m) => !m)}
                         aria-label={isMuted ? 'Unmute video' : 'Mute video'}
                       >
-                        {isMuted ? <FiVolumeX size={18} /> : <FiMusic size={18} />}
+                        {isMuted ? <FiVolumeX size={18} /> : <FiVolume2 size={18} />}
+                      </button>
+
+                      <button
+                        type="button"
+                        className="reels-rail-more-btn"
+                        onClick={() => setActionMenuPost(reel)}
+                        aria-label="More options"
+                      >
+                        <FiMoreVertical size={19} color="#FFFFFF" />
                       </button>
                     </div>
 
-                    {/* Bottom Info & Progress */}
+                    {/* Bottom Left Creator Profile + Follow + Description */}
                     <div className="reels-bottom-info">
+                      <div className="reels-bottom-author-row">
+                        <div
+                          className="reels-bottom-author-left"
+                          onClick={() =>
+                            isOwnReel
+                              ? navigate('/profile')
+                              : navigate(`/leader/${reelAuthorId}`, { state: { leader: reel } })
+                          }
+                        >
+                          <img
+                            src={reel.author_avatar || userAvatarImg}
+                            alt={reel.author_name}
+                            className="reels-bottom-author-avatar"
+                            onError={(e) => {
+                              e.currentTarget.onerror = null;
+                              e.currentTarget.src = userAvatarImg;
+                            }}
+                          />
+                          <span className="reels-bottom-author-name">
+                            {reel.author_username || reel.author_name || 'Fortaa Leader'}
+                          </span>
+                        </div>
+
+                        {!isOwnReel && reelAuthorId > 0 && (
+                          <button
+                            type="button"
+                            className={`reels-follow-btn ${reelFollowState !== 'none' ? 'active' : ''}`}
+                            onClick={() => handleToggleFollow(reelAuthorId)}
+                          >
+                            {reelFollowState === 'accepted'
+                              ? 'Following'
+                              : reelFollowState === 'pending'
+                              ? 'Requested'
+                              : 'Follow'}
+                          </button>
+                        )}
+                      </div>
+
                       {reel.content && (
                         <p
                           className={`reels-caption ${isExpanded ? 'expanded' : ''}`}
@@ -661,7 +723,7 @@ export default function ReelsPage() {
                       )}
 
                       <div className="reels-tags-row">
-                        {hashtags.map((tag) => (
+                        {extractHashtags(reel).map((tag) => (
                           <span key={tag} className="reels-tag-chip">
                             {tag}
                           </span>
@@ -677,12 +739,6 @@ export default function ReelsPage() {
                             Original Audio - {reel.author_name || 'Fortaa'}
                           </span>
                         </div>
-                        {idx === 0 && displayedReels.length > 1 && (
-                          <span className="reels-swipe-hint">
-                            <FiChevronUp size={12} />
-                            <span>Swipe up for next reel</span>
-                          </span>
-                        )}
                       </div>
 
                       <div className="reels-progress-track">
