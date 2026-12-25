@@ -11,6 +11,8 @@ import {
   ActivityIndicator,
   Share,
   Animated,
+  Easing,
+  PanResponder,
   Dimensions,
   Platform,
   KeyboardAvoidingView,
@@ -91,6 +93,7 @@ function ReelVideoLayer({
   isMuted,
   onDoubleTap,
   onProgress,
+  suppressPressUntilRef,
 }) {
   const [isPlaying, setIsPlaying] = useState(true);
   const [showPauseBadge, setShowPauseBadge] = useState(false);
@@ -200,6 +203,9 @@ function ReelVideoLayer({
   };
 
   const handleSurfacePress = () => {
+    if (suppressPressUntilRef?.current && Date.now() < suppressPressUntilRef.current) {
+      return;
+    }
     const now = Date.now();
     if (now - lastTapRef.current < 270) {
       lastTapRef.current = 0;
@@ -366,14 +372,119 @@ export default function ReelsScreen({
   const [selectedLeader, setSelectedLeader] = useState(null);
   const [actionReel, setActionReel] = useState(null);
 
-  const flatListRef = useRef(null);
-  const viewabilityConfigRef = useRef({ itemVisiblePercentThreshold: 50, minimumViewTime: 40 });
-  const onViewableItemsChangedRef = useRef(({ viewableItems }) => {
-    if (viewableItems && viewableItems.length > 0 && viewableItems[0].index !== null) {
-      setActiveIndex(viewableItems[0].index);
+  const trackY = useRef(new Animated.Value(0)).current;
+  const currentTrackYRef = useRef(0);
+  const targetIndexRef = useRef(0);
+  const containerHeightRef = useRef(containerHeight);
+  const reelsCountRef = useRef(0);
+  const dragStartTrackYRef = useRef(0);
+  const dragStartIndexRef = useRef(0);
+  const isDraggingRef = useRef(false);
+  const suppressPressUntilRef = useRef(0);
+  const modalsOpenRef = useRef(false);
+
+  containerHeightRef.current = containerHeight;
+  reelsCountRef.current = reels.length;
+  modalsOpenRef.current = Boolean(
+    commentsReel || likersReelId || selectedLeader || actionReel || reelsMenuOpen
+  );
+
+  useEffect(() => {
+    const id = trackY.addListener(({ value }) => {
+      currentTrackYRef.current = value;
+    });
+    return () => {
+      trackY.removeListener(id);
+    };
+  }, [trackY]);
+
+  const snapToIndex = useCallback(
+    (nextIdx, immediate = false) => {
+      const count = reelsCountRef.current;
+      if (count <= 0) return;
+      const clamped = Math.max(0, Math.min(count - 1, nextIdx));
+      const h = Math.max(1, containerHeightRef.current);
+      targetIndexRef.current = clamped;
+      setActiveIndex(clamped);
       setPlaybackProgress(0);
-    }
-  });
+      const targetY = -clamped * h;
+      trackY.stopAnimation();
+      if (immediate) {
+        trackY.setValue(targetY);
+      } else {
+        Animated.timing(trackY, {
+          toValue: targetY,
+          duration: 215,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: Platform.OS !== 'web',
+        }).start();
+      }
+    },
+    [trackY]
+  );
+
+  const loadReelsRef = useRef(null);
+
+  const panResponder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => false,
+      onMoveShouldSetPanResponder: (_, gs) => {
+        if (modalsOpenRef.current || reelsCountRef.current <= 0) return false;
+        return Math.abs(gs.dy) > 7 && Math.abs(gs.dy) > Math.abs(gs.dx) * 1.1;
+      },
+      onPanResponderGrant: () => {
+        isDraggingRef.current = true;
+        trackY.stopAnimation();
+        const curY = currentTrackYRef.current;
+        dragStartTrackYRef.current = curY;
+        const h = Math.max(1, containerHeightRef.current);
+        const count = Math.max(1, reelsCountRef.current);
+        dragStartIndexRef.current = Math.max(0, Math.min(count - 1, Math.round(-curY / h)));
+      },
+      onPanResponderMove: (_, gs) => {
+        const h = Math.max(1, containerHeightRef.current);
+        const maxOffset = -(Math.max(0, reelsCountRef.current - 1) * h);
+        let nextY = dragStartTrackYRef.current + gs.dy;
+        if (nextY > 0) nextY *= 0.28;
+        else if (nextY < maxOffset) nextY = maxOffset + (nextY - maxOffset) * 0.28;
+        trackY.setValue(nextY);
+      },
+      onPanResponderRelease: (_, gs) => {
+        isDraggingRef.current = false;
+        suppressPressUntilRef.current = Date.now() + 180;
+        const baseIdx = dragStartIndexRef.current;
+        const count = reelsCountRef.current;
+        const distThreshold = Math.max(60, Math.round(containerHeightRef.current * 0.12));
+        if (baseIdx === 0 && gs.dy > 95) {
+          setRefreshing(true);
+          loadReelsRef.current?.(true);
+          snapToIndex(0);
+          return;
+        }
+        let nextIdx = baseIdx;
+        if (gs.dy <= -distThreshold || gs.vy <= -0.28) {
+          nextIdx = Math.min(count - 1, baseIdx + 1);
+        } else if (gs.dy >= distThreshold || gs.vy >= 0.28) {
+          nextIdx = Math.max(0, baseIdx - 1);
+        }
+        snapToIndex(nextIdx);
+      },
+      onPanResponderTerminate: (_, gs) => {
+        isDraggingRef.current = false;
+        suppressPressUntilRef.current = Date.now() + 180;
+        const baseIdx = dragStartIndexRef.current;
+        const count = reelsCountRef.current;
+        const distThreshold = Math.max(60, Math.round(containerHeightRef.current * 0.12));
+        let nextIdx = baseIdx;
+        if (gs.dy <= -distThreshold || gs.vy <= -0.28) {
+          nextIdx = Math.min(count - 1, baseIdx + 1);
+        } else if (gs.dy >= distThreshold || gs.vy >= 0.28) {
+          nextIdx = Math.max(0, baseIdx - 1);
+        }
+        snapToIndex(nextIdx);
+      },
+    })
+  ).current;
 
   const loadReels = useCallback(
     async (silent = false) => {
@@ -393,7 +504,10 @@ export default function ReelsScreen({
 
         const list = Array.isArray(reelsRes) ? reelsRes : [];
         setReels(list);
+        targetIndexRef.current = 0;
         setActiveIndex(0);
+        setPlaybackProgress(0);
+        trackY.setValue(0);
         setFollowingIds(new Set((followRes?.followingIds || []).map(Number)));
         setPendingIds(new Set((followRes?.pendingIds || []).map(Number)));
       } catch (err) {
@@ -404,8 +518,16 @@ export default function ReelsScreen({
         setRefreshing(false);
       }
     },
-    [user?.id, activeTab]
+    [user?.id, activeTab, trackY]
   );
+
+  loadReelsRef.current = loadReels;
+
+  useEffect(() => {
+    if (!isDraggingRef.current) {
+      trackY.setValue(-targetIndexRef.current * containerHeight);
+    }
+  }, [containerHeight, trackY]);
 
   useEffect(() => {
     loadReels();
@@ -606,16 +728,16 @@ export default function ReelsScreen({
           ? (e) => {
               if (displayedReels.length <= 1) return;
               const dy = e?.nativeEvent?.deltaY ?? e?.deltaY ?? 0;
-              if (Math.abs(dy) < 18) return;
+              if (Math.abs(dy) < 15) return;
               const now = Date.now();
-              if (now - wheelLockRef.current < 260) return;
+              if (now - wheelLockRef.current < 160) return;
               wheelLockRef.current = now;
               const nextIdx = Math.max(
                 0,
-                Math.min(displayedReels.length - 1, activeIndex + (dy > 0 ? 1 : -1))
+                Math.min(displayedReels.length - 1, targetIndexRef.current + (dy > 0 ? 1 : -1))
               );
-              if (nextIdx !== activeIndex) {
-                flatListRef.current?.scrollToIndex({ index: nextIdx, animated: false });
+              if (nextIdx !== targetIndexRef.current) {
+                snapToIndex(nextIdx);
               }
             }
           : undefined
@@ -648,64 +770,54 @@ export default function ReelsScreen({
           )}
         </LinearGradient>
       ) : (
-        <FlatList
-          ref={flatListRef}
-          data={displayedReels}
-          keyExtractor={(item, idx) => String(item?.id ?? idx)}
-          style={
-            Platform.OS === 'web'
-              ? { scrollSnapType: 'y mandatory', overscrollBehaviorY: 'contain' }
-              : undefined
-          }
-          pagingEnabled
-          snapToInterval={containerHeight}
-          snapToAlignment="start"
-          decelerationRate={Platform.OS === 'ios' ? 0.82 : 'fast'}
-          disableIntervalMomentum
-          bounces={false}
-          overScrollMode="never"
-          showsVerticalScrollIndicator={false}
-          viewabilityConfig={viewabilityConfigRef.current}
-          onViewableItemsChanged={onViewableItemsChangedRef.current}
-          getItemLayout={(_, index) => ({
-            length: containerHeight,
-            offset: containerHeight * index,
-            index,
-          })}
-          refreshing={refreshing}
-          onRefresh={() => {
-            setRefreshing(true);
-            loadReels(true);
-          }}
-          windowSize={5}
-          initialNumToRender={3}
-          maxToRenderPerBatch={3}
-          removeClippedSubviews={Platform.OS === 'android'}
-          renderItem={({ item, index }) => {
-            const isActive = index === activeIndex && !commentsReel && !selectedLeader && !actionReel;
-            const isExpanded = Boolean(expandedCaptions[item.id]);
-            const authorAvatarUrl = getFullAvatarUrl(item.author_avatar);
-            const itemAuthorId = Number(item.author_id || item.user_id || 0);
-            const isOwnItem = Boolean(user?.id && itemAuthorId && Number(user.id) === itemAuthorId);
-            const itemFollowStatus = getFollowState(itemAuthorId);
+        <View
+          style={[
+            styles.pagerViewport,
+            Platform.OS === 'web' ? { touchAction: 'none', userSelect: 'none' } : null,
+          ]}
+          {...panResponder.panHandlers}
+        >
+          {refreshing && (
+            <View style={[styles.refreshPill, { top: topPad + 48 }]} pointerEvents="none">
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            </View>
+          )}
+          <Animated.View
+            style={[styles.pagerTrack, { transform: [{ translateY: trackY }] }]}
+          >
+            {displayedReels.map((item, index) => {
+              if (Math.abs(index - activeIndex) > 1) return null;
+              const isActive = index === activeIndex && !commentsReel && !selectedLeader && !actionReel;
+              const isExpanded = Boolean(expandedCaptions[item.id]);
+              const authorAvatarUrl = getFullAvatarUrl(item.author_avatar);
+              const itemAuthorId = Number(item.author_id || item.user_id || 0);
+              const isOwnItem = Boolean(user?.id && itemAuthorId && Number(user.id) === itemAuthorId);
+              const itemFollowStatus = getFollowState(itemAuthorId);
 
-            return (
-              <View
-                style={[
-                  styles.reelPage,
-                  { height: containerHeight },
-                  Platform.OS === 'web' ? { scrollSnapAlign: 'start', scrollSnapStop: 'always' } : null,
-                ]}
-              >
-                <ReelVideoLayer
-                  videoUrl={item.video_url}
-                  isActive={isActive}
-                  isMuted={isMuted}
-                  onDoubleTap={() => handleToggleLike(item, true)}
-                  onProgress={(ratio) => {
-                    if (index === activeIndex) setPlaybackProgress(ratio);
-                  }}
-                />
+              return (
+                <View
+                  key={String(item?.id ?? index)}
+                  style={[
+                    styles.reelPage,
+                    {
+                      position: 'absolute',
+                      left: 0,
+                      right: 0,
+                      top: index * containerHeight,
+                      height: containerHeight,
+                    },
+                  ]}
+                >
+                  <ReelVideoLayer
+                    videoUrl={item.video_url}
+                    isActive={isActive}
+                    isMuted={isMuted}
+                    suppressPressUntilRef={suppressPressUntilRef}
+                    onDoubleTap={() => handleToggleLike(item, true)}
+                    onProgress={(ratio) => {
+                      if (index === activeIndex) setPlaybackProgress(ratio);
+                    }}
+                  />
 
                 {/* Top & Bottom Contrast Vignette */}
                 <LinearGradient
@@ -874,9 +986,10 @@ export default function ReelsScreen({
                   </View>
                 </View>
               </View>
-            );
-          }}
-        />
+              );
+            })}
+          </Animated.View>
+        </View>
       )}
 
       {/* ─── FLOATING INSTAGRAM TOP BAR (+ left | Reels v | Friends [avatars]) ─── */}
@@ -1182,6 +1295,29 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#090514',
     position: 'relative',
+  },
+  pagerViewport: {
+    flex: 1,
+    width: '100%',
+    overflow: 'hidden',
+    backgroundColor: '#090514',
+    position: 'relative',
+  },
+  pagerTrack: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+  },
+  refreshPill: {
+    position: 'absolute',
+    alignSelf: 'center',
+    zIndex: 25,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: 'rgba(18, 12, 36, 0.78)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   reelPage: {
     width: '100%',

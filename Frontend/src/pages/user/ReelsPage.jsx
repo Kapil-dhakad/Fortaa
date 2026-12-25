@@ -78,7 +78,14 @@ function extractHashtags(post) {
   return collected.slice(0, 4);
 }
 
-function WebReelVideo({ src, isActive, isMuted, onDoubleTap, onProgress }) {
+function WebReelVideo({
+  src,
+  isActive,
+  isMuted,
+  onDoubleTap,
+  onProgress,
+  suppressTapUntilRef,
+}) {
   const videoRef = useRef(null);
   const [userPaused, setUserPaused] = useState(false);
   const [heartBurst, setHeartBurst] = useState(false);
@@ -105,6 +112,9 @@ function WebReelVideo({ src, isActive, isMuted, onDoubleTap, onProgress }) {
   }, []);
 
   const handleTap = () => {
+    if (suppressTapUntilRef?.current && Date.now() < suppressTapUntilRef.current) {
+      return;
+    }
     const now = Date.now();
     if (now - lastTapRef.current < 260) {
       lastTapRef.current = 0;
@@ -186,7 +196,19 @@ export default function ReelsPage() {
   const [isMuted, setIsMuted] = useState(true);
   const [progress, setProgress] = useState(0);
   const [expandedMap, setExpandedMap] = useState({});
+  const [dragY, setDragY] = useState(0);
+  const [isDragging, setIsDragging] = useState(false);
   const wheelLockRef = useRef(0);
+  const suppressTapUntilRef = useRef(0);
+  const pointerDragRef = useRef({
+    active: false,
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    startTime: 0,
+    axis: null,
+    dy: 0,
+  });
 
   // Follow maps
   const [followingIds, setFollowingIds] = useState([]);
@@ -247,29 +269,6 @@ export default function ReelsPage() {
   }, [currentUserId, activeTab, targetPostId]);
 
   const displayedReels = reels;
-
-  // Track currently visible snap slide via IntersectionObserver
-  useEffect(() => {
-    const root = scrollerRef.current;
-    if (!root || displayedReels.length === 0) return undefined;
-    const slides = root.querySelectorAll('[data-reel-index]');
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
-            const idx = Number(entry.target.getAttribute('data-reel-index'));
-            if (!Number.isNaN(idx)) {
-              setActiveIndex(idx);
-              setProgress(0);
-            }
-          }
-        });
-      },
-      { root, threshold: 0.5 }
-    );
-    slides.forEach((el) => observer.observe(el));
-    return () => observer.disconnect();
-  }, [displayedReels.length]);
 
   const getFollowState = (authorId) => {
     const numId = Number(authorId || 0);
@@ -375,11 +374,47 @@ export default function ReelsPage() {
   };
 
   const jumpSlide = (delta) => {
-    const root = scrollerRef.current;
-    if (!root) return;
+    if (displayedReels.length <= 1) return;
     const nextIdx = Math.max(0, Math.min(displayedReels.length - 1, activeIndex + delta));
-    const slideH = root.clientHeight;
-    root.scrollTo({ top: nextIdx * slideH, behavior: 'auto' });
+    if (nextIdx !== activeIndex) {
+      setActiveIndex(nextIdx);
+      setProgress(0);
+    }
+  };
+
+  const finishPointerDrag = (el) => {
+    const st = pointerDragRef.current;
+    if (!st.active) return;
+    if (st.pointerId !== null) {
+      try {
+        el?.releasePointerCapture?.(st.pointerId);
+      } catch {}
+    }
+    const elapsed = Math.max(16, Date.now() - st.startTime);
+    const vy = st.dy / elapsed;
+    const wasVertical = st.axis === 'y';
+    const dy = st.dy;
+    pointerDragRef.current = {
+      active: false,
+      pointerId: null,
+      startX: 0,
+      startY: 0,
+      startTime: 0,
+      axis: null,
+      dy: 0,
+    };
+    setDragY(0);
+    setIsDragging(false);
+
+    if (!wasVertical) return;
+    suppressTapUntilRef.current = Date.now() + 200;
+    const h = el?.clientHeight || 700;
+    const distThreshold = Math.max(60, Math.round(h * 0.12));
+    if (dy <= -distThreshold || vy <= -0.3) {
+      jumpSlide(1);
+    } else if (dy >= distThreshold || vy >= 0.3) {
+      jumpSlide(-1);
+    }
   };
 
   const friendAvatars = useMemo(() => {
@@ -524,15 +559,65 @@ export default function ReelsPage() {
             )}
           </header>
 
-          {/* ── Vertical Snap Scroll Reels Feed ── */}
+          {/* ── Vertical Quick-Snap Reels Pager ── */}
           <div
             className="reels-snap-scroller"
             ref={scrollerRef}
+            onPointerDown={(e) => {
+              if (loading || displayedReels.length <= 1) return;
+              if (e.pointerType === 'mouse' && e.button !== 0) return;
+              if (reelsMenuOpen) return;
+              pointerDragRef.current = {
+                active: true,
+                pointerId: e.pointerId,
+                startX: e.clientX,
+                startY: e.clientY,
+                startTime: Date.now(),
+                axis: null,
+                dy: 0,
+              };
+            }}
+            onPointerMove={(e) => {
+              const st = pointerDragRef.current;
+              if (!st.active || st.pointerId !== e.pointerId) return;
+              const dx = e.clientX - st.startX;
+              const dy = e.clientY - st.startY;
+              if (!st.axis) {
+                if (Math.abs(dy) > 7 && Math.abs(dy) > Math.abs(dx) * 1.1) {
+                  st.axis = 'y';
+                  setIsDragging(true);
+                  suppressTapUntilRef.current = Date.now() + 200;
+                  try {
+                    e.currentTarget.setPointerCapture?.(e.pointerId);
+                  } catch {}
+                } else if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
+                  st.axis = 'x';
+                  return;
+                } else {
+                  return;
+                }
+              }
+              if (st.axis !== 'y') return;
+              st.dy = dy;
+              let clamped = dy;
+              if ((activeIndex === 0 && dy > 0) || (activeIndex === displayedReels.length - 1 && dy < 0)) {
+                clamped = dy * 0.28;
+              }
+              setDragY(clamped);
+            }}
+            onPointerUp={(e) => finishPointerDrag(e.currentTarget)}
+            onPointerCancel={(e) => finishPointerDrag(e.currentTarget)}
+            onClickCapture={(e) => {
+              if (Date.now() < suppressTapUntilRef.current) {
+                e.stopPropagation();
+                e.preventDefault();
+              }
+            }}
             onWheel={(e) => {
               if (displayedReels.length <= 1) return;
-              if (Math.abs(e.deltaY) < 18) return;
+              if (Math.abs(e.deltaY) < 15) return;
               const now = Date.now();
-              if (now - wheelLockRef.current < 260) return;
+              if (now - wheelLockRef.current < 160) return;
               wheelLockRef.current = now;
               jumpSlide(e.deltaY > 0 ? 1 : -1);
             }}
@@ -560,28 +645,37 @@ export default function ReelsPage() {
                 </button>
               </div>
             ) : (
-              displayedReels.map((reel, idx) => {
-                const isActive = idx === activeIndex && !commentsPostId && !sharePost && !createOpen;
-                const isExpanded = Boolean(expandedMap[reel.id]);
-                const reelAuthorId = Number(reel.author_id || reel.user_id || 0);
-                const isOwnReel = Boolean(currentUserId && reelAuthorId && Number(currentUserId) === reelAuthorId);
-                const reelFollowState = getFollowState(reelAuthorId);
+              <div
+                className={`reels-track ${isDragging ? 'dragging' : ''}`}
+                style={{
+                  transform: `translate3d(0, calc(${-activeIndex * 100}% + ${dragY}px), 0)`,
+                }}
+              >
+                {displayedReels.map((reel, idx) => {
+                  if (Math.abs(idx - activeIndex) > 1) return null;
+                  const isActive = idx === activeIndex && !commentsPostId && !sharePost && !createOpen;
+                  const isExpanded = Boolean(expandedMap[reel.id]);
+                  const reelAuthorId = Number(reel.author_id || reel.user_id || 0);
+                  const isOwnReel = Boolean(currentUserId && reelAuthorId && Number(currentUserId) === reelAuthorId);
+                  const reelFollowState = getFollowState(reelAuthorId);
 
-                return (
-                  <article
-                    key={reel.id}
-                    data-reel-index={idx}
-                    className="reels-slide"
-                  >
-                    <WebReelVideo
-                      src={reel.video_url}
-                      isActive={isActive}
-                      isMuted={isMuted}
-                      onDoubleTap={() => handleToggleLike(reel, true)}
-                      onProgress={(ratio) => {
-                        if (idx === activeIndex) setProgress(ratio);
-                      }}
-                    />
+                  return (
+                    <article
+                      key={reel.id}
+                      data-reel-index={idx}
+                      className="reels-slide"
+                      style={{ top: `${idx * 100}%` }}
+                    >
+                      <WebReelVideo
+                        src={reel.video_url}
+                        isActive={isActive}
+                        isMuted={isMuted}
+                        suppressTapUntilRef={suppressTapUntilRef}
+                        onDoubleTap={() => handleToggleLike(reel, true)}
+                        onProgress={(ratio) => {
+                          if (idx === activeIndex) setProgress(ratio);
+                        }}
+                      />
 
                     <div className="reels-top-vignette" />
                     <div className="reels-bottom-vignette" />
@@ -751,8 +845,9 @@ export default function ReelsPage() {
                       </div>
                     </div>
                   </article>
-                );
-              })
+                  );
+                })}
+              </div>
             )}
           </div>
         </div>
