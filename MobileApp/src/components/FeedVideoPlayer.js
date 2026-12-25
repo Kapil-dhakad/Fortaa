@@ -182,6 +182,7 @@ export default function FeedVideoPlayer({
             contentFit="cover"
             nativeControls={false}
             allowsPictureInPicture={false}
+            surfaceType={Platform.OS === 'android' ? 'textureView' : undefined}
           />
         ) : (
           <View style={styles.loadingBox}>

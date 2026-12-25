@@ -631,6 +631,10 @@ function uploadFormDataWithXhr(url, formData, timeoutMs = 180000) {
       reject(new Error('Network error while uploading media. Please check internet connection and try again.'));
     };
 
+    xhr.onabort = () => {
+      reject(new Error('Media upload was cancelled.'));
+    };
+
     xhr.ontimeout = () => {
       reject(new Error('Video upload timed out. Please try a shorter/smaller clip or stronger connection.'));
     };
@@ -643,9 +647,11 @@ function uploadFormDataWithXhr(url, formData, timeoutMs = 180000) {
 export async function uploadMediaApi(uri, isVideo = false, folder = null, fileMeta = null, options = {}) {
   const targetFolder = folder || (isVideo ? 'videos' : 'posts');
   try {
-    const rawUriStr = String(uri || '');
-    const isOpaqueUri = rawUriStr.startsWith('data:') || rawUriStr.startsWith('blob:');
-    const rawFromUri = !isOpaqueUri ? (rawUriStr.split('?')[0].split('/').pop() || '') : '';
+    const rawUriStr = String(uri || '').trim();
+    const uploadUri =
+      Platform.OS !== 'web' && rawUriStr.startsWith('/') ? `file://${rawUriStr}` : rawUriStr;
+    const isOpaqueUri = uploadUri.startsWith('data:') || uploadUri.startsWith('blob:');
+    const rawFromUri = !isOpaqueUri ? (uploadUri.split('?')[0].split('/').pop() || '') : '';
     const safeRawFromUri = rawFromUri.length <= 100 ? rawFromUri : '';
     const rawName = String(fileMeta?.fileName || safeRawFromUri || (isVideo ? 'upload.mp4' : 'upload.jpg'))
       .replace(/[^a-zA-Z0-9._-]/g, '_');
@@ -682,11 +688,12 @@ export async function uploadMediaApi(uri, isVideo = false, folder = null, fileMe
 
     let webBlob = null;
     if (Platform.OS === 'web') {
-      const fetchRes = await fetch(uri);
+      const fetchRes = await fetch(uploadUri);
       webBlob = await fetchRes.blob();
     }
 
     // 1. Primary path: Direct-to-S3 Presigned POST (bypasses EC2/Nginx 413 & 60s proxy timeouts)
+    let directErrorMsg = '';
     try {
       const presignRes = await fetch(`${BASE_URL}/api/upload/presign`, {
         method: 'POST',
@@ -706,7 +713,7 @@ export async function uploadMediaApi(uri, isVideo = false, folder = null, fileMe
           s3Form.append('file', webBlob, filename);
         } else {
           s3Form.append('file', {
-            uri,
+            uri: uploadUri,
             name: filename,
             type: presign.contentType || type,
           });
@@ -717,16 +724,21 @@ export async function uploadMediaApi(uri, isVideo = false, folder = null, fileMe
           if (s3Resp.ok) {
             return presign.publicUrl;
           }
+          directErrorMsg = `S3 HTTP ${s3Resp.status}`;
         } else {
           const s3Xhr = await uploadFormDataWithXhr(presign.uploadUrl, s3Form, isVideo ? 900000 : 120000);
           if (s3Xhr.ok) {
             return presign.publicUrl;
           }
+          directErrorMsg = `S3 HTTP ${s3Xhr.status}`;
           console.warn('Direct S3 XHR upload status:', s3Xhr.status, s3Xhr.rawText?.slice?.(0, 200));
         }
+      } else {
+        directErrorMsg = presign?.message || `Presign HTTP ${presignRes.status}`;
       }
     } catch (directErr) {
-      console.warn('Direct S3 presign upload fallback:', directErr?.message || directErr);
+      directErrorMsg = directErr?.message || String(directErr);
+      console.warn('Direct S3 presign upload fallback:', directErrorMsg);
     }
 
     // 2. Fallback path: Backend multipart upload
@@ -735,7 +747,7 @@ export async function uploadMediaApi(uri, isVideo = false, folder = null, fileMe
       formData.append('file', webBlob, filename);
     } else {
       formData.append('file', {
-        uri,
+        uri: uploadUri,
         name: filename,
         type,
       });
@@ -767,7 +779,7 @@ export async function uploadMediaApi(uri, isVideo = false, folder = null, fileMe
     const serverMsg =
       status === 413
         ? `File is too large for upload (max ${isVideo ? '100MB' : '25MB'}).`
-        : data?.message || `Upload failed (HTTP ${status})`;
+        : data?.message || `Upload failed (HTTP ${status})${directErrorMsg ? ` [${directErrorMsg}]` : ''}`;
     console.warn('Upload API error:', status, serverMsg, data);
     if (options?.throwOnError) {
       throw new Error(serverMsg);

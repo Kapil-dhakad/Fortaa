@@ -59,15 +59,29 @@ const GRADIENT_PRESETS = [
   ['#00C9FF', '#92FE9D'],
 ];
 
-function NativeStoryVideo({ uri }) {
+function NativeStoryVideo({ uri, muted = false }) {
   const player = useVideoPlayer(uri || null, (p) => {
     if (p) {
       p.loop = true;
+      p.muted = muted;
       try {
         p.play();
       } catch (e) {}
     }
   });
+
+  useEffect(() => {
+    if (!player) return undefined;
+    try {
+      player.muted = muted;
+      player.play();
+    } catch (e) {}
+    return () => {
+      try {
+        player.pause();
+      } catch (e) {}
+    };
+  }, [player, muted]);
 
   if (!player) return null;
   return (
@@ -76,6 +90,8 @@ function NativeStoryVideo({ uri }) {
       style={StyleSheet.absoluteFill}
       contentFit="contain"
       nativeControls={false}
+      allowsPictureInPicture={false}
+      surfaceType={Platform.OS === 'android' ? 'textureView' : undefined}
     />
   );
 }
@@ -94,6 +110,7 @@ export default function StoriesBar({
   const [activeGroupIndex, setActiveGroupIndex] = useState(null);
   const [activeStoryIndex, setActiveStoryIndex] = useState(0);
   const [isLiked, setIsLiked] = useState(false);
+  const [isStoryMuted, setIsStoryMuted] = useState(Platform.OS === 'web');
   const [replyText, setReplyText] = useState('');
   const [showHeartBurst, setShowHeartBurst] = useState(false);
 
@@ -1005,16 +1022,16 @@ export default function StoriesBar({
             {/* Story Background / Media */}
             {currentStory.media_url ? (
               currentStory.media_type === 'video' ||
-              currentStory.media_url.endsWith('.mp4') ||
-              currentStory.media_url.endsWith('.webm') ||
-              currentStory.media_url.endsWith('.mov') ||
+              /\.(mp4|m4v|webm|mov|mkv|3gp)(\?.*)?$/i.test(currentStory.media_url) ||
               currentStory.media_url.includes('/video/') ? (
                 Platform.OS === 'web' ? (
                   <video
                     key={String(currentStory.id || currentStory.media_url)}
                     src={currentStory.media_url}
                     autoPlay
+                    muted={isStoryMuted}
                     playsInline
+                    preload="auto"
                     loop
                     style={{
                       width: '100%',
@@ -1030,6 +1047,7 @@ export default function StoriesBar({
                   <NativeStoryVideo
                     key={String(currentStory.id || currentStory.media_url)}
                     uri={currentStory.media_url}
+                    muted={isStoryMuted}
                   />
                 )
               ) : (
@@ -1179,6 +1197,16 @@ export default function StoriesBar({
               </TouchableOpacity>
 
               <View style={styles.viewerHeaderRight}>
+                {(currentStory.media_type === 'video' ||
+                  /\.(mp4|m4v|webm|mov|mkv|3gp)(\?.*)?$/i.test(currentStory.media_url || '')) && (
+                  <TouchableOpacity
+                    onPress={() => setIsStoryMuted((prev) => !prev)}
+                    style={styles.viewerHeaderIconBtn}
+                    activeOpacity={0.8}
+                  >
+                    <Feather name={isStoryMuted ? 'volume-x' : 'volume-2'} size={19} color="#fff" />
+                  </TouchableOpacity>
+                )}
                 {!(user?.id && Number(currentGroup.userId) === Number(user.id)) && (
                   <TouchableOpacity
                     onPress={handleOpenShareSheet}
@@ -1190,13 +1218,25 @@ export default function StoriesBar({
                 )}
 
                 {user?.id && Number(currentGroup.userId) === Number(user.id) && (
-                  <TouchableOpacity
-                    onPress={() => setShowDeletePopover((prev) => !prev)}
-                    style={styles.viewerHeaderIconBtn}
-                    activeOpacity={0.8}
-                  >
-                    <Feather name="more-horizontal" size={22} color="#fff" />
-                  </TouchableOpacity>
+                  <>
+                    <TouchableOpacity
+                      onPress={() => {
+                        handleCloseViewer();
+                        setTimeout(() => setCreateStoryModalOpen(true), 120);
+                      }}
+                      style={styles.viewerHeaderIconBtn}
+                      activeOpacity={0.8}
+                    >
+                      <Feather name="plus-circle" size={20} color="#fff" />
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      onPress={() => setShowDeletePopover((prev) => !prev)}
+                      style={styles.viewerHeaderIconBtn}
+                      activeOpacity={0.8}
+                    >
+                      <Feather name="more-horizontal" size={22} color="#fff" />
+                    </TouchableOpacity>
+                  </>
                 )}
                 <TouchableOpacity onPress={handleCloseViewer} style={styles.viewerHeaderIconBtn}>
                   <Feather name="x" size={22} color="#fff" />

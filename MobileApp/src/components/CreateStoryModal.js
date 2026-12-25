@@ -61,6 +61,7 @@ export default function CreateStoryModal({
   // Reset form when modal closes or opens
   useEffect(() => {
     if (!visible) {
+      setActiveTab('photo');
       setMediaUri(null);
       setMediaFileName('');
       setMediaMeta(null);
@@ -307,7 +308,7 @@ export default function CreateStoryModal({
                           <FeedVideoPlayer
                             key={mediaUri}
                             videoUrl={mediaUri}
-                            isActive={visible}
+                            isActive={visible && !isPublishing}
                             allowLocalUri={true}
                             style={styles.canvasMedia}
                           />
