@@ -392,11 +392,12 @@ export default function StoriesBar({
     }
 
     progressAnim.stopAnimation();
-    const grp = storyGroups[grpIdx];
+    const groups = storyGroupsRef.current || [];
+    const grp = groups[grpIdx];
     if (stIdx + 1 < (grp?.stories?.length || 0)) {
       setActiveStoryIndex(stIdx + 1);
       startStoryProgress(grpIdx, stIdx + 1);
-    } else if (grpIdx + 1 < storyGroups.length) {
+    } else if (grpIdx + 1 < groups.length) {
       const nextGroupIdx = grpIdx + 1;
       const cfg = adBundle?.config;
       const storyCampaigns = (adBundle?.campaigns || []).filter(
@@ -1222,7 +1223,7 @@ export default function StoriesBar({
                     <TouchableOpacity
                       onPress={() => {
                         handleCloseViewer();
-                        setTimeout(() => setCreateStoryModalOpen(true), 120);
+                        setTimeout(() => setCreateStoryModalOpen(true), 320);
                       }}
                       style={styles.viewerHeaderIconBtn}
                       activeOpacity={0.8}
@@ -1678,8 +1679,8 @@ const styles = StyleSheet.create({
   viewerBigText: { fontSize: 26, fontWeight: '800', color: '#fff', textAlign: 'center', lineHeight: 36 },
   topVignette: { position: 'absolute', top: 0, left: 0, right: 0, height: 120 },
 
-  tapAreaLeft: { position: 'absolute', top: 100, bottom: 90, left: 0, width: width * 0.35, zIndex: 10 },
-  tapAreaRight: { position: 'absolute', top: 100, bottom: 90, right: 0, width: width * 0.65, zIndex: 10 },
+  tapAreaLeft: { position: 'absolute', top: 100, bottom: 90, left: 0, width: '35%', zIndex: 10 },
+  tapAreaRight: { position: 'absolute', top: 100, bottom: 90, right: 0, width: '65%', zIndex: 10 },
 
   progressRow: {
     flexDirection: 'row',

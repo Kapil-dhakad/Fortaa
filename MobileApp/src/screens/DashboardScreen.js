@@ -1259,8 +1259,8 @@ export default function DashboardScreen({
         removeClippedSubviews={Platform.OS === 'android'}
         viewabilityConfig={viewabilityConfigRef.current}
         onViewableItemsChanged={onViewableItemsChangedRef.current}
-        ListHeaderComponent={renderFeedHeader}
-        ListEmptyComponent={renderFeedEmpty}
+        ListHeaderComponent={renderFeedHeader()}
+        ListEmptyComponent={renderFeedEmpty()}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
