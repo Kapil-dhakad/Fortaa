@@ -211,69 +211,36 @@ const userModel = {
    * Find all users ordered by newest first
    */
   async findAll(limit = 50) {
-    if (db.isConnected()) {
-      try {
-        const result = await db.query(
-          'SELECT id, member_id, account_type, name, email, mobile_number, whatsapp_number, designation, experience, company_brand, business_category, govt_id_url, created_at FROM users ORDER BY id DESC LIMIT $1',
-          [limit]
-        );
-        return result.rows.map((row) => ({
-          id: row.id,
-          memberId: row.member_id,
-          accountType: row.account_type,
-          name: row.name,
-          email: row.email,
-          phone: row.mobile_number || row.whatsapp_number || '-',
-          type: row.designation || row.account_type || 'Leader',
-          govtIdUrl: row.govt_id_url,
-          status: 'Approved',
-          registeredOn: row.created_at
-            ? new Date(row.created_at).toLocaleString('en-GB', {
-                day: '2-digit',
-                month: 'short',
-                year: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-                hour12: true,
-              })
-            : 'Just now',
-          rawDate: row.created_at,
-        }));
-      } catch (err) {
-        console.error('[db findAll error]', err);
-        return memoryUsers.slice(-limit).reverse().map((u) => ({
-          id: u.id,
-          memberId: u.member_id,
-          accountType: u.account_type,
-          name: u.name,
-          email: u.email,
-          phone: u.mobile_number || u.whatsapp_number || '-',
-          type: u.designation || u.account_type || 'Leader',
-          status: 'Approved',
-          registeredOn: u.created_at
-            ? new Date(u.created_at).toLocaleString('en-GB', {
-                day: '2-digit',
-                month: 'short',
-                year: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-                hour12: true,
-              })
-            : 'Just now',
-        }));
-      }
-    } else {
-      return memoryUsers.slice(-limit).reverse().map((u) => ({
-        id: u.id,
-        memberId: u.member_id,
-        accountType: u.account_type,
-        name: u.name,
-        email: u.email,
-        phone: u.mobile_number || u.whatsapp_number || '-',
-        type: u.designation || u.account_type || 'Leader',
-        status: 'Approved',
-        registeredOn: u.created_at
-          ? new Date(u.created_at).toLocaleString('en-GB', {
+    const mapUserRow = (row) => {
+      const roleVal = String(row.role || 'user').toLowerCase();
+      const leaderSt = String(row.leader_status || '').toLowerCase();
+      let computedStatus = 'Approved';
+      if (roleVal === 'suspended') computedStatus = 'Suspended';
+      else if (leaderSt === 'pending') computedStatus = 'Pending';
+
+      return {
+        id: row.id,
+        memberId: row.member_id,
+        accountType: row.account_type,
+        name: row.name,
+        email: row.email,
+        phone: row.mobile_number || row.whatsapp_number || '-',
+        mobile_number: row.mobile_number || '',
+        whatsapp_number: row.whatsapp_number || '',
+        designation: row.designation || '',
+        location: row.location || '',
+        company_brand: row.company_brand || '',
+        business_category: row.business_category || '',
+        experience: row.experience || '',
+        role: row.role || 'user',
+        leader_status: row.leader_status || 'none',
+        email_verified: Boolean(row.email_verified),
+        mobile_verified: Boolean(row.mobile_verified),
+        type: row.designation || row.account_type || 'Leader',
+        govtIdUrl: row.govt_id_url,
+        status: computedStatus,
+        registeredOn: row.created_at
+          ? new Date(row.created_at).toLocaleString('en-GB', {
               day: '2-digit',
               month: 'short',
               year: 'numeric',
@@ -282,7 +249,26 @@ const userModel = {
               hour12: true,
             })
           : 'Just now',
-      }));
+        rawDate: row.created_at,
+      };
+    };
+
+    if (db.isConnected()) {
+      try {
+        const result = await db.query(
+          `SELECT id, member_id, account_type, name, email, mobile_number, whatsapp_number,
+                  designation, experience, company_brand, business_category, location,
+                  govt_id_url, role, leader_status, email_verified, mobile_verified, created_at
+           FROM users ORDER BY id DESC LIMIT $1`,
+          [limit]
+        );
+        return result.rows.map(mapUserRow);
+      } catch (err) {
+        console.error('[db findAll error]', err);
+        return memoryUsers.slice(-limit).reverse().map(mapUserRow);
+      }
+    } else {
+      return memoryUsers.slice(-limit).reverse().map(mapUserRow);
     }
   },
 

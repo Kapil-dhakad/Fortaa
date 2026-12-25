@@ -1,0 +1,444 @@
+/* =========================================================
+   FORTAA ADMIN OPPORTUNITY MANAGEMENT STYLESHEET
+   Responsive layout matching Opportunity Management mockup
+   ========================================================= */
+
+.aom-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.aom-wrap > * {
+  flex-shrink: 0;
+}
+
+/* Header */
+.aom-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.aom-header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.aom-header-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #EDE9FE 0%, #DDD6FE 100%);
+  color: #6326AE;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.aom-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  color: #1E1B4B;
+}
+
+.aom-subtitle {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: #64748B;
+}
+
+/* 4 Stat Cards */
+.aom-stats-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+}
+
+.aom-stat-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+.aom-stat-circle {
+  width: 46px;
+  height: 46px;
+  min-width: 46px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+  flex-shrink: 0;
+}
+
+.aom-stat-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.aom-stat-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #475569;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.aom-stat-val {
+  font-size: 23px;
+  font-weight: 800;
+  color: #0F172A;
+  line-height: 1.15;
+  margin: 2px 0;
+}
+
+.aom-stat-sub {
+  font-size: 11px;
+  font-weight: 600;
+  color: #059669;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Main 2-Column Layout */
+.aom-main-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 295px;
+  gap: 14px;
+  align-items: start;
+  width: 100%;
+}
+
+.aom-left-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  width: 100%;
+}
+
+.aom-right-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  width: 100%;
+}
+
+/* Status Tabs */
+.aom-tabs-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.aom-tab-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1px solid #E2E8F0;
+  background: #FFFFFF;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.aom-tab-btn:hover {
+  border-color: #8637EF;
+  color: #6326AE;
+}
+
+.aom-tab-btn.active {
+  background: linear-gradient(90deg, #6326AE 0%, #8637EF 100%);
+  color: #FFFFFF;
+  border-color: transparent;
+}
+
+.aom-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+/* Filter + Table Card */
+.aom-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 14px;
+  min-width: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.aom-filter-bar {
+  display: grid;
+  grid-template-columns: minmax(170px, 1.8fr) repeat(3, minmax(110px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.aom-table-scroll {
+  overflow-x: auto;
+  width: 100%;
+}
+
+.aom-table {
+  width: 100%;
+  min-width: 760px;
+  border-collapse: separate;
+  border-spacing: 0 6px;
+  font-size: 12px;
+}
+
+.aom-table th {
+  text-align: left;
+  padding: 6px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748B;
+  border-bottom: 1px solid #F1F5F9;
+  white-space: nowrap;
+}
+
+.aom-table td {
+  padding: 10px 8px;
+  border-bottom: 1px solid #F8FAFC;
+  vertical-align: middle;
+}
+
+.aom-opp-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.aom-thumb {
+  width: 58px;
+  height: 40px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+  background: #EEF2FF;
+}
+
+.aom-opp-title {
+  font-weight: 700;
+  color: #1E1B4B;
+  font-size: 12.5px;
+  line-height: 1.25;
+}
+
+.aom-opp-desc {
+  font-size: 11px;
+  color: #64748B;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 210px;
+}
+
+.aom-cat-badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 600;
+  background: #EEF2FF;
+  color: #4338CA;
+  white-space: nowrap;
+}
+
+.aom-creator-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.aom-creator-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.aom-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Quick Overview Donut Card */
+.aom-side-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 700;
+  color: #1E1B4B;
+  margin-bottom: 10px;
+}
+
+.aom-donut-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.aom-donut-wrap {
+  position: relative;
+  width: 108px;
+  height: 108px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.aom-donut-svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.aom-donut-center {
+  position: absolute;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.aom-donut-num {
+  font-size: 17px;
+  font-weight: 800;
+  color: #1E1B4B;
+  line-height: 1.1;
+}
+
+.aom-donut-sub {
+  font-size: 10px;
+  color: #64748B;
+}
+
+.aom-cat-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+}
+
+.aom-cat-leg-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: #334155;
+  min-width: 0;
+}
+
+.aom-cat-leg-name {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.aom-cat-leg-pct {
+  font-weight: 700;
+  color: #1E1B4B;
+}
+
+/* Recent Activity List */
+.aom-activity-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.aom-act-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.aom-act-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-top: 5px;
+  flex-shrink: 0;
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 1200px) {
+  .aom-main-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .aom-right-col {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .aom-stats-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 820px) {
+  .aom-filter-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .aom-right-col {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .aom-stats-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .aom-filter-bar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .aom-donut-row {
+    flex-direction: column;
+    align-items: center;
+  }
+}

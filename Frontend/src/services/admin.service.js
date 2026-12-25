@@ -98,7 +98,7 @@ export async function fetchAdminPlatformStats() {
 export async function fetchAdminOverviewCharts(rangeLabel = 'Last 7 Days') {
   try {
     const lower = String(rangeLabel || '').toLowerCase();
-    const rangeParam = lower.includes('3') ? '3m' : lower.includes('30') ? '30d' : '7d';
+    const rangeParam = lower.includes('30') ? '30d' : lower.includes('3') || lower.includes('month') ? '3m' : '7d';
     const res = await fetch(`${BASE_URL}/overview-charts?range=${encodeURIComponent(rangeParam)}`);
     if (!res.ok) throw new Error('Failed to fetch overview charts');
     return await res.json();
@@ -136,7 +136,13 @@ export function buildAreaChartGeometry(series = [], opts = {}) {
     const x = pointsInput.length > 1 ? padX + idx * spanX : width / 2;
     const ratio = niceMax > 0 ? val / niceMax : 0;
     const y = bottomY - ratio * (bottomY - topY);
-    return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, label: pt.label, value: val };
+    return {
+      ...pt,
+      x: Math.round(x * 10) / 10,
+      y: Math.round(y * 10) / 10,
+      label: pt.label,
+      value: val,
+    };
   });
 
   let linePath = `M ${coords[0].x},${coords[0].y}`;
@@ -153,4 +159,109 @@ export function buildAreaChartGeometry(series = [], opts = {}) {
   const yTicks = [5, 4, 3, 2, 1, 0].map((step) => Math.round((niceMax * step) / 5));
 
   return { coords, linePath, areaPath, yTicks, niceMax, bottomY };
+}
+
+// ─── Leader Management APIs ───
+export async function fetchAdminLeaders() {
+  try {
+    const res = await fetch(`${BASE_URL}/leaders`);
+    if (!res.ok) throw new Error('Failed to fetch leaders');
+    return await res.json();
+  } catch (err) {
+    console.error('fetchAdminLeaders error:', err);
+    return {
+      success: false,
+      leaders: [],
+      stats: { totalLeaders: 0, topLeaders: 0, verifiedCount: 0, pendingApproval: 0 },
+      levelCounts: { all: 0, top: 0, Diamond: 0, Platinum: 0, Gold: 0, Silver: 0, Bronze: 0 },
+      pendingRequests: [],
+      featuredSlots: [],
+    };
+  }
+}
+
+export async function createAdminLeader(payload) {
+  const res = await fetch(`${BASE_URL}/leaders`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return await res.json();
+}
+
+export async function updateAdminLeader(leaderId, payload) {
+  const res = await fetch(`${BASE_URL}/leaders/${leaderId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return await res.json();
+}
+
+// ─── Opportunity Management APIs ───
+export async function fetchAdminOpportunities() {
+  try {
+    const res = await fetch(`${BASE_URL}/opportunities`);
+    if (!res.ok) throw new Error('Failed to fetch opportunities');
+    return await res.json();
+  } catch (err) {
+    console.error('fetchAdminOpportunities error:', err);
+    return {
+      success: false,
+      opportunities: [],
+      stats: { total: 0, active: 0, pending: 0, rejected: 0, closed: 0, totalApplications: 0, newThisMonth: 0 },
+      categoryDistribution: [],
+      recentActivity: [],
+    };
+  }
+}
+
+export async function createAdminOpportunity(payload) {
+  const res = await fetch(`${BASE_URL}/opportunities`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return await res.json();
+}
+
+export async function updateAdminOpportunity(oppId, payload) {
+  const res = await fetch(`${BASE_URL}/opportunities/${oppId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return await res.json();
+}
+
+export async function updateAdminOpportunityStatus(oppId, payload) {
+  const res = await fetch(`${BASE_URL}/opportunities/${oppId}/status`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return await res.json();
+}
+
+export async function deleteAdminOpportunity(oppId) {
+  const res = await fetch(`${BASE_URL}/opportunities/${oppId}`, {
+    method: 'DELETE',
+  });
+  return await res.json();
+}
+
+export async function updateAdminUser(userId, payload) {
+  const res = await fetch(`${BASE_URL}/users/${userId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return await res.json();
+}
+
+export async function deleteAdminUser(userId) {
+  const res = await fetch(`${BASE_URL}/users/${userId}`, {
+    method: 'DELETE',
+  });
+  return await res.json();
 }

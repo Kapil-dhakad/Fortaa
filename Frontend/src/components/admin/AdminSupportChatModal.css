@@ -645,13 +645,13 @@
 
 /* ── Quick Replies ── */
 .adm-chat-quick-replies {
-  padding: 8px 20px;
+  padding: 10px 20px;
   background: #FFFFFF;
   border-top: 1px solid #F1F5F9;
   display: flex;
-  align-items: center;
-  gap: 10px;
-  overflow-x: auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
 }
 
 .adm-chat-qr-label {
@@ -663,7 +663,9 @@
 
 .adm-chat-qr-chips {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
+  width: 100%;
 }
 
 .adm-chat-qr-chip {

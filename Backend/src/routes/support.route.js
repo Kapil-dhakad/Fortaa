@@ -7,6 +7,8 @@ const {
   markSupportQueryRead,
   getUnreadSupportCount,
   getUserSupportMessages,
+  markAllSupportRead,
+  deleteSupportQuery,
 } = require('../controller/support.controller');
 
 // Submit query / message from User Live Chat
@@ -24,7 +26,9 @@ router.get('/unread-count', getUnreadSupportCount);
 // Admin replies or resolves
 router.post('/reply/:id', replySupportQuery);
 
-// Mark read
+// Mark read / mark all read / delete
 router.patch('/read/:id', markSupportQueryRead);
+router.patch('/mark-all-read', markAllSupportRead);
+router.delete('/:id', deleteSupportQuery);
 
 module.exports = router;

@@ -1,3 +1,6 @@
+import toast from 'react-hot-toast';
+import { getSocket } from './socket.service';
+
 const BASE_URL = '/api/support';
 
 /**
@@ -99,4 +102,62 @@ export async function fetchUnreadSupportCount() {
     console.error('fetchUnreadSupportCount error:', err);
     return 0;
   }
+}
+
+export async function markAllSupportRead() {
+  try {
+    const res = await fetch(`${BASE_URL}/mark-all-read`, { method: 'PATCH' });
+    return await res.json();
+  } catch (err) {
+    console.error('markAllSupportRead error:', err);
+    return { success: false };
+  }
+}
+
+export async function deleteSupportQuery(id) {
+  try {
+    const res = await fetch(`${BASE_URL}/${id}`, { method: 'DELETE' });
+    return await res.json();
+  } catch (err) {
+    console.error('deleteSupportQuery error:', err);
+    return { success: false, message: 'Failed to delete query' };
+  }
+}
+
+/**
+ * Subscribe Admin UI to instant Socket.IO support alerts & unread count sync
+ */
+export function subscribeToAdminSupportEvents({
+  onNewQuery,
+  onUnreadCount,
+  showToast = true,
+} = {}) {
+  const socket = getSocket();
+  if (!socket) return () => {};
+
+  const handleNewQuery = (newQuery) => {
+    if (showToast && newQuery) {
+      const sender = newQuery.name || 'User';
+      const topic = newQuery.subject || 'Support Message';
+      toast.success(`New support message from ${sender}: ${topic}`, {
+        id: `support-msg-${newQuery.id || Date.now()}`,
+        duration: 5000,
+      });
+    }
+    onNewQuery?.(newQuery);
+  };
+
+  const handleUnreadUpdated = (payload) => {
+    if (typeof payload?.count === 'number') {
+      onUnreadCount?.(payload.count);
+    }
+  };
+
+  socket.on('new_support_query', handleNewQuery);
+  socket.on('support_unread_updated', handleUnreadUpdated);
+
+  return () => {
+    socket.off('new_support_query', handleNewQuery);
+    socket.off('support_unread_updated', handleUnreadUpdated);
+  };
 }

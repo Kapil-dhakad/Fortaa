@@ -9,6 +9,18 @@ const pool = new Pool({
   database: process.env.PG_DATABASE || 'fortaa',
 });
 
+async function emitSupportUnreadCount(req) {
+  try {
+    const io = req.app.get('io');
+    if (!io) return;
+    const result = await pool.query('SELECT COUNT(*) AS count FROM support_queries WHERE is_read = false');
+    const count = parseInt(result.rows[0]?.count || '0', 10);
+    io.emit('support_unread_updated', { count });
+  } catch (err) {
+    console.warn('Socket unread count emit error:', err.message);
+  }
+}
+
 /**
  * 1. Submit a new support query from User Dashboard (Desktop & Mobile)
  * POST /api/support/query
@@ -16,16 +28,20 @@ const pool = new Pool({
 async function submitSupportQuery(req, res) {
   try {
     const { name, email, phone, subject, message, userId } = req.body;
+    const parsedUserId = userId && !isNaN(parseInt(userId, 10)) ? parseInt(userId, 10) : null;
+    const cleanEmail =
+      (email && email.trim()) ||
+      (phone && phone.trim()) ||
+      (parsedUserId ? `user-${parsedUserId}@fortaa.user` : '');
 
-    if (!name || !email || !message) {
+    if (!name || !cleanEmail || !message) {
       return res.status(400).json({
         success: false,
-        message: 'Name, email, and message are required fields.',
+        message: 'Name, contact details, and message are required fields.',
       });
     }
 
     const cleanSubject = subject && subject.trim() ? subject.trim() : 'General Support';
-    const parsedUserId = userId && !isNaN(parseInt(userId, 10)) ? parseInt(userId, 10) : null;
 
     const insertQuery = `
       INSERT INTO support_queries (user_id, name, email, phone, subject, message, status, is_read)
@@ -36,13 +52,22 @@ async function submitSupportQuery(req, res) {
     const result = await pool.query(insertQuery, [
       parsedUserId,
       name.trim(),
-      email.trim(),
+      cleanEmail,
       phone ? phone.trim() : null,
       cleanSubject,
       message.trim(),
     ]);
 
-    const newQuery = result.rows[0];
+    let newQuery = result.rows[0];
+    if (parsedUserId) {
+      const userRes = await pool.query(
+        'SELECT avatar_url, designation, account_type FROM users WHERE id = $1 LIMIT 1',
+        [parsedUserId]
+      );
+      if (userRes.rows[0]) {
+        newQuery = { ...newQuery, ...userRes.rows[0] };
+      }
+    }
 
     // Real-time notification to Admin via Socket.IO
     try {
@@ -53,6 +78,7 @@ async function submitSupportQuery(req, res) {
     } catch (socketErr) {
       console.warn('Socket emit error on support query:', socketErr.message);
     }
+    await emitSupportUnreadCount(req);
 
     return res.status(201).json({
       success: true,
@@ -141,6 +167,7 @@ async function replySupportQuery(req, res) {
     } catch (socketErr) {
       console.warn('Socket emit error on support reply:', socketErr.message);
     }
+    await emitSupportUnreadCount(req);
 
     return res.status(200).json({
       success: true,
@@ -165,6 +192,7 @@ async function markSupportQueryRead(req, res) {
   try {
     const { id } = req.params;
     await pool.query('UPDATE support_queries SET is_read = true WHERE id = $1', [id]);
+    await emitSupportUnreadCount(req);
     return res.status(200).json({ success: true, message: 'Marked as read.' });
   } catch (error) {
     console.error('Error marking support query as read:', error);
@@ -238,6 +266,40 @@ async function getUserSupportMessages(req, res) {
   }
 }
 
+/**
+ * 7. Mark all queries as read
+ * PATCH /api/support/mark-all-read
+ */
+async function markAllSupportRead(req, res) {
+  try {
+    await pool.query('UPDATE support_queries SET is_read = true WHERE is_read = false');
+    await emitSupportUnreadCount(req);
+    return res.status(200).json({ success: true, message: 'All queries marked as read.' });
+  } catch (error) {
+    console.error('Error marking all support queries as read:', error);
+    return res.status(500).json({ success: false, error: error.message });
+  }
+}
+
+/**
+ * 8. Delete a support query (Admin)
+ * DELETE /api/support/:id
+ */
+async function deleteSupportQuery(req, res) {
+  try {
+    const { id } = req.params;
+    const del = await pool.query('DELETE FROM support_queries WHERE id = $1 RETURNING id', [id]);
+    if (del.rowCount === 0) {
+      return res.status(404).json({ success: false, message: 'Query not found.' });
+    }
+    await emitSupportUnreadCount(req);
+    return res.status(200).json({ success: true, message: 'Support query deleted.' });
+  } catch (error) {
+    console.error('Error deleting support query:', error);
+    return res.status(500).json({ success: false, message: 'Failed to delete query.', error: error.message });
+  }
+}
+
 module.exports = {
   submitSupportQuery,
   getSupportQueries,
@@ -245,4 +307,6 @@ module.exports = {
   markSupportQueryRead,
   getUnreadSupportCount,
   getUserSupportMessages,
+  markAllSupportRead,
+  deleteSupportQuery,
 };

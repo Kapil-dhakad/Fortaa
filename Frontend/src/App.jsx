@@ -22,6 +22,9 @@ const ServiceProviderProfilePage = lazy(() => import('./pages/user/ServiceProvid
 const ServiceOfferingDetailPage = lazy(() => import('./pages/user/ServiceOfferingDetailPage'));
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
 const AdminUserDashboard = lazy(() => import('./pages/admin/AdminUserDashboard'));
+const AdminLeaderManagement = lazy(() => import('./pages/admin/AdminLeaderManagement'));
+const AdminOpportunityManagement = lazy(() => import('./pages/admin/AdminOpportunityManagement'));
+const AdminMessagesPage = lazy(() => import('./pages/admin/AdminMessagesPage'));
 const AdminLoginPage = lazy(() => import('./pages/admin/AdminLoginPage'));
 const PromotionsPage = lazy(() => import('./pages/user/PromotionsPage'));
 const SettingsPage = lazy(() => import('./pages/user/SettingsPage'));
@@ -234,6 +237,9 @@ export default function App() {
           <Route path="/admin/dashboard" element={<AdminProtectedRoute><AdminDashboard /></AdminProtectedRoute>} />
           <Route path="/admin/users" element={<AdminProtectedRoute><AdminUserDashboard /></AdminProtectedRoute>} />
           <Route path="/admin/user-dashboard" element={<AdminProtectedRoute><AdminUserDashboard /></AdminProtectedRoute>} />
+          <Route path="/admin/leaders" element={<AdminProtectedRoute><AdminLeaderManagement /></AdminProtectedRoute>} />
+          <Route path="/admin/opportunities" element={<AdminProtectedRoute><AdminOpportunityManagement /></AdminProtectedRoute>} />
+          <Route path="/admin/messages" element={<AdminProtectedRoute><AdminMessagesPage /></AdminProtectedRoute>} />
           <Route path="*" element={<LandingPage />} />
         </Routes>
       </Suspense>

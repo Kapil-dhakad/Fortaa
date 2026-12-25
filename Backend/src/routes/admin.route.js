@@ -10,7 +10,15 @@ const {
   getAdminRecentEvents,
   getAdminPlatformStats,
   getAdminOverviewCharts,
+  updateAdminUser,
+  deleteAdminUser,
+  getAdminLeaders,
+  createAdminLeader,
+  updateAdminLeader,
   getAdminOpportunities,
+  createAdminOpportunity,
+  updateAdminOpportunity,
+  deleteAdminOpportunity,
   updateAdminOpportunityStatus,
   getAdminServiceProviders,
   updateAdminServiceProviderStatus,
@@ -43,8 +51,20 @@ router.get('/platform-stats', getAdminPlatformStats);
 // Real Time-Series Charts, User Distribution & Latest Posts
 router.get('/overview-charts', getAdminOverviewCharts);
 
+// User Management Actions (Edit, Suspend/Activate, Delete)
+router.patch('/users/:id', updateAdminUser);
+router.delete('/users/:id', deleteAdminUser);
+
+// Leader Management (Admin CRUD, Verification & Featured Placement)
+router.get('/leaders', getAdminLeaders);
+router.post('/leaders', createAdminLeader);
+router.patch('/leaders/:id', updateAdminLeader);
+
 // Opportunities & Services Moderation
 router.get('/opportunities', getAdminOpportunities);
+router.post('/opportunities', createAdminOpportunity);
+router.patch('/opportunities/:id', updateAdminOpportunity);
+router.delete('/opportunities/:id', deleteAdminOpportunity);
 router.patch('/opportunities/:id/status', updateAdminOpportunityStatus);
 router.get('/service-providers', getAdminServiceProviders);
 router.patch('/service-providers/:id/status', updateAdminServiceProviderStatus);

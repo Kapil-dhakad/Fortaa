@@ -200,9 +200,11 @@
   gap: 10px;
 }
 
-.adm-nav-sublink:hover {
+.adm-nav-sublink:hover,
+.adm-nav-sublink.active {
   color: #FFFFFF;
-  background: rgba(255, 255, 255, 0.12);
+  background: rgba(99, 38, 174, 0.71);
+  box-shadow: 0 2px 8px rgba(99, 38, 174, 0.35);
 }
 
 button.adm-nav-sublink {
@@ -404,7 +406,7 @@ button.adm-nav-sublink {
   flex-shrink: 0;
 }
 
-/* Row 1: 4 Stat Cards — Figma Frame 151 */
+/* Row 1: 4 Stat Cards — Figma Frame 151 (always 4 across on desktop) */
 .adm-stats-row {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -417,12 +419,12 @@ button.adm-nav-sublink {
   background: #EFEDED;
   border: none;
   border-radius: 5px;
-  padding: 12px 10px;
+  padding: 10px 8px;
   display: flex;
   flex-direction: row;
   align-items: center;
-  gap: 9px;
-  min-height: 104px;
+  gap: 8px;
+  min-height: 98px;
   min-width: 0;
   overflow: hidden;
   box-shadow: none;
@@ -431,9 +433,9 @@ button.adm-nav-sublink {
 
 /* Left: circular icon — Figma Frame 152 */
 .adm-stat-icon-circle {
-  width: 48px;
-  height: 48px;
-  min-width: 48px;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
   border-radius: 50%;
   background: #D0B9FF;
   display: flex;
@@ -443,7 +445,7 @@ button.adm-nav-sublink {
 }
 
 .adm-stat-icon {
-  font-size: 22px;
+  font-size: 18px;
   color: #2E0362;
   display: flex;
   align-items: center;
@@ -454,7 +456,7 @@ button.adm-nav-sublink {
 .adm-stat-body {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
   flex: 1;
   min-width: 0;
 }
@@ -462,7 +464,7 @@ button.adm-nav-sublink {
 .adm-stat-label {
   font-family: 'Inter', sans-serif;
   font-weight: 500;
-  font-size: 11.5px;
+  font-size: 11px;
   color: #000000;
   line-height: 1.2;
   white-space: nowrap;
@@ -472,7 +474,7 @@ button.adm-nav-sublink {
 
 .adm-stat-number {
   font-family: 'Inter', sans-serif;
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 700;
   color: #000000;
   line-height: 1.1;
@@ -483,26 +485,26 @@ button.adm-nav-sublink {
   display: flex;
   align-items: center;
   gap: 3px;
-  font-size: 12px;
+  font-size: 11px;
   white-space: nowrap;
 }
 
 .trend-arrow {
   color: #019863;
   font-weight: 700;
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .trend-up {
   color: #019863;
   font-weight: 600;
-  font-size: 12px;
+  font-size: 11px;
 }
 
 .adm-stat-vs {
   font-family: 'Inter', sans-serif;
   font-weight: 400;
-  font-size: 10.5px;
+  font-size: 10px;
   color: #334155;
   line-height: 1.2;
   white-space: nowrap;
@@ -1192,19 +1194,7 @@ button.adm-nav-sublink {
 }
 
 /* ───────────────── RESPONSIVE BREAKPOINTS ───────────────── */
-@media (max-width: 1420px) {
-  .adm-stats-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .adm-tables-tri-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .adm-tables-tri-grid > .adm-mini-table-card:last-child {
-    grid-column: 1 / -1;
-  }
-}
-
-@media (max-width: 1200px) {
+@media (max-width: 1180px) {
   .adm-dashboard-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1213,8 +1203,17 @@ button.adm-nav-sublink {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
   }
+}
+
+@media (max-width: 1024px) {
+  .adm-stats-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .adm-tables-tri-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .adm-tables-tri-grid > .adm-mini-table-card:last-child {
-    grid-column: auto;
+    grid-column: 1 / -1;
   }
 }
 

@@ -615,7 +615,12 @@ async function getAdminPlatformStats(req, res) {
 async function getAdminOverviewCharts(req, res) {
   try {
     const rawRange = String(req.query.range || '7d').toLowerCase();
-    const days = rawRange === '3m' || rawRange.includes('3') ? 90 : rawRange === '30d' || rawRange.includes('30') ? 30 : 7;
+    const days =
+      rawRange === '30d' || rawRange.includes('30')
+        ? 30
+        : rawRange === '3m' || rawRange.includes('month')
+          ? 90
+          : 7;
     const bucketSize = days === 90 ? 15 : days === 30 ? 5 : 1;
     const bucketCount = Math.ceil(days / bucketSize);
 
@@ -631,17 +636,25 @@ async function getAdminOverviewCharts(req, res) {
     }
 
     const [
+      baselineUsers,
       userDates,
       postDates,
       storyDates,
       adEventDates,
+      likeDates,
+      commentDates,
+      messageDates,
       distRows,
       latestPostRows,
     ] = await Promise.all([
+      safeInt(`SELECT COUNT(*)::int AS cnt FROM users WHERE created_at < NOW() - ($1 || ' days')::INTERVAL`, [days]),
       safeRows(`SELECT created_at FROM users WHERE created_at >= NOW() - ($1 || ' days')::INTERVAL`, [days]),
       safeRows(`SELECT created_at FROM posts WHERE created_at >= NOW() - ($1 || ' days')::INTERVAL`, [days]),
       safeRows(`SELECT created_at FROM stories WHERE created_at >= NOW() - ($1 || ' days')::INTERVAL`, [days]),
       safeRows(`SELECT created_at FROM ad_events WHERE created_at >= NOW() - ($1 || ' days')::INTERVAL`, [days]),
+      safeRows(`SELECT created_at FROM post_likes WHERE created_at >= NOW() - ($1 || ' days')::INTERVAL`, [days]),
+      safeRows(`SELECT created_at FROM post_comments WHERE created_at >= NOW() - ($1 || ' days')::INTERVAL`, [days]),
+      safeRows(`SELECT created_at FROM messages WHERE created_at >= NOW() - ($1 || ' days')::INTERVAL`, [days]),
       safeRows(
         `SELECT COALESCE(NULLIF(TRIM(u.account_type), ''), NULLIF(TRIM(u.designation), ''), 'Member') AS category,
                 COUNT(*)::int AS count
@@ -691,6 +704,19 @@ async function getAdminOverviewCharts(req, res) {
     addToBucket(postDates, 'activity');
     addToBucket(storyDates, 'activity');
     addToBucket(adEventDates, 'activity');
+    addToBucket(likeDates, 'activity');
+    addToBucket(commentDates, 'activity');
+    addToBucket(messageDates, 'activity');
+
+    let runningUsers = baselineUsers;
+    const registrationSeries = buckets.map((b) => {
+      runningUsers += b.registrations;
+      return {
+        label: b.label,
+        value: runningUsers,
+        newCount: b.registrations,
+      };
+    });
 
     const totalDistUsers = distRows.reduce((acc, r) => acc + (parseInt(r.count, 10) || 0), 0);
     const distColors = ['#954FF0', '#3D8AFB', '#5ACD9C', '#FBB840', '#EC4899', '#64748B'];
@@ -728,7 +754,7 @@ async function getAdminOverviewCharts(req, res) {
       success: true,
       range: rawRange,
       trafficSeries: buckets.map((b) => ({ label: b.label, value: b.activity })),
-      registrationSeries: buckets.map((b) => ({ label: b.label, value: b.registrations })),
+      registrationSeries,
       userDistribution,
       totalDistUsers,
       latestPosts,
@@ -739,23 +765,655 @@ async function getAdminOverviewCharts(req, res) {
   }
 }
 
+// ─── Admin User Management (Edit / Suspend / Activate / Delete) ───
+async function updateAdminUser(req, res) {
+  try {
+    const userId = parseInt(req.params.id, 10);
+    if (!Number.isFinite(userId) || userId <= 0) {
+      return res.status(400).json({ success: false, message: 'Invalid user ID' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+
+    await ensureLeaderAdminColumns();
+    const existingRes = await db.query('SELECT * FROM users WHERE id = $1', [userId]);
+    if (existingRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+    const row = existingRes.rows[0];
+    const b = req.body || {};
+
+    const nextRole =
+      b.status === 'Suspended'
+        ? 'suspended'
+        : b.status === 'Approved'
+          ? (row.role === 'suspended' ? 'user' : row.role || 'user')
+          : row.role || 'user';
+    const nextLeaderStatus =
+      b.status === 'Suspended'
+        ? 'suspended'
+        : b.status === 'Approved'
+          ? 'approved'
+          : row.leader_status || 'approved';
+
+    const upd = await db.query(
+      `UPDATE users
+       SET name = $1,
+           mobile_number = $2,
+           account_type = $3,
+           designation = $4,
+           location = $5,
+           company_brand = $6,
+           role = $7,
+           leader_status = $8
+       WHERE id = $9
+       RETURNING id, member_id, name, email, mobile_number, account_type, designation, location, company_brand, role, leader_status, created_at`,
+      [
+        b.name !== undefined && String(b.name).trim() ? String(b.name).trim() : row.name,
+        b.phone !== undefined ? (String(b.phone).trim() === '-' ? null : String(b.phone).trim()) : row.mobile_number,
+        b.accountType !== undefined ? String(b.accountType).trim() : row.account_type,
+        b.designation !== undefined ? String(b.designation).trim() : row.designation,
+        b.location !== undefined ? String(b.location).trim() : row.location,
+        b.companyBrand !== undefined ? String(b.companyBrand).trim() : row.company_brand,
+        nextRole,
+        nextLeaderStatus,
+        userId,
+      ]
+    );
+
+    return res.status(200).json({ success: true, user: upd.rows[0] });
+  } catch (error) {
+    console.error('updateAdminUser error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to update user' });
+  }
+}
+
+async function deleteAdminUser(req, res) {
+  try {
+    const userId = parseInt(req.params.id, 10);
+    if (!Number.isFinite(userId) || userId <= 0) {
+      return res.status(400).json({ success: false, message: 'Invalid user ID' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+
+    const check = await db.query('SELECT id, role FROM users WHERE id = $1', [userId]);
+    if (check.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+    if (check.rows[0].role === 'admin') {
+      return res.status(403).json({ success: false, message: 'Cannot delete an administrator account' });
+    }
+
+    await db.query('DELETE FROM users WHERE id = $1', [userId]);
+    return res.status(200).json({ success: true, deletedId: userId });
+  } catch (error) {
+    console.error('deleteAdminUser error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to delete user (user may have linked records; try suspending instead)' });
+  }
+}
+
+let leaderSchemaReadyPromise = null;
+
+async function ensureLeaderAdminColumns() {
+  if (!db.isDBConnected()) return;
+  if (!leaderSchemaReadyPromise) {
+    leaderSchemaReadyPromise = Promise.all([
+      db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS leader_rank VARCHAR(60)'),
+      db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS leader_verified BOOLEAN DEFAULT FALSE'),
+      db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS leader_featured BOOLEAN DEFAULT FALSE'),
+      db.query('ALTER TABLE users ADD COLUMN IF NOT EXISTS leader_featured_slot INT'),
+      db.query("ALTER TABLE users ADD COLUMN IF NOT EXISTS leader_status VARCHAR(30) DEFAULT 'approved'"),
+    ]).catch((err) => {
+      leaderSchemaReadyPromise = null;
+      throw err;
+    });
+  }
+  return leaderSchemaReadyPromise;
+}
+
+function inferLeaderLevel(rank, designation) {
+  const src = String(rank || designation || '').trim();
+  const lower = src.toLowerCase();
+  if (lower.includes('diamond')) return 'Diamond';
+  if (lower.includes('platinum')) return 'Platinum';
+  if (lower.includes('gold')) return 'Gold';
+  if (lower.includes('silver')) return 'Silver';
+  if (lower.includes('bronze')) return 'Bronze';
+  if (lower.includes('top')) return 'Top Leader';
+  return src || 'Leader';
+}
+
+// ─── Admin Leader Management (Real DB Users, Follows, Referrals & Moderation) ───
+async function getAdminLeaders(req, res) {
+  try {
+    if (!db.isDBConnected()) {
+      return res.status(200).json({
+        success: true,
+        leaders: [],
+        stats: { totalLeaders: 0, topLeaders: 0, verifiedCount: 0, pendingApproval: 0 },
+        levelCounts: { all: 0, top: 0, Diamond: 0, Platinum: 0, Gold: 0, Silver: 0, Bronze: 0 },
+        pendingRequests: [],
+        featuredSlots: [],
+      });
+    }
+
+    await ensureLeaderAdminColumns();
+
+    const rows = await safeRows(
+      `SELECT u.id, u.member_id, u.name, u.email, u.mobile_number, u.whatsapp_number,
+              u.account_type, u.designation, u.company_brand, u.business_name, u.business_category,
+              u.location, u.bio, u.experience, u.avatar_url, u.email_verified, u.mobile_verified,
+              u.role, u.created_at, u.leader_rank,
+              COALESCE(u.leader_verified, FALSE) AS leader_verified,
+              COALESCE(u.leader_featured, FALSE) AS leader_featured,
+              u.leader_featured_slot,
+              COALESCE(u.leader_status, 'approved') AS leader_status,
+              (SELECT COUNT(*)::int FROM follows f WHERE f.following_id = u.id AND (f.status = 'accepted' OR f.status IS NULL)) AS followers_count,
+              (SELECT COUNT(*)::int FROM follows f WHERE f.follower_id = u.id AND (f.status = 'accepted' OR f.status IS NULL)) AS following_count,
+              (SELECT COUNT(*)::int FROM users r WHERE r.referred_by_user_id = u.id) AS referrals_count,
+              (SELECT COUNT(*)::int FROM posts p WHERE p.user_id = u.id) AS posts_count,
+              (SELECT COALESCE(SUM(pv.views_count), 0)::int FROM profile_views pv WHERE pv.target_id = u.id) AS views_count
+       FROM users u
+       WHERE COALESCE(u.role, 'user') <> 'admin'
+       ORDER BY COALESCE(u.leader_featured, FALSE) DESC,
+                u.leader_featured_slot ASC NULLS LAST,
+                followers_count DESC,
+                u.created_at DESC`
+    );
+
+    const leaders = rows.map((u) => {
+      const level = inferLeaderLevel(u.leader_rank, u.designation);
+      const isVerified = Boolean(u.leader_verified || u.email_verified || u.mobile_verified);
+      const isFeatured = Boolean(u.leader_featured);
+      const followersCount = parseInt(u.followers_count || 0, 10);
+      const followingCount = parseInt(u.following_count || 0, 10);
+      const referralsCount = parseInt(u.referrals_count || 0, 10);
+      const networkCount = followingCount + referralsCount;
+      const viewsCount = parseInt(u.views_count || 0, 10);
+      const isTop = isFeatured || ['Diamond', 'Platinum', 'Top Leader'].includes(level) || followersCount >= 5;
+
+      return {
+        id: u.id,
+        memberId: u.member_id || `FRT-${u.id}`,
+        name: u.name || 'Fortaa Leader',
+        email: u.email,
+        phone: u.mobile_number || u.whatsapp_number || '-',
+        avatarUrl: u.avatar_url || null,
+        accountType: u.account_type || 'Leader',
+        designation: u.designation || level,
+        leaderRank: u.leader_rank || '',
+        level,
+        isTop,
+        companyBrand: u.company_brand || u.business_name || '',
+        businessCategory: u.business_category || '',
+        location: u.location || 'India',
+        bio: u.bio || '',
+        experience: u.experience || '',
+        followersCount,
+        followingCount,
+        referralsCount,
+        networkCount,
+        postsCount: parseInt(u.posts_count || 0, 10),
+        viewsCount,
+        isVerified,
+        isFeatured,
+        featuredSlot: u.leader_featured_slot ? parseInt(u.leader_featured_slot, 10) : null,
+        status: u.leader_status || 'approved',
+        createdAt: u.created_at,
+      };
+    });
+
+    const levelCounts = {
+      all: leaders.length,
+      top: leaders.filter((l) => l.isTop).length,
+      Diamond: leaders.filter((l) => l.level === 'Diamond').length,
+      Platinum: leaders.filter((l) => l.level === 'Platinum').length,
+      Gold: leaders.filter((l) => l.level === 'Gold').length,
+      Silver: leaders.filter((l) => l.level === 'Silver').length,
+      Bronze: leaders.filter((l) => l.level === 'Bronze').length,
+    };
+
+    const stats = {
+      totalLeaders: leaders.length,
+      topLeaders: levelCounts.top,
+      verifiedCount: leaders.filter((l) => l.isVerified).length,
+      pendingApproval: leaders.filter((l) => l.status === 'pending' || !l.isVerified).length,
+      featuredCount: leaders.filter((l) => l.isFeatured).length,
+    };
+
+    const pendingRequests = leaders
+      .filter((l) => l.status === 'pending' || !l.isVerified)
+      .slice(0, 6)
+      .map((l) => ({
+        id: l.id,
+        name: l.name,
+        email: l.email,
+        avatarUrl: l.avatarUrl,
+        requestType: l.status === 'pending' ? 'Leader Approval' : 'Verification',
+        submittedOn: l.createdAt,
+        level: l.level,
+      }));
+
+    const featuredExplicit = leaders
+      .filter((l) => l.isFeatured)
+      .sort((a, b) => (a.featuredSlot || 999) - (b.featuredSlot || 999));
+    const featuredSlots = (featuredExplicit.length >= 3
+      ? featuredExplicit
+      : [...featuredExplicit, ...leaders.filter((l) => !l.isFeatured)]
+    ).slice(0, 3);
+
+    return res.status(200).json({
+      success: true,
+      leaders,
+      stats,
+      levelCounts,
+      pendingRequests,
+      featuredSlots,
+    });
+  } catch (error) {
+    console.error('getAdminLeaders error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load leaders' });
+  }
+}
+
+async function createAdminLeader(req, res) {
+  try {
+    const {
+      name,
+      email,
+      password,
+      phone,
+      designation,
+      leaderRank = 'Gold',
+      location = 'India',
+      companyBrand = '',
+      businessCategory = '',
+      bio = '',
+      isVerified = true,
+      isFeatured = false,
+      featuredSlot = null,
+    } = req.body || {};
+
+    if (!name || !String(name).trim() || !email || !String(email).trim()) {
+      return res.status(400).json({ success: false, message: 'Leader name and email are required' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+
+    await ensureLeaderAdminColumns();
+    const cleanEmail = String(email).trim().toLowerCase();
+    const dup = await db.query('SELECT id FROM users WHERE LOWER(email) = $1', [cleanEmail]);
+    if (dup.rows.length > 0) {
+      return res.status(409).json({ success: false, message: 'A user with this email already exists' });
+    }
+
+    const hashedPassword = await bcrypt.hash(String(password || 'FortaaLeader@2026'), 10);
+    const memberId = `FRT-${Date.now().toString().slice(-6)}`;
+    const finalDesignation = String(designation || `${leaderRank} Leader`).trim();
+
+    const ins = await db.query(
+      `INSERT INTO users (
+         member_id, account_type, name, email, password, mobile_number,
+         designation, company_brand, business_category, location, bio,
+         email_verified, leader_rank, leader_verified, leader_featured, leader_featured_slot, leader_status, role
+       )
+       VALUES ($1, 'Team Leader', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $11, $13, $14, 'approved', 'user')
+       RETURNING id, member_id, name, email, designation, location, leader_rank, leader_verified, leader_featured, leader_status, created_at`,
+      [
+        memberId,
+        String(name).trim(),
+        cleanEmail,
+        hashedPassword,
+        phone ? String(phone).trim() : null,
+        finalDesignation,
+        companyBrand ? String(companyBrand).trim() : null,
+        businessCategory ? String(businessCategory).trim() : null,
+        String(location || 'India').trim(),
+        bio ? String(bio).trim() : null,
+        Boolean(isVerified),
+        String(leaderRank || 'Gold').trim(),
+        Boolean(isFeatured),
+        featuredSlot ? parseInt(featuredSlot, 10) : null,
+      ]
+    );
+
+    return res.status(201).json({ success: true, leader: ins.rows[0] });
+  } catch (error) {
+    console.error('createAdminLeader error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to create leader' });
+  }
+}
+
+async function updateAdminLeader(req, res) {
+  try {
+    const leaderId = parseInt(req.params.id, 10);
+    if (!Number.isFinite(leaderId) || leaderId <= 0) {
+      return res.status(400).json({ success: false, message: 'Invalid leader ID' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+
+    await ensureLeaderAdminColumns();
+    const existingRes = await db.query('SELECT * FROM users WHERE id = $1', [leaderId]);
+    if (existingRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Leader not found' });
+    }
+    const row = existingRes.rows[0];
+    const body = req.body || {};
+    const validStatuses = ['approved', 'pending', 'suspended'];
+    if (body.status && !validStatuses.includes(body.status)) {
+      return res.status(400).json({ success: false, message: 'Invalid leader status' });
+    }
+
+    const nextVerified =
+      typeof body.isVerified === 'boolean'
+        ? body.isVerified
+        : typeof body.leader_verified === 'boolean'
+          ? body.leader_verified
+          : Boolean(row.leader_verified || row.email_verified);
+    const nextFeatured =
+      typeof body.isFeatured === 'boolean'
+        ? body.isFeatured
+        : typeof body.leader_featured === 'boolean'
+          ? body.leader_featured
+          : Boolean(row.leader_featured);
+
+    const upd = await db.query(
+      `UPDATE users
+       SET leader_rank = $1,
+           designation = $2,
+           location = $3,
+           company_brand = $4,
+           bio = $5,
+           leader_verified = $6,
+           email_verified = CASE WHEN $6 = TRUE THEN TRUE ELSE email_verified END,
+           leader_featured = $7,
+           leader_featured_slot = $8,
+           leader_status = $9
+       WHERE id = $10
+       RETURNING id, name, email, designation, location, leader_rank, leader_verified, leader_featured, leader_featured_slot, leader_status`,
+      [
+        body.leaderRank !== undefined ? String(body.leaderRank).trim() : row.leader_rank,
+        body.designation !== undefined ? String(body.designation).trim() : row.designation,
+        body.location !== undefined ? String(body.location).trim() : row.location,
+        body.companyBrand !== undefined ? String(body.companyBrand).trim() : row.company_brand,
+        body.bio !== undefined ? String(body.bio).trim() : row.bio,
+        nextVerified,
+        nextFeatured,
+        body.featuredSlot !== undefined ? (body.featuredSlot ? parseInt(body.featuredSlot, 10) : null) : row.leader_featured_slot,
+        body.status || row.leader_status || 'approved',
+        leaderId,
+      ]
+    );
+
+    return res.status(200).json({ success: true, leader: upd.rows[0] });
+  } catch (error) {
+    console.error('updateAdminLeader error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to update leader' });
+  }
+}
+
 // ─── Admin Opportunities & Services Moderation ───
 async function getAdminOpportunities(req, res) {
   try {
     if (!db.isDBConnected()) {
-      return res.status(200).json({ success: true, opportunities: [] });
+      return res.status(200).json({
+        success: true,
+        opportunities: [],
+        stats: { total: 0, active: 0, pending: 0, closed: 0, rejected: 0, totalApplications: 0, newThisMonth: 0 },
+        categoryDistribution: [],
+        recentActivity: [],
+      });
     }
-    const result = await db.query(
+    const rows = await safeRows(
       `SELECT o.*,
+              COALESCE(o.host_avatar, u.avatar_url) AS resolved_host_avatar,
+              COALESCE(o.host_name, u.name, 'Fortaa Leader') AS resolved_host_name,
               (SELECT COUNT(*)::int FROM opportunity_applications oa WHERE oa.opportunity_id = o.id) AS applications_count
        FROM opportunities o
+       LEFT JOIN users u ON u.id = o.host_id
        ORDER BY o.created_at DESC, o.id DESC
-       LIMIT 100`
+       LIMIT 200`
     );
-    return res.status(200).json({ success: true, opportunities: result.rows || [] });
+
+    const opportunities = rows.map((r) => ({
+      ...r,
+      host_avatar: r.resolved_host_avatar || r.host_avatar || null,
+      host_name: r.resolved_host_name || r.host_name || 'Fortaa Leader',
+      status: (r.status || 'approved').toLowerCase(),
+      applications_count: parseInt(r.applications_count || 0, 10),
+      interested_count: parseInt(r.interested_count || 0, 10),
+      views_count: parseInt(r.views_count || 0, 10),
+    }));
+
+    const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    const stats = {
+      total: opportunities.length,
+      active: opportunities.filter((o) => o.status === 'approved').length,
+      pending: opportunities.filter((o) => o.status === 'pending').length,
+      rejected: opportunities.filter((o) => o.status === 'rejected').length,
+      closed: opportunities.filter((o) => o.status === 'closed').length,
+      totalApplications: opportunities.reduce((s, o) => s + o.applications_count, 0),
+      newThisMonth: opportunities.filter((o) => o.created_at && new Date(o.created_at).getTime() >= thirtyDaysAgo).length,
+    };
+
+    const catMap = new Map();
+    for (const o of opportunities) {
+      const cat = (o.category || 'Business').trim();
+      catMap.set(cat, (catMap.get(cat) || 0) + 1);
+    }
+    const palette = ['#6326AE', '#3B82F6', '#10B981', '#F59E0B', '#EC4899', '#8B5CF6'];
+    const categoryDistribution = Array.from(catMap.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([name, count], idx) => ({
+        name,
+        count,
+        pct: opportunities.length > 0 ? Math.round((count / opportunities.length) * 100) : 0,
+        color: palette[idx % palette.length],
+      }));
+
+    const recentApps = await safeRows(
+      `SELECT oa.id, oa.applicant_name, oa.status, oa.created_at, o.title AS opp_title
+       FROM opportunity_applications oa
+       JOIN opportunities o ON o.id = oa.opportunity_id
+       ORDER BY oa.created_at DESC
+       LIMIT 5`
+    );
+
+    const activityItems = [];
+    for (const o of opportunities.slice(0, 6)) {
+      activityItems.push({
+        type: o.status === 'pending' ? 'pending' : o.status === 'rejected' ? 'rejected' : 'approved',
+        title:
+          o.status === 'pending'
+            ? 'Opportunity Pending Review'
+            : o.status === 'closed'
+              ? 'Opportunity Closed'
+              : o.status === 'rejected'
+                ? 'Opportunity Rejected'
+                : 'Opportunity Active',
+        desc: o.title,
+        actor: o.host_name,
+        avatar: o.host_avatar,
+        time: o.updated_at || o.created_at,
+      });
+    }
+    for (const app of recentApps) {
+      activityItems.push({
+        type: 'application',
+        title: 'New Application',
+        desc: `${app.applicant_name || 'Candidate'} applied to ${app.opp_title}`,
+        actor: app.applicant_name,
+        avatar: null,
+        time: app.created_at,
+      });
+    }
+    activityItems.sort((a, b) => new Date(b.time) - new Date(a.time));
+
+    return res.status(200).json({
+      success: true,
+      opportunities,
+      stats,
+      categoryDistribution,
+      recentActivity: activityItems.slice(0, 6),
+    });
   } catch (error) {
     console.error('getAdminOpportunities error:', error);
     return res.status(500).json({ success: false, message: 'Failed to load opportunities' });
+  }
+}
+
+async function createAdminOpportunity(req, res) {
+  try {
+    const {
+      title,
+      category = 'Business',
+      badge = 'New',
+      description = '',
+      location = 'Online',
+      startDate = '',
+      eventDate = 'Upcoming',
+      priceAmount = 0,
+      isFree = true,
+      minInvestment = '',
+      imageUrl = '',
+      hostName = 'Fortaa Admin',
+      status = 'approved',
+      isFeatured = false,
+    } = req.body || {};
+
+    if (!title || !String(title).trim()) {
+      return res.status(400).json({ success: false, message: 'Opportunity title is required' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+
+    const numericPrice = isFree ? 0 : Number(priceAmount) || 0;
+    const displayPrice = isFree ? 'Free' : `₹${numericPrice.toLocaleString('en-IN')}`;
+    const validStatuses = ['approved', 'pending', 'rejected', 'closed'];
+    const finalStatus = validStatuses.includes(status) ? status : 'approved';
+
+    const ins = await db.query(
+      `INSERT INTO opportunities (
+         title, category, badge, is_new, price, price_amount, is_free, location,
+         event_date, start_date, min_investment, description, image_url,
+         host_name, host_handle, status, is_featured
+       )
+       VALUES ($1, $2, $3, TRUE, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'fortaa_admin', $14, $15)
+       RETURNING *`,
+      [
+        String(title).trim().slice(0, 195),
+        String(category || 'Business').trim().slice(0, 75),
+        String(badge || 'New').trim().slice(0, 35),
+        displayPrice,
+        numericPrice,
+        Boolean(isFree),
+        String(location || 'Online').trim().slice(0, 115),
+        String(eventDate || startDate || 'Upcoming').trim().slice(0, 75),
+        startDate ? String(startDate).trim().slice(0, 75) : null,
+        minInvestment ? String(minInvestment).trim().slice(0, 95) : null,
+        String(description || '').trim(),
+        imageUrl ? String(imageUrl).trim() : null,
+        String(hostName || 'Fortaa Admin').trim().slice(0, 145),
+        finalStatus,
+        Boolean(isFeatured),
+      ]
+    );
+
+    return res.status(201).json({ success: true, opportunity: ins.rows[0] });
+  } catch (error) {
+    console.error('createAdminOpportunity error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to create opportunity' });
+  }
+}
+
+async function updateAdminOpportunity(req, res) {
+  try {
+    const oppId = parseInt(req.params.id, 10);
+    if (!Number.isFinite(oppId) || oppId <= 0) {
+      return res.status(400).json({ success: false, message: 'Invalid opportunity ID' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+    const existing = await db.query('SELECT * FROM opportunities WHERE id = $1', [oppId]);
+    if (existing.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Opportunity not found' });
+    }
+    const row = existing.rows[0];
+    const b = req.body || {};
+    const validStatuses = ['approved', 'pending', 'rejected', 'closed'];
+    const nextStatus = b.status && validStatuses.includes(b.status) ? b.status : row.status || 'approved';
+    const nextIsFree = typeof b.isFree === 'boolean' ? b.isFree : Boolean(row.is_free);
+    const nextPriceAmt = b.priceAmount !== undefined ? (nextIsFree ? 0 : Number(b.priceAmount) || 0) : Number(row.price_amount || 0);
+    const nextPrice = nextIsFree ? 'Free' : `₹${nextPriceAmt.toLocaleString('en-IN')}`;
+
+    const upd = await db.query(
+      `UPDATE opportunities
+       SET title = $1,
+           category = $2,
+           badge = $3,
+           description = $4,
+           location = $5,
+           start_date = $6,
+           event_date = $7,
+           is_free = $8,
+           price_amount = $9,
+           price = $10,
+           status = $11,
+           is_featured = $12,
+           image_url = $13,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $14
+       RETURNING *`,
+      [
+        b.title ? String(b.title).trim().slice(0, 195) : row.title,
+        b.category ? String(b.category).trim().slice(0, 75) : row.category,
+        b.badge !== undefined ? String(b.badge).trim().slice(0, 35) : row.badge,
+        b.description !== undefined ? String(b.description).trim() : row.description,
+        b.location !== undefined ? String(b.location).trim().slice(0, 115) : row.location,
+        b.startDate !== undefined ? (String(b.startDate).trim() || null) : row.start_date,
+        b.eventDate !== undefined ? String(b.eventDate).trim() : row.event_date,
+        nextIsFree,
+        nextPriceAmt,
+        nextPrice,
+        nextStatus,
+        typeof b.isFeatured === 'boolean' ? b.isFeatured : Boolean(row.is_featured),
+        b.imageUrl !== undefined ? (String(b.imageUrl).trim() || null) : row.image_url,
+        oppId,
+      ]
+    );
+
+    return res.status(200).json({ success: true, opportunity: upd.rows[0] });
+  } catch (error) {
+    console.error('updateAdminOpportunity error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to update opportunity' });
+  }
+}
+
+async function deleteAdminOpportunity(req, res) {
+  try {
+    const oppId = parseInt(req.params.id, 10);
+    if (!Number.isFinite(oppId) || oppId <= 0) {
+      return res.status(400).json({ success: false, message: 'Invalid opportunity ID' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+    const del = await db.query('DELETE FROM opportunities WHERE id = $1 RETURNING id', [oppId]);
+    if (del.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Opportunity not found' });
+    }
+    return res.status(200).json({ success: true, deletedId: oppId });
+  } catch (error) {
+    console.error('deleteAdminOpportunity error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to delete opportunity' });
   }
 }
 
@@ -886,7 +1544,15 @@ module.exports = {
   getAdminRecentEvents,
   getAdminPlatformStats,
   getAdminOverviewCharts,
+  updateAdminUser,
+  deleteAdminUser,
+  getAdminLeaders,
+  createAdminLeader,
+  updateAdminLeader,
   getAdminOpportunities,
+  createAdminOpportunity,
+  updateAdminOpportunity,
+  deleteAdminOpportunity,
   updateAdminOpportunityStatus,
   getAdminServiceProviders,
   updateAdminServiceProviderStatus,

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import {
   FiHome,
   FiGlobe,
@@ -30,6 +31,10 @@ import {
   FiLayers,
   FiX,
   FiGift,
+  FiTrash2,
+  FiSlash,
+  FiAward,
+  FiMessageSquare,
 } from 'react-icons/fi';
 
 import '../../components/layout/UserNavigation.css';
@@ -43,27 +48,33 @@ import searchIconPurple from '../../assets/dashboard/search_icon_purple.png';
 import userAvatarImg from '../../assets/dashboard/user_avatar_rahul.png';
 import bellIconImg from '../../assets/dashboard/bell-icon.png';
 import messageIconImg from '../../assets/dashboard/message-icon.png';
-import AdminSupportChatModal from '../../components/admin/AdminSupportChatModal';
 import AdminAccountTypesModal from '../../components/admin/AdminAccountTypesModal';
 import AdminReferralPayoutsModal from '../../components/admin/AdminReferralPayoutsModal';
 import AdminAdManagerModal from '../../components/admin/AdminAdManagerModal';
-import { fetchUnreadSupportCount } from '../../services/support.service';
+import {
+  fetchUnreadSupportCount,
+  subscribeToAdminSupportEvents,
+} from '../../services/support.service';
 import {
   fetchAdminOverviewCharts,
   fetchAdminPlatformStats,
   fetchAdminRecentEvents,
   buildAreaChartGeometry,
+  updateAdminUser,
+  deleteAdminUser,
 } from '../../services/admin.service';
 
 export default function AdminUserDashboard() {
   const [dbUsers, setDbUsers] = useState([]);
   const [timeRange, setTimeRange] = useState('Last 7 Days');
+  const [timeDropdownOpen, setTimeDropdownOpen] = useState(false);
+  const [hoveredRegIdx, setHoveredRegIdx] = useState(null);
+  const timeDropdownRef = useRef(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
   const [showAllUsersModal, setShowAllUsersModal] = useState(false);
   const [modalSearch, setModalSearch] = useState('');
-  const [supportChatOpen, setSupportChatOpen] = useState(false);
   const [unreadSupportCount, setUnreadSupportCount] = useState(0);
   const [accountTypesModalOpen, setAccountTypesModalOpen] = useState(false);
   const [referralPayoutsOpen, setReferralPayoutsOpen] = useState(false);
@@ -78,6 +89,23 @@ export default function AdminUserDashboard() {
     activeCampaigns: 0,
     totalMediaUploads: 0,
   });
+
+  const [viewUser, setViewUser] = useState(null);
+  const [editUser, setEditUser] = useState(null);
+  const [editForm, setEditForm] = useState({
+    name: '',
+    mobile_number: '',
+    account_type: '',
+    designation: '',
+    location: '',
+    company_brand: '',
+    role: 'user',
+    leader_status: 'none',
+  });
+  const [savingUser, setSavingUser] = useState(false);
+  const [rowMenu, setRowMenu] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const rowMenuRef = useRef(null);
 
   const loadUnreadSupport = useCallback(async () => {
     try {
@@ -102,6 +130,32 @@ export default function AdminUserDashboard() {
     companiesTrendPct: 0,
   });
 
+  const reloadUsersAndStats = useCallback(async () => {
+    try {
+      const [usersRes, statsRes] = await Promise.all([
+        fetch('/api/users/all?limit=100').then((r) => r.json()).catch(() => null),
+        fetch('/api/users/stats').then((r) => r.json()).catch(() => null),
+      ]);
+      if (usersRes?.success && Array.isArray(usersRes.users)) {
+        setDbUsers(usersRes.users);
+      }
+      if (statsRes?.success && statsRes.stats) {
+        setDbStats({
+          totalUsers: Number(statsRes.stats.totalUsers ?? 0).toLocaleString('en-IN'),
+          approvedUsers: Number(statsRes.stats.approvedUsers ?? 0).toLocaleString('en-IN'),
+          pendingApprovals: Number(statsRes.stats.pendingApprovals ?? 0).toLocaleString('en-IN'),
+          rejectedUsers: Number(statsRes.stats.rejectedUsers ?? 0).toLocaleString('en-IN'),
+          totalCompanies: Number(statsRes.stats.totalCompanies ?? 0).toLocaleString('en-IN'),
+          newUsersThisMonth: Number(statsRes.stats.newUsersThisMonth ?? 0),
+          usersTrendPct: Number(statsRes.stats.usersTrendPct ?? 0),
+          companiesTrendPct: Number(statsRes.stats.companiesTrendPct ?? 0),
+        });
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
   // Collapsible sidebar accordion states — User Management open by default
   const [openSections, setOpenSections] = useState({
     website: false,
@@ -119,27 +173,36 @@ export default function AdminUserDashboard() {
     }));
   };
 
-  // Profile click-outside listener
+  // Profile, Timeframe & Row Action Menu click-outside listener
   useEffect(() => {
     function handleClickOutside(event) {
       if (profileDropdownRef.current && !profileDropdownRef.current.contains(event.target)) {
         setProfileDropdownOpen(false);
+      }
+      if (timeDropdownRef.current && !timeDropdownRef.current.contains(event.target)) {
+        setTimeDropdownOpen(false);
+      }
+      if (rowMenuRef.current && !rowMenuRef.current.contains(event.target)) {
+        setRowMenu(null);
       }
     }
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Escape key listener to close modal
+  // Escape key listener to close active popup
   useEffect(() => {
     function handleKeyDown(e) {
-      if (e.key === 'Escape' && showAllUsersModal) {
-        setShowAllUsersModal(false);
-      }
+      if (e.key !== 'Escape') return;
+      if (rowMenu) setRowMenu(null);
+      else if (deleteTarget) setDeleteTarget(null);
+      else if (editUser) setEditUser(null);
+      else if (viewUser) setViewUser(null);
+      else if (showAllUsersModal) setShowAllUsersModal(false);
     }
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showAllUsersModal]);
+  }, [rowMenu, deleteTarget, editUser, viewUser, showAllUsersModal]);
 
   // Fetch real users, stats, posts, events & platform stats from PostgreSQL on mount
   useEffect(() => {
@@ -187,8 +250,17 @@ export default function AdminUserDashboard() {
     }
 
     loadData();
+    const unsubscribe = subscribeToAdminSupportEvents({
+      onNewQuery: () => {
+        if (isMounted) setUnreadSupportCount((c) => c + 1);
+      },
+      onUnreadCount: (count) => {
+        if (isMounted) setUnreadSupportCount(count);
+      },
+    });
     return () => {
       isMounted = false;
+      unsubscribe();
     };
   }, [loadUnreadSupport]);
 
@@ -208,15 +280,24 @@ export default function AdminUserDashboard() {
 
   // Real DB users list (filtered by top search query when entered)
   const allUsersList = dbUsers
-    .map((u) => ({
-      id: u.id,
-      name: u.name,
-      email: u.email,
-      phone: u.phone ? (String(u.phone).startsWith('+') ? u.phone : `+91 ${u.phone}`) : '-',
-      type: u.type || 'Member',
-      status: u.status || 'Approved',
-      registeredOn: u.registeredOn || 'Recently',
-    }))
+    .map((u) => {
+      const rawPhone = u.phone && u.phone !== '-' ? String(u.phone).trim() : '';
+      const formattedPhone = rawPhone
+        ? rawPhone.startsWith('+')
+          ? rawPhone
+          : `+91 ${rawPhone}`
+        : '-';
+      return {
+        ...u,
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        phone: formattedPhone,
+        type: u.type || 'Member',
+        status: u.status || 'Approved',
+        registeredOn: u.registeredOn || 'Recently',
+      };
+    })
     .filter((u) => {
       if (!searchQuery.trim()) return true;
       const q = searchQuery.toLowerCase();
@@ -226,6 +307,132 @@ export default function AdminUserDashboard() {
         String(u.type || '').toLowerCase().includes(q)
       );
     });
+
+  const openEditUserModal = (user) => {
+    setRowMenu(null);
+    setViewUser(null);
+    setEditUser(user);
+    setEditForm({
+      name: user.name || '',
+      mobile_number: user.mobile_number || (user.phone && user.phone !== '-' ? user.phone.replace(/^\+91\s*/, '') : ''),
+      account_type: user.accountType || '',
+      designation: user.designation || user.type || '',
+      location: user.location || '',
+      company_brand: user.company_brand || '',
+      role: user.role || 'user',
+      leader_status: user.leader_status || 'none',
+    });
+  };
+
+  const handleSaveEditUser = async (e) => {
+    e.preventDefault();
+    if (!editUser) return;
+    if (!editForm.name.trim()) {
+      toast.error('User name is required');
+      return;
+    }
+    setSavingUser(true);
+    try {
+      const res = await updateAdminUser(editUser.id, editForm);
+      if (!res?.success) {
+        toast.error(res?.message || 'Failed to update user');
+        return;
+      }
+      toast.success('User updated successfully');
+      setEditUser(null);
+      await reloadUsersAndStats();
+    } catch {
+      toast.error('Network error while updating user');
+    } finally {
+      setSavingUser(false);
+    }
+  };
+
+  const handleToggleSuspendUser = async (user) => {
+    setRowMenu(null);
+    if (String(user.role || '').toLowerCase() === 'admin') {
+      toast.error('Super Admin status cannot be suspended');
+      return;
+    }
+    const nextRole = user.status === 'Suspended' ? 'user' : 'suspended';
+    try {
+      const res = await updateAdminUser(user.id, { role: nextRole });
+      if (!res?.success) {
+        toast.error(res?.message || 'Action failed');
+        return;
+      }
+      toast.success(nextRole === 'suspended' ? `${user.name} suspended` : `${user.name} activated`);
+      await reloadUsersAndStats();
+    } catch {
+      toast.error('Network error updating user status');
+    }
+  };
+
+  const handleConfirmDeleteUser = async () => {
+    if (!deleteTarget) return;
+    setSavingUser(true);
+    try {
+      const res = await deleteAdminUser(deleteTarget.id);
+      if (!res?.success) {
+        toast.error(res?.message || 'Could not delete user');
+        return;
+      }
+      toast.success('User deleted successfully');
+      setDeleteTarget(null);
+      await reloadUsersAndStats();
+    } catch {
+      toast.error('Network error while deleting user');
+    } finally {
+      setSavingUser(false);
+    }
+  };
+
+  const openRowActionMenu = (e, user) => {
+    e.stopPropagation();
+    if (rowMenu?.user?.id === user.id) {
+      setRowMenu(null);
+      return;
+    }
+    const rect = e.currentTarget.getBoundingClientRect();
+    const menuWidth = 198;
+    const menuHeight = 225;
+    const left = Math.max(12, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 12));
+    const openUp = rect.bottom + menuHeight > window.innerHeight;
+    const top = openUp ? Math.max(12, rect.top - menuHeight) : rect.bottom + 6;
+    setRowMenu({ user, top, left });
+  };
+
+  const renderUserActionButtons = (user) => (
+    <div className="aud-action-icons-wrap">
+      <button
+        type="button"
+        className="aud-action-btn"
+        title="View Details"
+        onClick={() => {
+          setRowMenu(null);
+          setViewUser(user);
+        }}
+      >
+        <FiEye size={16} />
+      </button>
+      <button
+        type="button"
+        className="aud-action-btn"
+        title="Edit User"
+        onClick={() => openEditUserModal(user)}
+      >
+        <FiEdit size={16} />
+      </button>
+      <button
+        type="button"
+        className="aud-action-btn"
+        title="More Options"
+        onClick={(e) => openRowActionMenu(e, user)}
+      >
+        <FiMoreVertical size={16} />
+      </button>
+    </div>
+  );
 
   // Display top 5 recent registered users in the card table
   const displayUsers = allUsersList.slice(0, 5);
@@ -385,17 +592,16 @@ export default function AdminUserDashboard() {
           </button>
 
           {/* Chat / Messages Icon */}
-          <button
-            type="button"
+          <Link
+            to="/admin/messages"
             className="ud-icon-circle-btn"
             title="Support Messages"
-            onClick={() => setSupportChatOpen(true)}
           >
             <img src={messageIconImg} alt="Messages" className="ud-header-action-icon" />
             {unreadSupportCount > 0 && (
               <span className="ud-badge-count">{unreadSupportCount}</span>
             )}
-          </button>
+          </Link>
 
           {/* Profile Pill with Dropdown */}
           <div className="ud-user-pill-wrap" ref={profileDropdownRef} style={{ position: 'relative' }}>
@@ -512,9 +718,9 @@ export default function AdminUserDashboard() {
                 <div className="adm-nav-sublist">
                   <a href="#companies" className="adm-nav-sublink"><FiBriefcase size={14} className="adm-sub-icon" /> Companies</a>
                   <a href="#categories" className="adm-nav-sublink"><FiLayers size={14} className="adm-sub-icon" /> Categories</a>
-                  <a href="#leaders" className="adm-nav-sublink"><FiUsers size={14} className="adm-sub-icon" /> Leaders</a>
+                  <Link to="/admin/leaders" className="adm-nav-sublink"><FiUsers size={14} className="adm-sub-icon" /> Leaders</Link>
                   <a href="#products" className="adm-nav-sublink"><FiPackage size={14} className="adm-sub-icon" /> Products</a>
-                  <a href="#opportunities" className="adm-nav-sublink"><FiTrendingUp size={14} className="adm-sub-icon" /> Opportunities</a>
+                  <Link to="/admin/opportunities" className="adm-nav-sublink"><FiTrendingUp size={14} className="adm-sub-icon" /> Opportunities</Link>
                 </div>
               )}
             </div>
@@ -562,6 +768,9 @@ export default function AdminUserDashboard() {
                 <div className="adm-nav-sublist">
                   <Link to="/admin/users" className="adm-nav-sublink active">
                     <FiUser size={14} className="adm-sub-icon" /> User
+                  </Link>
+                  <Link to="/admin/messages" className="adm-nav-sublink">
+                    <FiMessageSquare size={14} className="adm-sub-icon" /> Messages
                   </Link>
                   <button
                     type="button"
@@ -720,23 +929,55 @@ export default function AdminUserDashboard() {
             <div className="aud-card-f156">
               <div className="aud-f156-header">
                 <h3 className="aud-f156-title">User Registration Overview</h3>
-                <div className="aud-f156-dropdown-pill">
-                  <select
-                    value={timeRange}
-                    onChange={(e) => setTimeRange(e.target.value)}
-                    className="aud-f156-select"
+                <div className="aud-f156-dropdown-wrap" ref={timeDropdownRef}>
+                  <button
+                    type="button"
+                    className="aud-f156-dropdown-pill"
+                    onClick={() => setTimeDropdownOpen((prev) => !prev)}
                   >
-                    <option value="Last 7 Days">Last 7 Days</option>
-                    <option value="Last 30 Days">Last 30 Days</option>
-                    <option value="Last 3 Month">Last 3 Month</option>
-                  </select>
-                  <FiChevronDown size={14} color="#232356" className="aud-f156-chevron-icon" />
+                    <span>{timeRange}</span>
+                    <FiChevronDown
+                      size={14}
+                      color="#232356"
+                      style={{
+                        transform: timeDropdownOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                        transition: 'transform 0.18s ease',
+                      }}
+                    />
+                  </button>
+                  {timeDropdownOpen && (
+                    <div className="aud-f156-dropdown-menu">
+                      {['Last 7 Days', 'Last 30 Days', 'Last 3 Month'].map((opt) => (
+                        <button
+                          key={opt}
+                          type="button"
+                          className={`aud-f156-dropdown-item ${timeRange === opt ? 'active' : ''}`}
+                          onClick={() => {
+                            setTimeRange(opt);
+                            setHoveredRegIdx(null);
+                            setTimeDropdownOpen(false);
+                          }}
+                        >
+                          <span>{opt}</span>
+                          {timeRange === opt && <FiCheckCircle size={13} />}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
 
               {/* Dynamic Real Chart Graphic Area */}
               {(() => {
-                const regChart = buildAreaChartGeometry(regSeries, { bottomY: 180, topY: 10 });
+                const regChart = buildAreaChartGeometry(regSeries, { bottomY: 180, topY: 14, padX: 28 });
+                const activeIdx =
+                  hoveredRegIdx !== null && regChart.coords[hoveredRegIdx]
+                    ? hoveredRegIdx
+                    : Math.max(0, regChart.coords.length - 1);
+                const activePt = regChart.coords[activeIdx] || { x: 325, y: 180, label: 'Today', value: 0, newCount: 0 };
+                const leftPct = Math.min(72, Math.max(12, (activePt.x / 650) * 100));
+                const topPct = Math.min(62, Math.max(6, (activePt.y / 190) * 100 - 18));
+
                 return (
                   <div className="aud-f156-chart-area">
                     <div className="aud-f156-y-axis">
@@ -745,30 +986,50 @@ export default function AdminUserDashboard() {
                       ))}
                     </div>
 
-                    <div className="aud-f156-svg-container">
+                    <div className="aud-f156-svg-container" style={{ position: 'relative' }}>
+                      <div className="adm-chart-tooltip" style={{ left: `${leftPct}%`, top: `${topPct}%` }}>
+                        <span className="tooltip-date">{activePt.label}</span>
+                        <span className="tooltip-val">
+                          Total Users: <strong>{Number(activePt.value || 0).toLocaleString('en-IN')}</strong>
+                          {Number(activePt.newCount || 0) > 0 ? ` (+${activePt.newCount} new)` : ''}
+                        </span>
+                      </div>
+
                       <svg viewBox="0 0 650 190" className="aud-f156-svg" preserveAspectRatio="none">
                         <defs>
-                          <linearGradient id="userRegGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                            <stop offset="30.92%" stopColor="#FFFFFF" stopOpacity="0.5" />
-                            <stop offset="75.32%" stopColor="#C875DC" stopOpacity="0.4" />
+                          <linearGradient id="userRegGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+                            <stop offset="0%" stopColor="#9E04C3" stopOpacity="0.34" />
+                            <stop offset="60%" stopColor="#C875DC" stopOpacity="0.22" />
+                            <stop offset="100%" stopColor="#F3E8FF" stopOpacity="0.06" />
                           </linearGradient>
                         </defs>
 
-                        {[10, 45, 80, 115, 150, 180].map((gy) => (
+                        <rect x="0" y="10" width="650" height="170" fill="none" stroke="#CBD5E1" strokeWidth="1" />
+
+                        {[10, 44, 78, 112, 146, 180].map((gy) => (
                           <line key={gy} x1="0" y1={gy} x2="650" y2={gy} stroke="#E2E8F0" strokeWidth="1" />
                         ))}
 
                         {regChart.coords.map((pt, idx) => (
-                          <line key={idx} x1={pt.x} y1="10" x2={pt.x} y2="180" stroke="#F1F5F9" strokeWidth="1" />
+                          <line key={idx} x1={pt.x} y1="10" x2={pt.x} y2="180" stroke="#E2E8F0" strokeWidth="1" />
                         ))}
 
                         <path d={regChart.areaPath} fill="url(#userRegGrad)" />
                         <path d={regChart.linePath} fill="none" stroke="#9E04C3" strokeWidth="2.5" />
 
                         {regChart.coords.map((pt, idx) => (
-                          <circle key={idx} cx={pt.x} cy={pt.y} r="4" fill="#9E04C3">
-                            <title>{`${pt.label}: ${pt.value} registrations`}</title>
-                          </circle>
+                          <circle
+                            key={idx}
+                            cx={pt.x}
+                            cy={pt.y}
+                            r={idx === activeIdx ? 5.5 : 4}
+                            fill="#9E04C3"
+                            stroke={idx === activeIdx ? '#FFFFFF' : 'none'}
+                            strokeWidth={idx === activeIdx ? 1.5 : 0}
+                            style={{ cursor: 'pointer' }}
+                            onMouseEnter={() => setHoveredRegIdx(idx)}
+                            onClick={() => setHoveredRegIdx(idx)}
+                          />
                         ))}
                       </svg>
 
@@ -926,19 +1187,7 @@ export default function AdminUserDashboard() {
                           </span>
                         </td>
                         <td className="aud-td-date">{user.registeredOn}</td>
-                        <td className="aud-td-actions">
-                          <div className="aud-action-icons-wrap">
-                            <button type="button" className="aud-action-btn" title="View Details">
-                              <FiEye size={16} />
-                            </button>
-                            <button type="button" className="aud-action-btn" title="Edit User">
-                              <FiEdit size={16} />
-                            </button>
-                            <button type="button" className="aud-action-btn" title="More Options">
-                              <FiMoreVertical size={16} />
-                            </button>
-                          </div>
-                        </td>
+                        <td className="aud-td-actions">{renderUserActionButtons(user)}</td>
                       </tr>
                     );
                   })}
@@ -962,18 +1211,18 @@ export default function AdminUserDashboard() {
                       <th>Title</th>
                       <th>Category</th>
                       <th>Author</th>
-                      <th>Published On</th>
+                      <th>Date</th>
                       <th>Status</th>
                     </tr>
                   </thead>
                   <tbody>
                     {latestPosts.length > 0 ? (
-                      latestPosts.map((post, i) => (
+                      latestPosts.slice(0, 4).map((post, i) => (
                         <tr key={post.id || i} className="aud-b-capsule-row">
-                          <td className="aud-td-title">{post.title}</td>
+                          <td className="aud-td-title" title={post.title}>{post.title}</td>
                           <td className="aud-td-sub">{post.category}</td>
-                          <td className="aud-td-sub">{post.author}</td>
-                          <td className="aud-td-sub">{post.publishedOn}</td>
+                          <td className="aud-td-sub" title={post.author}>{post.author}</td>
+                          <td className="aud-td-sub" title={post.publishedOn}>{post.publishedOn}</td>
                           <td>
                             <span className="aud-badge-published">{post.status || 'Published'}</span>
                           </td>
@@ -994,7 +1243,7 @@ export default function AdminUserDashboard() {
             {/* 2. Recent Events (Real from DB) */}
             <div className="aud-card aud-mini-grid-card aud-card-f177">
               <div className="aud-card-header">
-                <h4 className="aud-mini-title">Recent Events</h4>
+                <h4 className="aud-mini-title">Recent Activities</h4>
                 <Link to="/events" className="aud-btn-view-all-pill">View All →</Link>
               </div>
               <div className="aud-table-wrap">
@@ -1009,7 +1258,7 @@ export default function AdminUserDashboard() {
                   </thead>
                   <tbody>
                     {recentEvents.length > 0 ? (
-                      recentEvents.map((ev, i) => {
+                      recentEvents.slice(0, 4).map((ev, i) => {
                         const evDate = ev.date && ev.month ? `${ev.date} ${ev.month}` : (ev.date || 'Upcoming');
                         const isLive = ev.type === 'Online' || ev.type === 'live';
                         return (
@@ -1179,19 +1428,7 @@ export default function AdminUserDashboard() {
                             </span>
                           </td>
                           <td className="aud-td-date">{user.registeredOn}</td>
-                          <td className="aud-td-actions">
-                            <div className="aud-action-icons-wrap">
-                              <button type="button" className="aud-action-btn" title="View Details">
-                                <FiEye size={16} />
-                              </button>
-                              <button type="button" className="aud-action-btn" title="Edit User">
-                                <FiEdit size={16} />
-                              </button>
-                              <button type="button" className="aud-action-btn" title="More Options">
-                                <FiMoreVertical size={16} />
-                              </button>
-                            </div>
-                          </td>
+                          <td className="aud-td-actions">{renderUserActionButtons(user)}</td>
                         </tr>
                       );
                     })
@@ -1208,13 +1445,6 @@ export default function AdminUserDashboard() {
           </div>
         </div>
       )}
-
-      {/* Admin Support & Messages Chat Modal */}
-      <AdminSupportChatModal
-        isOpen={supportChatOpen}
-        onClose={() => setSupportChatOpen(false)}
-        onUpdated={loadUnreadSupport}
-      />
 
       {/* Admin Signup Account Types Manager Modal */}
       <AdminAccountTypesModal
@@ -1233,6 +1463,298 @@ export default function AdminUserDashboard() {
         isOpen={adManagerOpen}
         onClose={() => setAdManagerOpen(false)}
       />
+
+      {/* ───────────────── FLOATING ROW MORE-OPTIONS MENU ───────────────── */}
+      {rowMenu?.user && (
+        <div
+          ref={rowMenuRef}
+          className="aud-row-menu"
+          style={{ top: rowMenu.top, left: rowMenu.left }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <button
+            type="button"
+            className="aud-row-menu-item"
+            onClick={() => {
+              const target = rowMenu.user;
+              setRowMenu(null);
+              setViewUser(target);
+            }}
+          >
+            <FiEye size={14} /> View Full Profile
+          </button>
+          <button
+            type="button"
+            className="aud-row-menu-item"
+            onClick={() => openEditUserModal(rowMenu.user)}
+          >
+            <FiEdit size={14} /> Edit User Details
+          </button>
+          <Link
+            to="/admin/leaders"
+            className="aud-row-menu-item"
+            onClick={() => setRowMenu(null)}
+          >
+            <FiAward size={14} /> Open Leaders Page
+          </Link>
+          <div className="aud-row-menu-divider" />
+          <button
+            type="button"
+            className="aud-row-menu-item"
+            onClick={() => handleToggleSuspendUser(rowMenu.user)}
+          >
+            {rowMenu.user.status === 'Suspended' ? (
+              <>
+                <FiCheckCircle size={14} color="#03B476" /> Activate Account
+              </>
+            ) : (
+              <>
+                <FiSlash size={14} color="#F59E0B" /> Suspend Account
+              </>
+            )}
+          </button>
+          <button
+            type="button"
+            className="aud-row-menu-item danger"
+            onClick={() => {
+              const target = rowMenu.user;
+              setRowMenu(null);
+              setDeleteTarget(target);
+            }}
+          >
+            <FiTrash2 size={14} /> Delete User
+          </button>
+        </div>
+      )}
+
+      {/* ───────────────── VIEW USER PROFILE MODAL ───────────────── */}
+      {viewUser && (
+        <div className="aud-modal-overlay" onClick={() => setViewUser(null)}>
+          <div className="aud-modal-content aud-small-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="aud-modal-header">
+              <div className="aud-modal-header-left">
+                <h3 className="aud-modal-title">{viewUser.name}</h3>
+                <span className="aud-modal-count-badge">{viewUser.status}</span>
+              </div>
+              <button
+                type="button"
+                className="aud-modal-close-btn"
+                onClick={() => setViewUser(null)}
+                title="Close"
+              >
+                <FiX size={20} />
+              </button>
+            </div>
+            <div className="aud-modal-body">
+              <div className="aud-user-detail-grid">
+                <div className="aud-detail-field">
+                  <span className="aud-detail-label">Member ID</span>
+                  <span className="aud-detail-val">{viewUser.memberId || `#${viewUser.id}`}</span>
+                </div>
+                <div className="aud-detail-field">
+                  <span className="aud-detail-label">Email</span>
+                  <span className="aud-detail-val">{viewUser.email || '-'}</span>
+                </div>
+                <div className="aud-detail-field">
+                  <span className="aud-detail-label">Phone</span>
+                  <span className="aud-detail-val">{viewUser.phone || '-'}</span>
+                </div>
+                <div className="aud-detail-field">
+                  <span className="aud-detail-label">Account / Type</span>
+                  <span className="aud-detail-val">{viewUser.type || viewUser.accountType || '-'}</span>
+                </div>
+                <div className="aud-detail-field">
+                  <span className="aud-detail-label">Company / Brand</span>
+                  <span className="aud-detail-val">{viewUser.company_brand || '-'}</span>
+                </div>
+                <div className="aud-detail-field">
+                  <span className="aud-detail-label">Location</span>
+                  <span className="aud-detail-val">{viewUser.location || '-'}</span>
+                </div>
+                <div className="aud-detail-field">
+                  <span className="aud-detail-label">Role &amp; Leader Status</span>
+                  <span className="aud-detail-val">
+                    {viewUser.role || 'user'} / {viewUser.leader_status || 'none'}
+                  </span>
+                </div>
+                <div className="aud-detail-field">
+                  <span className="aud-detail-label">Registered On</span>
+                  <span className="aud-detail-val">{viewUser.registeredOn || '-'}</span>
+                </div>
+              </div>
+              <div className="aud-modal-footer">
+                <button type="button" className="aud-btn-secondary" onClick={() => setViewUser(null)}>
+                  Close
+                </button>
+                <button type="button" className="aud-btn-primary" onClick={() => openEditUserModal(viewUser)}>
+                  Edit User
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ───────────────── EDIT USER MODAL ───────────────── */}
+      {editUser && (
+        <div className="aud-modal-overlay" onClick={() => setEditUser(null)}>
+          <div className="aud-modal-content aud-small-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="aud-modal-header">
+              <div className="aud-modal-header-left">
+                <h3 className="aud-modal-title">Edit User</h3>
+                <span className="aud-modal-count-badge">{editUser.email}</span>
+              </div>
+              <button
+                type="button"
+                className="aud-modal-close-btn"
+                onClick={() => setEditUser(null)}
+                title="Close"
+              >
+                <FiX size={20} />
+              </button>
+            </div>
+            <form className="aud-modal-body" onSubmit={handleSaveEditUser}>
+              <div className="aud-edit-form-grid">
+                <div className="aud-form-group">
+                  <label className="aud-form-label">Full Name</label>
+                  <input
+                    type="text"
+                    className="aud-form-input"
+                    value={editForm.name}
+                    onChange={(e) => setEditForm((p) => ({ ...p, name: e.target.value }))}
+                    required
+                  />
+                </div>
+                <div className="aud-form-group">
+                  <label className="aud-form-label">Mobile Number</label>
+                  <input
+                    type="text"
+                    className="aud-form-input"
+                    value={editForm.mobile_number}
+                    onChange={(e) => setEditForm((p) => ({ ...p, mobile_number: e.target.value }))}
+                    placeholder="e.g. 9876543210"
+                  />
+                </div>
+                <div className="aud-form-group">
+                  <label className="aud-form-label">Designation / Type</label>
+                  <input
+                    type="text"
+                    className="aud-form-input"
+                    value={editForm.designation}
+                    onChange={(e) => setEditForm((p) => ({ ...p, designation: e.target.value }))}
+                    placeholder="e.g. Diamond Leader"
+                  />
+                </div>
+                <div className="aud-form-group">
+                  <label className="aud-form-label">Account Type</label>
+                  <input
+                    type="text"
+                    className="aud-form-input"
+                    value={editForm.account_type}
+                    onChange={(e) => setEditForm((p) => ({ ...p, account_type: e.target.value }))}
+                  />
+                </div>
+                <div className="aud-form-group">
+                  <label className="aud-form-label">Company / Brand</label>
+                  <input
+                    type="text"
+                    className="aud-form-input"
+                    value={editForm.company_brand}
+                    onChange={(e) => setEditForm((p) => ({ ...p, company_brand: e.target.value }))}
+                  />
+                </div>
+                <div className="aud-form-group">
+                  <label className="aud-form-label">Location</label>
+                  <input
+                    type="text"
+                    className="aud-form-input"
+                    value={editForm.location}
+                    onChange={(e) => setEditForm((p) => ({ ...p, location: e.target.value }))}
+                    placeholder="City, Country"
+                  />
+                </div>
+                <div className="aud-form-group">
+                  <label className="aud-form-label">Account Status (Role)</label>
+                  <select
+                    className="aud-form-select"
+                    value={editForm.role}
+                    onChange={(e) => setEditForm((p) => ({ ...p, role: e.target.value }))}
+                    disabled={String(editUser.role || '').toLowerCase() === 'admin'}
+                  >
+                    <option value="user">Active (User)</option>
+                    <option value="leader">Leader</option>
+                    <option value="suspended">Suspended</option>
+                    {String(editUser.role || '').toLowerCase() === 'admin' && (
+                      <option value="admin">Super Admin</option>
+                    )}
+                  </select>
+                </div>
+                <div className="aud-form-group">
+                  <label className="aud-form-label">Leader Verification</label>
+                  <select
+                    className="aud-form-select"
+                    value={editForm.leader_status}
+                    onChange={(e) => setEditForm((p) => ({ ...p, leader_status: e.target.value }))}
+                  >
+                    <option value="none">None</option>
+                    <option value="pending">Pending</option>
+                    <option value="verified">Verified</option>
+                    <option value="rejected">Rejected</option>
+                  </select>
+                </div>
+              </div>
+              <div className="aud-modal-footer">
+                <button type="button" className="aud-btn-secondary" onClick={() => setEditUser(null)}>
+                  Cancel
+                </button>
+                <button type="submit" className="aud-btn-primary" disabled={savingUser}>
+                  {savingUser ? 'Saving...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ───────────────── DELETE USER CONFIRMATION MODAL ───────────────── */}
+      {deleteTarget && (
+        <div className="aud-modal-overlay" onClick={() => setDeleteTarget(null)}>
+          <div className="aud-modal-content aud-small-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="aud-modal-header">
+              <div className="aud-modal-header-left">
+                <h3 className="aud-modal-title">Delete User</h3>
+              </div>
+              <button
+                type="button"
+                className="aud-modal-close-btn"
+                onClick={() => setDeleteTarget(null)}
+                title="Close"
+              >
+                <FiX size={20} />
+              </button>
+            </div>
+            <div className="aud-modal-body">
+              <p style={{ margin: 0, fontSize: 13.5, color: '#334155', lineHeight: 1.5 }}>
+                Are you sure you want to permanently delete <strong>{deleteTarget.name}</strong> ({deleteTarget.email})?
+              </p>
+              <div className="aud-modal-footer">
+                <button type="button" className="aud-btn-secondary" onClick={() => setDeleteTarget(null)}>
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="aud-btn-primary"
+                  style={{ background: '#DC2626' }}
+                  disabled={savingUser}
+                  onClick={handleConfirmDeleteUser}
+                >
+                  {savingUser ? 'Deleting...' : 'Delete Permanently'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

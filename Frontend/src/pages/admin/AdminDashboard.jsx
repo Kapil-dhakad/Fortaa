@@ -29,6 +29,7 @@ import {
   FiLayers,
   FiActivity,
   FiGift,
+  FiMessageSquare,
 } from 'react-icons/fi';
 import '../../components/layout/UserNavigation.css';
 import './AdminDashboard.css';
@@ -57,11 +58,13 @@ import {
   fetchAdminOverviewCharts,
   buildAreaChartGeometry,
 } from '../../services/admin.service';
-import AdminSupportChatModal from '../../components/admin/AdminSupportChatModal';
 import AdminAccountTypesModal from '../../components/admin/AdminAccountTypesModal';
 import AdminReferralPayoutsModal from '../../components/admin/AdminReferralPayoutsModal';
 import AdminAdManagerModal from '../../components/admin/AdminAdManagerModal';
-import { fetchUnreadSupportCount } from '../../services/support.service';
+import {
+  fetchUnreadSupportCount,
+  subscribeToAdminSupportEvents,
+} from '../../services/support.service';
 
 export default function AdminDashboard() {
   const [activeMenu, setActiveMenu] = useState('Dashboard');
@@ -71,7 +74,6 @@ export default function AdminDashboard() {
 
   // Real Database States
   const [_loading, setLoading] = useState(true);
-  const [supportChatOpen, setSupportChatOpen] = useState(false);
   const [unreadSupportCount, setUnreadSupportCount] = useState(0);
   const [accountTypesModalOpen, setAccountTypesModalOpen] = useState(false);
   const [referralPayoutsOpen, setReferralPayoutsOpen] = useState(false);
@@ -84,6 +86,13 @@ export default function AdminDashboard() {
     } catch {
       // ignore
     }
+  }, []);
+
+  useEffect(() => {
+    return subscribeToAdminSupportEvents({
+      onNewQuery: () => setUnreadSupportCount((c) => c + 1),
+      onUnreadCount: (count) => setUnreadSupportCount(count),
+    });
   }, []);
 
   const [dbStats, setDbStats] = useState({
@@ -410,17 +419,16 @@ export default function AdminDashboard() {
           </button>
 
           {/* Chat / Messages Icon */}
-          <button
-            type="button"
+          <Link
+            to="/admin/messages"
             className="ud-icon-circle-btn"
             title="Support Messages"
-            onClick={() => setSupportChatOpen(true)}
           >
             <img src={messageIconImg} alt="Messages" className="ud-header-action-icon" />
             {unreadSupportCount > 0 && (
               <span className="ud-badge-count">{unreadSupportCount}</span>
             )}
-          </button>
+          </Link>
 
           {/* Profile Pill with Dropdown */}
           <div className="ud-user-pill-wrap" ref={profileDropdownRef} style={{ position: 'relative' }}>
@@ -537,9 +545,9 @@ export default function AdminDashboard() {
                 <div className="adm-nav-sublist">
                   <a href="#companies" className="adm-nav-sublink"><FiBriefcase size={14} className="adm-sub-icon" /> Companies</a>
                   <a href="#categories" className="adm-nav-sublink"><FiLayers size={14} className="adm-sub-icon" /> Categories</a>
-                  <a href="#leaders" className="adm-nav-sublink"><FiUsers size={14} className="adm-sub-icon" /> Leaders</a>
+                  <Link to="/admin/leaders" className="adm-nav-sublink"><FiUsers size={14} className="adm-sub-icon" /> Leaders</Link>
                   <a href="#products" className="adm-nav-sublink"><FiPackage size={14} className="adm-sub-icon" /> Products</a>
-                  <a href="#opportunities" className="adm-nav-sublink"><FiTrendingUp size={14} className="adm-sub-icon" /> Opportunities</a>
+                  <Link to="/admin/opportunities" className="adm-nav-sublink"><FiTrendingUp size={14} className="adm-sub-icon" /> Opportunities</Link>
                 </div>
               )}
             </div>
@@ -586,6 +594,7 @@ export default function AdminDashboard() {
               {openSections.user && (
                 <div className="adm-nav-sublist">
                   <Link to="/admin/users" className="adm-nav-sublink"><FiUser size={14} className="adm-sub-icon" /> User</Link>
+                  <Link to="/admin/messages" className="adm-nav-sublink"><FiMessageSquare size={14} className="adm-sub-icon" /> Messages</Link>
                   <button
                     type="button"
                     className="adm-nav-sublink"
@@ -747,15 +756,15 @@ export default function AdminDashboard() {
 
                 {/* Dynamic Real SVG Traffic & Activity Area Chart */}
                 {(() => {
-                  const chart = buildAreaChartGeometry(trafficSeries, { bottomY: 185, topY: 15 });
+                  const chart = buildAreaChartGeometry(trafficSeries, { bottomY: 185, topY: 15, padX: 28 });
                   const peakIdx = chart.coords.reduce(
                     (best, pt, i, arr) => (pt.value >= arr[best].value ? i : best),
                     0
                   );
                   const activeIdx = hoveredTrafficIdx !== null && chart.coords[hoveredTrafficIdx] ? hoveredTrafficIdx : peakIdx;
                   const activePt = chart.coords[activeIdx] || { x: 325, y: 185, label: 'Today', value: 0 };
-                  const leftPct = Math.min(82, Math.max(8, (activePt.x / 650) * 100));
-                  const topPct = Math.min(68, Math.max(8, (activePt.y / 200) * 100 - 12));
+                  const leftPct = Math.min(76, Math.max(12, (activePt.x / 650) * 100));
+                  const topPct = Math.min(65, Math.max(6, (activePt.y / 200) * 100 - 18));
 
                   return (
                     <div className="adm-chart-wrap">
@@ -768,24 +777,26 @@ export default function AdminDashboard() {
                       <div className="adm-chart-svg-area">
                         <div className="adm-chart-tooltip" style={{ left: `${leftPct}%`, top: `${topPct}%` }}>
                           <span className="tooltip-date">{activePt.label}</span>
-                          <span className="tooltip-val">Platform Activity: <strong>{formatNum(activePt.value)}</strong></span>
+                          <span className="tooltip-val">Total Activity: <strong>{formatNum(activePt.value)}</strong></span>
                         </div>
 
                         <svg viewBox="0 0 650 200" className="adm-svg-chart" preserveAspectRatio="none">
                           <defs>
                             <linearGradient id="trafficGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                              <stop offset="0%" stopColor="#9F21FE" stopOpacity="0.35" />
-                              <stop offset="50%" stopColor="#D51CFD" stopOpacity="0.15" />
-                              <stop offset="100%" stopColor="#EDE9FE" stopOpacity="0.02" />
+                              <stop offset="0%" stopColor="#9F21FE" stopOpacity="0.42" />
+                              <stop offset="55%" stopColor="#D51CFD" stopOpacity="0.18" />
+                              <stop offset="100%" stopColor="#F3E8FF" stopOpacity="0.06" />
                             </linearGradient>
                           </defs>
 
-                          {[15, 50, 85, 120, 155, 185].map((gy) => (
-                            <line key={gy} x1="0" y1={gy} x2="650" y2={gy} stroke="#F1F5F9" strokeWidth="1" />
+                          <rect x="0" y="12" width="650" height="173" fill="none" stroke="#CBD5E1" strokeWidth="1" />
+
+                          {[15, 49, 83, 117, 151, 185].map((gy) => (
+                            <line key={gy} x1="0" y1={gy} x2="650" y2={gy} stroke="#E2E8F0" strokeWidth="1" />
                           ))}
 
                           {chart.coords.map((pt, idx) => (
-                            <line key={idx} x1={pt.x} y1="10" x2={pt.x} y2="185" stroke="#F8FAFC" strokeWidth="1" />
+                            <line key={idx} x1={pt.x} y1="12" x2={pt.x} y2="185" stroke="#E2E8F0" strokeWidth="1" />
                           ))}
 
                           <path d={chart.areaPath} fill="url(#trafficGrad)" />
@@ -802,6 +813,7 @@ export default function AdminDashboard() {
                               strokeWidth={idx === activeIdx ? 1.5 : 0}
                               style={{ cursor: 'pointer' }}
                               onMouseEnter={() => setHoveredTrafficIdx(idx)}
+                              onClick={() => setHoveredTrafficIdx(idx)}
                             />
                           ))}
                         </svg>
@@ -823,16 +835,16 @@ export default function AdminDashboard() {
                 <div className="adm-card adm-mini-table-card">
                   <div className="adm-card-header">
                     <h4 className="adm-mini-title">Top Categories</h4>
-                    <a href="#all-cats" className="adm-card-view-all">View All →</a>
+                    <Link to="/services" className="adm-card-view-all">View All →</Link>
                   </div>
                   <div className="adm-table-wrap">
                     <table className="adm-mini-table">
                       <thead>
                         <tr>
-                          <th>#</th>
+                          <th style={{ width: 18 }}>#</th>
                           <th>Category</th>
-                          <th>Products</th>
-                          <th>Status</th>
+                          <th style={{ width: 48 }}>Count</th>
+                          <th style={{ width: 52 }}>Status</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -865,17 +877,17 @@ export default function AdminDashboard() {
                 {/* 2. Latest Companies & Service Providers Table */}
                 <div className="adm-card adm-mini-table-card">
                   <div className="adm-card-header">
-                    <h4 className="adm-mini-title">Companies &amp; Providers</h4>
+                    <h4 className="adm-mini-title">Latest Companies</h4>
                     <Link to="/services" className="adm-card-view-all">View All →</Link>
                   </div>
                   <div className="adm-table-wrap">
                     <table className="adm-mini-table">
                       <thead>
                         <tr>
-                          <th>#</th>
-                          <th>Name</th>
-                          <th>Category</th>
-                          <th>Status</th>
+                          <th style={{ width: 18 }}>#</th>
+                          <th>Company</th>
+                          <th style={{ width: 64 }}>Category</th>
+                          <th style={{ width: 52 }}>Status</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -906,7 +918,7 @@ export default function AdminDashboard() {
                         ) : (
                           <tr>
                             <td colSpan={4} style={{ textAlign: 'center', color: '#64748B', padding: 14 }}>
-                              No companies or providers yet
+                              No companies yet
                             </td>
                           </tr>
                         )}
@@ -926,8 +938,8 @@ export default function AdminDashboard() {
                       <thead>
                         <tr>
                           <th>Recent Events</th>
-                          <th>Date</th>
-                          <th>Status</th>
+                          <th style={{ width: 52 }}>Date</th>
+                          <th style={{ width: 62 }}>Status</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -963,35 +975,11 @@ export default function AdminDashboard() {
                 </div>
               </div>
 
-              {/* Row 3.5: Real-Time Completed User Modules Summary */}
-              <div className="adm-card adm-modules-card">
-                <div className="adm-card-header" style={{ marginBottom: 12 }}>
-                  <h4 className="adm-card-title">Live Platform Modules Overview</h4>
-                  <span style={{ fontSize: 12, color: '#64748B', fontWeight: 600 }}>Real PostgreSQL Counts</span>
-                </div>
-                <div className="adm-modules-grid">
-                  {[
-                    { label: 'Feed Posts', val: formatNum(dbStats.totalPosts), sub: `${formatNum(dbStats.newPostsThisMonth)} in 30d`, bg: '#EEF2FF', color: '#4338CA' },
-                    { label: '24h Stories', val: formatNum(dbStats.totalStories), sub: `${formatNum(dbStats.activeStories)} active now`, bg: '#FDF2F8', color: '#BE185D' },
-                    { label: 'Service Providers', val: formatNum(dbStats.totalServiceProviders), sub: `${formatNum(dbStats.totalServiceOfferings)} services • ${formatNum(dbStats.totalServiceReviews)} reviews`, bg: '#ECFDF5', color: '#047857' },
-                    { label: 'Opportunities', val: formatNum(dbStats.totalOpportunities), sub: `${formatNum(dbStats.totalGroups)} groups`, bg: '#FFFBEB', color: '#B45309' },
-                    { label: 'Sponsored Ads', val: formatNum(dbStats.activeCampaigns), sub: `${formatNum(dbStats.totalAdEvents)} ad events`, bg: '#F5F3FF', color: '#6D28D9' },
-                    { label: 'Referrals & Support', val: formatNum(dbStats.totalCommissions), sub: `${formatNum(dbStats.pendingPayouts)} payouts • ${formatNum(unreadSupportCount)} unread`, bg: '#EFF6FF', color: '#1D4ED8' },
-                  ].map((m, i) => (
-                    <div key={i} className="adm-module-tile" style={{ background: m.bg }}>
-                      <span className="adm-module-label">{m.label}</span>
-                      <span className="adm-module-val" style={{ color: m.color }}>{m.val}</span>
-                      <span className="adm-module-sub">{m.sub}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
               {/* Row 4: Latest Registered Users Detailed Table (Real Users from DB) */}
               <div className="adm-card adm-large-table-card">
                 <div className="adm-card-header">
                   <h4 className="adm-card-title">Latest Registered Users</h4>
-                  <Link to="/admin/users" className="adm-card-view-all">View All Users →</Link>
+                  <Link to="/admin/users" className="adm-card-view-all">View All →</Link>
                 </div>
                 <div className="adm-table-wrap">
                   <table className="adm-full-table">
@@ -1008,7 +996,7 @@ export default function AdminDashboard() {
                     </thead>
                     <tbody>
                       {latestUsers.length > 0 ? (
-                        latestUsers.map((row, idx) => {
+                        latestUsers.slice(0, 5).map((row, idx) => {
                           const userDate = row.created_at
                             ? new Date(row.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
                             : 'Recently';
@@ -1049,6 +1037,30 @@ export default function AdminDashboard() {
                       )}
                     </tbody>
                   </table>
+                </div>
+              </div>
+
+              {/* Compact Bottom Strip: Completed Platform Modules Real Counts */}
+              <div className="adm-card adm-modules-card">
+                <div className="adm-card-header" style={{ marginBottom: 8 }}>
+                  <h4 className="adm-card-title">Live Platform Modules Overview</h4>
+                  <span style={{ fontSize: 11, color: '#64748B', fontWeight: 600 }}>Real PostgreSQL Counts</span>
+                </div>
+                <div className="adm-modules-grid">
+                  {[
+                    { label: 'Feed Posts', val: formatNum(dbStats.totalPosts), sub: `${formatNum(dbStats.newPostsThisMonth)} in 30d`, bg: '#EEF2FF', color: '#4338CA' },
+                    { label: '24h Stories', val: formatNum(dbStats.totalStories), sub: `${formatNum(dbStats.activeStories)} active`, bg: '#FDF2F8', color: '#BE185D' },
+                    { label: 'Service Providers', val: formatNum(dbStats.totalServiceProviders), sub: `${formatNum(dbStats.totalServiceOfferings)} services • ${formatNum(dbStats.totalServiceReviews)} reviews`, bg: '#ECFDF5', color: '#047857' },
+                    { label: 'Opportunities', val: formatNum(dbStats.totalOpportunities), sub: `${formatNum(dbStats.totalGroups)} groups`, bg: '#FFFBEB', color: '#B45309' },
+                    { label: 'Sponsored Ads', val: formatNum(dbStats.activeCampaigns), sub: `${formatNum(dbStats.totalAdEvents)} events`, bg: '#F5F3FF', color: '#6D28D9' },
+                    { label: 'Referrals & Support', val: formatNum(dbStats.totalCommissions), sub: `${formatNum(dbStats.pendingPayouts)} payouts • ${formatNum(unreadSupportCount)} unread`, bg: '#EFF6FF', color: '#1D4ED8' },
+                  ].map((m, i) => (
+                    <div key={i} className="adm-module-tile" style={{ background: m.bg }}>
+                      <span className="adm-module-label">{m.label}</span>
+                      <span className="adm-module-val" style={{ color: m.color }}>{m.val}</span>
+                      <span className="adm-module-sub">{m.sub}</span>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
@@ -1157,25 +1169,18 @@ export default function AdminDashboard() {
                     <p className="adm-help-desc">Our support team is here to assist you 24/7.</p>
                   </div>
                 </div>
-                <button
-                  type="button"
+                <Link
+                  to="/admin/messages"
                   className="adm-btn-contact-support"
-                  onClick={() => setSupportChatOpen(true)}
+                  style={{ textDecoration: 'none', textAlign: 'center', display: 'block' }}
                 >
                   Open Support Messages Desk
-                </button>
+                </Link>
               </div>
             </div>
           </div>
         </main>
       </div>
-
-      {/* Admin Support & Messages Chat Modal */}
-      <AdminSupportChatModal
-        isOpen={supportChatOpen}
-        onClose={() => setSupportChatOpen(false)}
-        onUpdated={loadUnreadSupport}
-      />
 
       {/* Admin Signup Account Types Manager Modal */}
       <AdminAccountTypesModal
