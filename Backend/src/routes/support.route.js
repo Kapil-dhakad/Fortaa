@@ -9,6 +9,8 @@ const {
   getUserSupportMessages,
   markAllSupportRead,
   deleteSupportQuery,
+  markSupportBatchRead,
+  deleteSupportThread,
 } = require('../controller/support.controller');
 
 // Submit query / message from User Live Chat
@@ -28,7 +30,9 @@ router.post('/reply/:id', replySupportQuery);
 
 // Mark read / mark all read / delete
 router.patch('/read/:id', markSupportQueryRead);
+router.patch('/read-batch', markSupportBatchRead);
 router.patch('/mark-all-read', markAllSupportRead);
+router.post('/delete-thread', deleteSupportThread);
 router.delete('/:id', deleteSupportQuery);
 
 module.exports = router;

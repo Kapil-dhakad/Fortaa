@@ -439,6 +439,46 @@
   background: #6326AE;
 }
 
+.amp-thread-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.amp-msg-count-pill {
+  background: #F1F5F9;
+  color: #475569;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+}
+
+.amp-unread-count-pill {
+  background: #6326AE;
+  color: #FFFFFF;
+  font-size: 10px;
+  font-weight: 700;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.amp-msg-topic-inline {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #6326AE;
+  background: #F3E8FF;
+  padding: 2px 8px;
+  border-radius: 999px;
+  align-self: flex-start;
+  margin-bottom: 4px;
+}
+
 /* Right Pane: Active Conversation */
 .amp-detail-pane {
   display: flex;

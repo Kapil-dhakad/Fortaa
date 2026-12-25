@@ -143,15 +143,16 @@ async function replySupportQuery(req, res) {
   try {
     const { id } = req.params;
     const { reply, status = 'Resolved' } = req.body;
+    const cleanReply = typeof reply === 'string' && reply.trim() ? reply.trim() : null;
 
     const updateResult = await pool.query(
       `
       UPDATE support_queries
-      SET admin_reply = $1, status = $2, is_read = true
+      SET admin_reply = COALESCE($1, admin_reply), status = $2, is_read = true
       WHERE id = $3
       RETURNING *;
       `,
-      [reply || 'Query reviewed by support team.', status, id]
+      [cleanReply, status, id]
     );
 
     if (updateResult.rowCount === 0) {
@@ -300,6 +301,52 @@ async function deleteSupportQuery(req, res) {
   }
 }
 
+/**
+ * 9. Mark multiple queries as read in one batch (thread selection)
+ * PATCH /api/support/read-batch
+ */
+async function markSupportBatchRead(req, res) {
+  try {
+    const ids = Array.isArray(req.body?.ids)
+      ? req.body.ids.map((n) => parseInt(n, 10)).filter((n) => Number.isFinite(n))
+      : [];
+    if (ids.length === 0) {
+      return res.status(200).json({ success: true });
+    }
+    await pool.query('UPDATE support_queries SET is_read = true WHERE id = ANY($1::int[])', [ids]);
+    await emitSupportUnreadCount(req);
+    return res.status(200).json({ success: true, message: 'Thread marked as read.' });
+  } catch (error) {
+    console.error('Error marking batch support queries as read:', error);
+    return res.status(500).json({ success: false, error: error.message });
+  }
+}
+
+/**
+ * 10. Delete an entire user support thread
+ * POST /api/support/delete-thread
+ */
+async function deleteSupportThread(req, res) {
+  try {
+    const ids = Array.isArray(req.body?.ids)
+      ? req.body.ids.map((n) => parseInt(n, 10)).filter((n) => Number.isFinite(n))
+      : [];
+    if (ids.length === 0) {
+      return res.status(400).json({ success: false, message: 'No message IDs provided.' });
+    }
+    const del = await pool.query('DELETE FROM support_queries WHERE id = ANY($1::int[]) RETURNING id', [ids]);
+    await emitSupportUnreadCount(req);
+    return res.status(200).json({
+      success: true,
+      deletedCount: del.rowCount,
+      message: 'Conversation deleted.',
+    });
+  } catch (error) {
+    console.error('Error deleting support thread:', error);
+    return res.status(500).json({ success: false, message: 'Failed to delete conversation.', error: error.message });
+  }
+}
+
 module.exports = {
   submitSupportQuery,
   getSupportQueries,
@@ -309,4 +356,6 @@ module.exports = {
   getUserSupportMessages,
   markAllSupportRead,
   deleteSupportQuery,
+  markSupportBatchRead,
+  deleteSupportThread,
 };

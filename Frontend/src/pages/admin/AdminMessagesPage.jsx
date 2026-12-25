@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import toast from 'react-hot-toast';
 import {
   FiMessageSquare,
@@ -22,9 +22,9 @@ import AdminShell from '../../components/admin/AdminShell';
 import {
   fetchSupportQueries,
   replySupportQuery,
-  markSupportQueryRead,
+  markSupportBatchRead,
   markAllSupportRead,
-  deleteSupportQuery,
+  deleteSupportThread,
 } from '../../services/support.service';
 import { getSocket } from '../../services/socket.service';
 import './AdminMessagesPage.css';
@@ -48,9 +48,82 @@ const QUICK_REPLIES = [
   },
 ];
 
+/**
+ * Group individual support_queries rows into one unified chat thread per user.
+ */
+function buildUserThreads(rawQueries) {
+  const emailToKey = new Map();
+  const threadMap = new Map();
+
+  const sortedAsc = [...rawQueries].sort((a, b) => {
+    const tDiff = new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+    return tDiff !== 0 ? tDiff : (a.id || 0) - (b.id || 0);
+  });
+
+  for (const q of sortedAsc) {
+    const cleanEmail =
+      q.email && !String(q.email).endsWith('@fortaa.user')
+        ? String(q.email).trim().toLowerCase()
+        : '';
+    const uidKey = q.user_id ? `uid:${q.user_id}` : '';
+    const phoneKey = q.phone ? `phone:${String(q.phone).trim()}` : '';
+
+    const key =
+      (uidKey && threadMap.has(uidKey) && uidKey) ||
+      (cleanEmail && emailToKey.get(cleanEmail)) ||
+      uidKey ||
+      (cleanEmail ? `email:${cleanEmail}` : '') ||
+      phoneKey ||
+      `row:${q.id}`;
+
+    if (cleanEmail && !emailToKey.has(cleanEmail)) {
+      emailToKey.set(cleanEmail, key);
+    }
+
+    if (!threadMap.has(key)) {
+      threadMap.set(key, {
+        key,
+        name: q.name || 'User',
+        email: q.email || '',
+        phone: q.phone || '',
+        avatar_url: q.avatar_url || null,
+        designation: q.designation || '',
+        account_type: q.account_type || '',
+        messages: [],
+        unreadCount: 0,
+      });
+    }
+
+    const thread = threadMap.get(key);
+    thread.messages.push(q);
+    if (!q.is_read) thread.unreadCount += 1;
+
+    if (q.name) thread.name = q.name;
+    if (q.email && !String(q.email).endsWith('@fortaa.user')) thread.email = q.email;
+    if (q.phone) thread.phone = q.phone;
+    if (q.avatar_url) thread.avatar_url = q.avatar_url;
+    if (q.designation) thread.designation = q.designation;
+    if (q.account_type) thread.account_type = q.account_type;
+  }
+
+  return Array.from(threadMap.values())
+    .map((t) => {
+      const latest = t.messages[t.messages.length - 1];
+      return {
+        ...t,
+        latest,
+        status: latest?.status || 'New',
+        is_read: t.unreadCount === 0,
+        subject: latest?.subject || 'General Support',
+        lastActivityAt: latest?.created_at,
+      };
+    })
+    .sort((a, b) => new Date(b.lastActivityAt).getTime() - new Date(a.lastActivityAt).getTime());
+}
+
 export default function AdminMessagesPage() {
   const [queries, setQueries] = useState([]);
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedKey, setSelectedKey] = useState(null);
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [topSearch, setTopSearch] = useState('');
@@ -60,6 +133,9 @@ export default function AdminMessagesPage() {
   const [sendingReply, setSendingReply] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deleting, setDeleting] = useState(false);
+  const messagesEndRef = useRef(null);
+
+  const threads = useMemo(() => buildUserThreads(queries), [queries]);
 
   const loadQueries = useCallback(async (quiet = false) => {
     if (!quiet) setLoading(true);
@@ -67,10 +143,6 @@ export default function AdminMessagesPage() {
       const res = await fetchSupportQueries();
       if (res?.success && Array.isArray(res.queries)) {
         setQueries(res.queries);
-        setSelectedId((prev) => {
-          if (prev && res.queries.some((q) => q.id === prev)) return prev;
-          return res.queries.length > 0 ? res.queries[0].id : null;
-        });
       }
     } catch {
       toast.error('Failed to load support messages');
@@ -86,10 +158,10 @@ export default function AdminMessagesPage() {
         if (!active) return;
         if (res?.success && Array.isArray(res.queries)) {
           setQueries(res.queries);
-          setSelectedId((prev) => {
-            if (prev && res.queries.some((q) => q.id === prev)) return prev;
-            return res.queries.length > 0 ? res.queries[0].id : null;
-          });
+          const grouped = buildUserThreads(res.queries);
+          if (grouped.length > 0) {
+            setSelectedKey((prev) => (prev && grouped.some((t) => t.key === prev) ? prev : grouped[0].key));
+          }
         }
       })
       .catch(() => {
@@ -102,6 +174,11 @@ export default function AdminMessagesPage() {
       active = false;
     };
   }, []);
+
+  const selectedThread = useMemo(
+    () => threads.find((t) => t.key === selectedKey) || threads[0] || null,
+    [threads, selectedKey]
+  );
 
   // Real-time Socket.IO updates for incoming user queries
   useEffect(() => {
@@ -117,7 +194,6 @@ export default function AdminMessagesPage() {
         if (prev.some((q) => q.id === newQuery.id)) return prev;
         return [newQuery, ...prev];
       });
-      setSelectedId((prev) => prev || newQuery.id);
     };
 
     const handleReply = (updated) => {
@@ -140,45 +216,53 @@ export default function AdminMessagesPage() {
   }, [loadQueries]);
 
   const counts = useMemo(() => {
-    const total = queries.length;
-    const unread = queries.filter((q) => !q.is_read).length;
-    const inProgress = queries.filter((q) => q.status === 'In Progress').length;
-    const resolved = queries.filter((q) => q.status === 'Resolved').length;
+    const total = threads.length;
+    const unread = threads.filter((t) => t.unreadCount > 0).length;
+    const inProgress = threads.filter((t) => t.status === 'In Progress').length;
+    const resolved = threads.filter((t) => t.status === 'Resolved').length;
     return { total, unread, inProgress, resolved };
-  }, [queries]);
+  }, [threads]);
 
-  const selectedQuery = useMemo(
-    () => queries.find((q) => q.id === selectedId) || null,
-    [queries, selectedId]
-  );
+  // Scroll to newest message when opening or receiving messages in active thread
+  useEffect(() => {
+    if (selectedThread?.messages?.length) {
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [selectedThread?.key, selectedThread?.messages?.length]);
 
-  const filteredQueries = useMemo(() => {
+  const filteredThreads = useMemo(() => {
     const term = (sidebarSearch || topSearch).trim().toLowerCase();
-    return queries.filter((q) => {
+    return threads.filter((t) => {
       const matchesSearch =
         !term ||
-        String(q.name || '').toLowerCase().includes(term) ||
-        String(q.email || '').toLowerCase().includes(term) ||
-        String(q.subject || '').toLowerCase().includes(term) ||
-        String(q.message || '').toLowerCase().includes(term);
+        String(t.name || '').toLowerCase().includes(term) ||
+        String(t.email || '').toLowerCase().includes(term) ||
+        t.messages.some(
+          (m) =>
+            String(m.subject || '').toLowerCase().includes(term) ||
+            String(m.message || '').toLowerCase().includes(term)
+        );
 
       const matchesStatus =
         statusFilter === 'ALL' ||
-        (statusFilter === 'Unread' && !q.is_read) ||
-        q.status === statusFilter;
+        (statusFilter === 'Unread' && t.unreadCount > 0) ||
+        t.status === statusFilter;
 
       return matchesSearch && matchesStatus;
     });
-  }, [queries, sidebarSearch, topSearch, statusFilter]);
+  }, [threads, sidebarSearch, topSearch, statusFilter]);
 
-  const handleSelectQuery = async (query) => {
-    setSelectedId(query.id);
+  const handleSelectThread = async (thread) => {
+    setSelectedKey(thread.key);
     setMobileDetailOpen(true);
-    if (!query.is_read) {
-      const res = await markSupportQueryRead(query.id);
+
+    const unreadIds = thread.messages.filter((m) => !m.is_read).map((m) => m.id);
+    if (unreadIds.length > 0) {
+      const res = await markSupportBatchRead(unreadIds);
       if (res?.success) {
+        const unreadSet = new Set(unreadIds);
         setQueries((prev) =>
-          prev.map((q) => (q.id === query.id ? { ...q, is_read: true } : q))
+          prev.map((q) => (unreadSet.has(q.id) ? { ...q, is_read: true } : q))
         );
       }
     }
@@ -188,29 +272,40 @@ export default function AdminMessagesPage() {
     const res = await markAllSupportRead();
     if (res?.success) {
       setQueries((prev) => prev.map((q) => ({ ...q, is_read: true })));
-      toast.success('All messages marked as read');
+      toast.success('All conversations marked as read');
     } else {
       toast.error('Could not update messages');
     }
   };
 
   const handleSendReply = async (newStatus = 'Resolved') => {
-    if (!selectedQuery) return;
+    if (!selectedThread?.latest) return;
     if (!replyText.trim()) {
       toast.error('Please write a reply message first');
       return;
     }
+
+    const targetId = selectedThread.latest.id;
+    const unreadIds = selectedThread.messages.filter((m) => !m.is_read && m.id !== targetId).map((m) => m.id);
     setSendingReply(true);
     try {
-      const res = await replySupportQuery(selectedQuery.id, replyText.trim(), newStatus);
+      const res = await replySupportQuery(targetId, replyText.trim(), newStatus);
       if (res?.success) {
+        if (unreadIds.length > 0) {
+          await markSupportBatchRead(unreadIds);
+        }
         toast.success(`Reply sent (${newStatus})`);
+        const unreadSet = new Set(unreadIds);
         setQueries((prev) =>
-          prev.map((q) =>
-            q.id === selectedQuery.id
-              ? { ...q, admin_reply: replyText.trim(), status: newStatus, is_read: true }
-              : q
-          )
+          prev.map((q) => {
+            if (q.id === targetId) {
+              return { ...q, admin_reply: replyText.trim(), status: newStatus, is_read: true };
+            }
+            if (unreadSet.has(q.id)) {
+              return { ...q, is_read: true };
+            }
+            return q;
+          })
         );
         setReplyText('');
       } else {
@@ -222,18 +317,13 @@ export default function AdminMessagesPage() {
   };
 
   const handleStatusChange = async (newStatus) => {
-    if (!selectedQuery) return;
-    const res = await replySupportQuery(
-      selectedQuery.id,
-      selectedQuery.admin_reply || 'Status updated by Admin',
-      newStatus
-    );
+    if (!selectedThread?.latest) return;
+    const targetId = selectedThread.latest.id;
+    const res = await replySupportQuery(targetId, null, newStatus);
     if (res?.success) {
       toast.success(`Marked as ${newStatus}`);
       setQueries((prev) =>
-        prev.map((q) =>
-          q.id === selectedQuery.id ? { ...q, status: newStatus, is_read: true } : q
-        )
+        prev.map((q) => (q.id === targetId ? { ...q, status: newStatus, is_read: true } : q))
       );
     } else {
       toast.error('Failed to update status');
@@ -242,15 +332,16 @@ export default function AdminMessagesPage() {
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
+    const ids = deleteTarget.messages.map((m) => m.id);
     setDeleting(true);
     try {
-      const res = await deleteSupportQuery(deleteTarget.id);
+      const res = await deleteSupportThread(ids);
       if (res?.success) {
-        toast.success('Support message deleted');
-        const nextList = queries.filter((q) => q.id !== deleteTarget.id);
-        setQueries(nextList);
-        if (selectedId === deleteTarget.id) {
-          setSelectedId(nextList[0]?.id || null);
+        toast.success('Conversation deleted');
+        const idSet = new Set(ids);
+        setQueries((prev) => prev.filter((q) => !idSet.has(q.id)));
+        if (selectedKey === deleteTarget.key) {
+          setSelectedKey(null);
           setMobileDetailOpen(false);
         }
         setDeleteTarget(null);
@@ -279,11 +370,11 @@ export default function AdminMessagesPage() {
               <div className="amp-title-row">
                 <h1 className="amp-title">Support &amp; Messages Desk</h1>
                 {counts.unread > 0 && (
-                  <span className="amp-unread-badge">{counts.unread} Unread</span>
+                  <span className="amp-unread-badge">{counts.unread} Unread Chats</span>
                 )}
               </div>
               <p className="amp-subtitle">
-                Manage queries submitted by users from the website and mobile app
+                Manage unified user support conversations in real time
               </p>
             </div>
           </div>
@@ -319,7 +410,7 @@ export default function AdminMessagesPage() {
               <FiInbox size={18} />
             </div>
             <div className="amp-stat-meta">
-              <span className="amp-stat-label">Total Inquiries</span>
+              <span className="amp-stat-label">Total Conversations</span>
               <span className="amp-stat-val">{counts.total}</span>
             </div>
           </button>
@@ -334,7 +425,7 @@ export default function AdminMessagesPage() {
               <FiMessageSquare size={18} />
             </div>
             <div className="amp-stat-meta">
-              <span className="amp-stat-label">Unread Messages</span>
+              <span className="amp-stat-label">Unread Chats</span>
               <span className="amp-stat-val">{counts.unread}</span>
             </div>
           </button>
@@ -372,7 +463,7 @@ export default function AdminMessagesPage() {
 
         {/* Full Split Messenger Workspace */}
         <div className={`amp-workspace ${mobileDetailOpen ? 'has-mobile-detail' : ''}`}>
-          {/* Left Pane */}
+          {/* Left Pane: One row per User */}
           <div className="amp-sidebar">
             <div className="amp-filter-box">
               <div className="amp-search-wrap">
@@ -380,7 +471,7 @@ export default function AdminMessagesPage() {
                 <input
                   type="text"
                   className="amp-search-input"
-                  placeholder="Search queries or user name..."
+                  placeholder="Search user, topic, message..."
                   value={sidebarSearch}
                   onChange={(e) => setSidebarSearch(e.target.value)}
                 />
@@ -401,61 +492,70 @@ export default function AdminMessagesPage() {
             </div>
 
             <div className="amp-thread-list">
-              {loading && queries.length === 0 ? (
+              {loading && threads.length === 0 ? (
                 <div className="amp-empty-state">
-                  <p>Loading support messages...</p>
+                  <p>Loading conversations...</p>
                 </div>
-              ) : filteredQueries.length === 0 ? (
+              ) : filteredThreads.length === 0 ? (
                 <div className="amp-empty-state">
                   <FiAlertCircle size={32} color="#94A3B8" />
-                  <p>No messages match the selected filter.</p>
+                  <p>No conversations match the selected filter.</p>
                 </div>
               ) : (
-                filteredQueries.map((item) => {
-                  const isSelected = item.id === selectedId;
-                  const isUnread = !item.is_read;
-                  const badgeClass = `status-${(item.status || 'New')
+                filteredThreads.map((thread) => {
+                  const isSelected = thread.key === selectedThread?.key;
+                  const isUnread = thread.unreadCount > 0;
+                  const badgeClass = `status-${(thread.status || 'New')
                     .toLowerCase()
                     .replace(/\s+/g, '-')}`;
 
                   return (
                     <div
-                      key={item.id}
+                      key={thread.key}
                       className={`amp-thread-item ${isSelected ? 'is-selected' : ''} ${
                         isUnread ? 'is-unread' : ''
                       }`}
-                      onClick={() => handleSelectQuery(item)}
+                      onClick={() => handleSelectThread(thread)}
                     >
                       <div className="amp-thread-top">
                         <div className="amp-thread-user">
-                          {item.avatar_url ? (
-                            <img src={item.avatar_url} alt="" className="amp-avatar" />
+                          {thread.avatar_url ? (
+                            <img src={thread.avatar_url} alt="" className="amp-avatar" />
                           ) : (
                             <span className="amp-avatar">
-                              {item.name ? item.name.charAt(0).toUpperCase() : 'U'}
+                              {thread.name ? thread.name.charAt(0).toUpperCase() : 'U'}
                             </span>
                           )}
-                          <span className="amp-user-name">{item.name || 'User'}</span>
+                          <span className="amp-user-name">{thread.name || 'User'}</span>
                         </div>
                         <span className={`amp-status-badge ${badgeClass}`}>
-                          {item.status || 'New'}
+                          {thread.status || 'New'}
                         </span>
                       </div>
 
-                      <span className="amp-topic-chip">{item.subject || 'General Query'}</span>
-                      <p className="amp-thread-snippet">{item.message}</p>
+                      <span className="amp-topic-chip">{thread.subject}</span>
+                      <p className="amp-thread-snippet">{thread.latest?.message}</p>
 
                       <div className="amp-thread-footer">
                         <span className="amp-thread-time">
                           <FiClock size={11} />
-                          {new Date(item.created_at).toLocaleString('en-US', {
+                          {new Date(thread.lastActivityAt).toLocaleString('en-US', {
                             month: 'short',
                             day: 'numeric',
                             hour: '2-digit',
                             minute: '2-digit',
                           })}
                         </span>
-                        {isUnread && <span className="amp-unread-dot" title="Unread" />}
+                        <span className="amp-thread-badges">
+                          {thread.messages.length > 1 && (
+                            <span className="amp-msg-count-pill">{thread.messages.length} msgs</span>
+                          )}
+                          {isUnread && (
+                            <span className="amp-unread-count-pill" title="Unread messages">
+                              {thread.unreadCount}
+                            </span>
+                          )}
+                        </span>
                       </div>
                     </div>
                   );
@@ -464,9 +564,9 @@ export default function AdminMessagesPage() {
             </div>
           </div>
 
-          {/* Right Pane */}
+          {/* Right Pane: Unified Conversation History for Selected User */}
           <div className="amp-detail-pane">
-            {selectedQuery ? (
+            {selectedThread ? (
               <>
                 <div className="amp-detail-header">
                   <div className="amp-detail-user">
@@ -478,35 +578,41 @@ export default function AdminMessagesPage() {
                       <FiArrowLeft size={14} /> Back
                     </button>
 
-                    {selectedQuery.avatar_url ? (
-                      <img src={selectedQuery.avatar_url} alt="" className="amp-detail-avatar" />
+                    {selectedThread.avatar_url ? (
+                      <img src={selectedThread.avatar_url} alt="" className="amp-detail-avatar" />
                     ) : (
                       <div className="amp-detail-avatar">
-                        {selectedQuery.name ? selectedQuery.name.charAt(0).toUpperCase() : 'U'}
+                        {selectedThread.name ? selectedThread.name.charAt(0).toUpperCase() : 'U'}
                       </div>
                     )}
 
                     <div>
                       <div className="amp-detail-name-row">
-                        <h3 className="amp-detail-name">{selectedQuery.name}</h3>
-                        {(selectedQuery.designation || selectedQuery.account_type) && (
+                        <h3 className="amp-detail-name">{selectedThread.name}</h3>
+                        {(selectedThread.designation || selectedThread.account_type) && (
                           <span className="amp-user-role-tag">
-                            {selectedQuery.designation || selectedQuery.account_type}
+                            {selectedThread.designation || selectedThread.account_type}
                           </span>
                         )}
+                        <span className="amp-msg-count-pill">
+                          {selectedThread.messages.length}{' '}
+                          {selectedThread.messages.length === 1 ? 'message' : 'messages'}
+                        </span>
                       </div>
                       <div className="amp-detail-meta">
-                        <a href={`mailto:${selectedQuery.email}`} className="amp-meta-pill">
-                          <FiMail size={12} /> {selectedQuery.email}
-                        </a>
-                        {selectedQuery.phone && (
-                          <a href={`tel:${selectedQuery.phone}`} className="amp-meta-pill">
-                            <FiPhone size={12} /> {selectedQuery.phone}
+                        {selectedThread.email && !String(selectedThread.email).endsWith('@fortaa.user') && (
+                          <a href={`mailto:${selectedThread.email}`} className="amp-meta-pill">
+                            <FiMail size={12} /> {selectedThread.email}
+                          </a>
+                        )}
+                        {selectedThread.phone && (
+                          <a href={`tel:${selectedThread.phone}`} className="amp-meta-pill">
+                            <FiPhone size={12} /> {selectedThread.phone}
                           </a>
                         )}
                         <span className="amp-meta-pill">
                           <FiClock size={12} />{' '}
-                          {new Date(selectedQuery.created_at).toLocaleString()}
+                          Last: {new Date(selectedThread.lastActivityAt).toLocaleString()}
                         </span>
                       </div>
                     </div>
@@ -515,7 +621,7 @@ export default function AdminMessagesPage() {
                   <div className="amp-detail-controls">
                     <select
                       className="amp-status-select"
-                      value={selectedQuery.status || 'New'}
+                      value={selectedThread.status || 'New'}
                       onChange={(e) => handleStatusChange(e.target.value)}
                     >
                       <option value="New">New</option>
@@ -525,8 +631,8 @@ export default function AdminMessagesPage() {
                     <button
                       type="button"
                       className="amp-icon-danger-btn"
-                      title="Delete Query"
-                      onClick={() => setDeleteTarget(selectedQuery)}
+                      title="Delete Conversation"
+                      onClick={() => setDeleteTarget(selectedThread)}
                     >
                       <FiTrash2 size={15} />
                     </button>
@@ -534,46 +640,60 @@ export default function AdminMessagesPage() {
                 </div>
 
                 <div className="amp-messages-area">
-                  <div className="amp-topic-banner">
-                    Query Topic: <strong>{selectedQuery.subject || 'General Support'}</strong>
-                  </div>
+                  {selectedThread.messages.map((msg, idx) => {
+                    const prevMsg = idx > 0 ? selectedThread.messages[idx - 1] : null;
+                    const topicChanged = !prevMsg || prevMsg.subject !== msg.subject;
 
-                  {/* User Message */}
-                  <div className="amp-bubble-row user">
-                    <div className="amp-bubble-avatar">
-                      {selectedQuery.name ? selectedQuery.name.charAt(0).toUpperCase() : 'U'}
-                    </div>
-                    <div className="amp-bubble user">
-                      <div className="amp-bubble-head">
-                        <span>{selectedQuery.name}</span>
-                        <span className="amp-bubble-time">
-                          {new Date(selectedQuery.created_at).toLocaleTimeString([], {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })}
-                        </span>
-                      </div>
-                      <p className="amp-bubble-text">{selectedQuery.message}</p>
-                    </div>
-                  </div>
+                    return (
+                      <React.Fragment key={msg.id}>
+                        {topicChanged && (
+                          <div className="amp-topic-banner">
+                            Query Topic: <strong>{msg.subject || 'General Support'}</strong>
+                          </div>
+                        )}
 
-                  {/* Admin Reply */}
-                  {selectedQuery.admin_reply && (
-                    <div className="amp-bubble-row admin">
-                      <div className="amp-bubble admin">
-                        <div className="amp-bubble-head">
-                          <span>Admin Support Desk</span>
-                          <span className="amp-bubble-status">
-                            <FiCheck size={11} /> {selectedQuery.status}
-                          </span>
+                        {/* User Bubble */}
+                        <div className="amp-bubble-row user">
+                          <div className="amp-bubble-avatar">
+                            {selectedThread.name ? selectedThread.name.charAt(0).toUpperCase() : 'U'}
+                          </div>
+                          <div className="amp-bubble user">
+                            <div className="amp-bubble-head">
+                              <span>{selectedThread.name}</span>
+                              <span className="amp-bubble-time">
+                                {new Date(msg.created_at).toLocaleString([], {
+                                  month: 'short',
+                                  day: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </span>
+                            </div>
+                            <p className="amp-bubble-text">{msg.message}</p>
+                          </div>
                         </div>
-                        <p className="amp-bubble-text">{selectedQuery.admin_reply}</p>
-                      </div>
-                      <div className="amp-bubble-avatar admin">
-                        <FiShield size={15} />
-                      </div>
-                    </div>
-                  )}
+
+                        {/* Admin Reply Bubble for this message */}
+                        {msg.admin_reply && (
+                          <div className="amp-bubble-row admin">
+                            <div className="amp-bubble admin">
+                              <div className="amp-bubble-head">
+                                <span>Admin Support Desk</span>
+                                <span className="amp-bubble-status">
+                                  <FiCheck size={11} /> {msg.status}
+                                </span>
+                              </div>
+                              <p className="amp-bubble-text">{msg.admin_reply}</p>
+                            </div>
+                            <div className="amp-bubble-avatar admin">
+                              <FiShield size={15} />
+                            </div>
+                          </div>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+                  <div ref={messagesEndRef} />
                 </div>
 
                 {/* Wrapping Quick Replies */}
@@ -597,7 +717,7 @@ export default function AdminMessagesPage() {
                 <div className="amp-reply-box">
                   <textarea
                     className="amp-textarea"
-                    placeholder={`Write a reply to ${selectedQuery.name}...`}
+                    placeholder={`Write a reply to ${selectedThread.name}...`}
                     value={replyText}
                     onChange={(e) => setReplyText(e.target.value)}
                     onKeyDown={(e) => {
@@ -634,8 +754,8 @@ export default function AdminMessagesPage() {
             ) : (
               <div className="amp-empty-state">
                 <FiMessageSquare size={44} color="#CBD5E1" />
-                <h4>No Query Selected</h4>
-                <p>Select any user inquiry from the left inbox to inspect details and reply.</p>
+                <h4>No Conversation Selected</h4>
+                <p>Select any user from the left inbox to view their full chat history and reply.</p>
               </div>
             )}
           </div>
@@ -647,7 +767,7 @@ export default function AdminMessagesPage() {
         <div className="amp-modal-backdrop" onClick={() => setDeleteTarget(null)}>
           <div className="amp-modal-card" onClick={(e) => e.stopPropagation()}>
             <div className="amp-modal-head">
-              <h3>Delete Support Message</h3>
+              <h3>Delete Conversation</h3>
               <button
                 type="button"
                 className="amp-modal-close"
@@ -657,7 +777,9 @@ export default function AdminMessagesPage() {
               </button>
             </div>
             <p style={{ margin: 0, fontSize: 13.5, color: '#475569', lineHeight: 1.5 }}>
-              Permanently delete the support message from <strong>{deleteTarget.name}</strong>?
+              Permanently delete all {deleteTarget.messages.length}{' '}
+              {deleteTarget.messages.length === 1 ? 'message' : 'messages'} with{' '}
+              <strong>{deleteTarget.name}</strong>?
             </p>
             <div className="amp-modal-footer">
               <button

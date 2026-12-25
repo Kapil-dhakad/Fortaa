@@ -124,6 +124,34 @@ export async function deleteSupportQuery(id) {
   }
 }
 
+export async function markSupportBatchRead(ids) {
+  try {
+    const res = await fetch(`${BASE_URL}/read-batch`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids }),
+    });
+    return await res.json();
+  } catch (err) {
+    console.error('markSupportBatchRead error:', err);
+    return { success: false };
+  }
+}
+
+export async function deleteSupportThread(ids) {
+  try {
+    const res = await fetch(`${BASE_URL}/delete-thread`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids }),
+    });
+    return await res.json();
+  } catch (err) {
+    console.error('deleteSupportThread error:', err);
+    return { success: false, message: 'Failed to delete conversation' };
+  }
+}
+
 /**
  * Subscribe Admin UI to instant Socket.IO support alerts & unread count sync
  */
