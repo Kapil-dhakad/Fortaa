@@ -227,8 +227,8 @@ export default function AdminUserDashboard() {
       );
     });
 
-  // Display top 6 recent registered users in the card table
-  const displayUsers = allUsersList.slice(0, 6);
+  // Display top 5 recent registered users in the card table
+  const displayUsers = allUsersList.slice(0, 5);
 
   // Filtered users for popup modal
   const filteredModalUsers = allUsersList.filter((u) => {

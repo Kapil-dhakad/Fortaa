@@ -20,6 +20,10 @@
   box-sizing: border-box;
 }
 
+.aud-content-body > * {
+  flex-shrink: 0;
+}
+
 /* ── Title Row ── */
 .aud-title-row {
   margin-bottom: 2px;

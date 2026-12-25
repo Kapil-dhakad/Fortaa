@@ -308,6 +308,10 @@ button.adm-nav-sublink {
   gap: 12px;
 }
 
+.adm-content > * {
+  flex-shrink: 0;
+}
+
 .adm-page-title-row {
   display: flex;
   align-items: center;
