@@ -964,12 +964,12 @@ export default function AdminDashboard() {
               </div>
 
               {/* Row 3.5: Real-Time Completed User Modules Summary */}
-              <div className="adm-card" style={{ padding: '14px 18px' }}>
+              <div className="adm-card adm-modules-card">
                 <div className="adm-card-header" style={{ marginBottom: 12 }}>
                   <h4 className="adm-card-title">Live Platform Modules Overview</h4>
                   <span style={{ fontSize: 12, color: '#64748B', fontWeight: 600 }}>Real PostgreSQL Counts</span>
                 </div>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
+                <div className="adm-modules-grid">
                   {[
                     { label: 'Feed Posts', val: formatNum(dbStats.totalPosts), sub: `${formatNum(dbStats.newPostsThisMonth)} in 30d`, bg: '#EEF2FF', color: '#4338CA' },
                     { label: '24h Stories', val: formatNum(dbStats.totalStories), sub: `${formatNum(dbStats.activeStories)} active now`, bg: '#FDF2F8', color: '#BE185D' },
@@ -978,10 +978,10 @@ export default function AdminDashboard() {
                     { label: 'Sponsored Ads', val: formatNum(dbStats.activeCampaigns), sub: `${formatNum(dbStats.totalAdEvents)} ad events`, bg: '#F5F3FF', color: '#6D28D9' },
                     { label: 'Referrals & Support', val: formatNum(dbStats.totalCommissions), sub: `${formatNum(dbStats.pendingPayouts)} payouts • ${formatNum(unreadSupportCount)} unread`, bg: '#EFF6FF', color: '#1D4ED8' },
                   ].map((m, i) => (
-                    <div key={i} style={{ background: m.bg, borderRadius: 10, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 3 }}>
-                      <span style={{ fontSize: 11.5, fontWeight: 700, color: '#475569' }}>{m.label}</span>
-                      <span style={{ fontSize: 20, fontWeight: 800, color: m.color }}>{m.val}</span>
-                      <span style={{ fontSize: 11, color: '#64748B' }}>{m.sub}</span>
+                    <div key={i} className="adm-module-tile" style={{ background: m.bg }}>
+                      <span className="adm-module-label">{m.label}</span>
+                      <span className="adm-module-val" style={{ color: m.color }}>{m.val}</span>
+                      <span className="adm-module-sub">{m.sub}</span>
                     </div>
                   ))}
                 </div>
