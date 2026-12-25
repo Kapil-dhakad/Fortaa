@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { FiHeadphones, FiGift } from 'react-icons/fi';
+import { FiHeadphones, FiGift, FiFilm } from 'react-icons/fi';
 import './UserNavigation.css';
 
 // Sidebar Icons for Mobile Menu Grid
@@ -24,6 +24,7 @@ import bellIconImg from '../../assets/dashboard/bell-icon.png';
 
 const MOBILE_MENU_ITEMS = [
   { label: 'Home', icon: navHomeIcon, path: '/dashboard' },
+  { label: 'Reels', path: '/reels', isReels: true },
   { label: 'My Profile', icon: navProfileIcon, path: '/profile' },
   { label: 'Opportunities', path: '/opportunities', isOpportunities: true },
   { label: 'Services', icon: navServicesIcon, path: '/services' },
@@ -88,13 +89,29 @@ export default function UserMobileBottomNav({
           <span>Home</span>
         </button>
 
+        {/* Reels */}
+        <button
+          type="button"
+          className={`ud-mob-bnav-item ${active === 'Reels' ? 'active' : ''}`}
+          onClick={() => navigate('/reels')}
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="2" y="3" width="20" height="18" rx="3" />
+            <line x1="2" y1="8.5" x2="22" y2="8.5" />
+            <line x1="7.5" y1="3" x2="9.5" y2="8.5" />
+            <line x1="14.5" y1="3" x2="16.5" y2="8.5" />
+            <polygon points="10 12 15.5 15 10 18 10 12" fill="currentColor" stroke="none" />
+          </svg>
+          <span>Reels</span>
+        </button>
+
         {/* Network / Leaders */}
         <button
           type="button"
           className={`ud-mob-bnav-item ${active === 'Network' ? 'active' : ''}`}
           onClick={() => navigate('/leaders')}
         >
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
             <circle cx="9" cy="7" r="4" />
             <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
@@ -103,7 +120,7 @@ export default function UserMobileBottomNav({
           <span>Network</span>
         </button>
 
-        {/* Center Floating Plus FAB */}
+        {/* Center Floating Plus FAB (temporarily hidden — uncomment to restore)
         <button
           type="button"
           className="ud-mob-bnav-fab"
@@ -118,6 +135,7 @@ export default function UserMobileBottomNav({
         >
           +
         </button>
+        */}
 
         {/* Opportunity */}
         <button
@@ -209,6 +227,8 @@ export default function UserMobileBottomNav({
                   <span className="ud-mob-menu-card-icon-wrap">
                     {item.isSupport ? (
                       <FiHeadphones size={20} color="#FFFFFF" />
+                    ) : item.isReels ? (
+                      <FiFilm size={20} color="#FFFFFF" />
                     ) : item.isReferEarn ? (
                       <FiGift size={20} color="#FFFFFF" />
                     ) : item.isOpportunities ? (

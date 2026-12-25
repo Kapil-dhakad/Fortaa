@@ -21,7 +21,9 @@ import {
 import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import UserHeader from '../components/UserHeader';
+import { getSafeTopPadding, getSafeBottomPadding } from '../utils/safeArea';
 import {
   getOpportunitiesApi,
   getOpportunityDetailApi,
@@ -96,6 +98,7 @@ export default function OpportunityScreen({
   onNavigateToSettings,
   onLogout,
 }) {
+  const insets = useSafeAreaInsets();
   const currentUserId = user?.id || user?._id || null;
 
   const [opportunities, setOpportunities] = useState([]);
@@ -963,23 +966,29 @@ export default function OpportunityScreen({
       <Modal
         visible={Boolean(selectedOpp)}
         animationType="slide"
+        statusBarTranslucent={Platform.OS === 'android'}
         onRequestClose={() => setSelectedOpp(null)}
       >
         {selectedOpp && (
           <View style={styles.detailFullScreen}>
             {/* Top Bar */}
-            <View style={styles.detailTopBar}>
+            <View
+              style={[
+                styles.detailTopBar,
+                { paddingTop: getSafeTopPadding(insets, 10) },
+              ]}
+            >
               <TouchableOpacity
-                style={styles.detailBackBtn}
+                style={[styles.detailBackBtn, { flex: 1, minWidth: 0, paddingRight: 8 }]}
                 onPress={() => {
                   setSelectedOpp(null);
                   setDetailTab('Business Plan');
                 }}
               >
                 <Feather name="arrow-left" size={18} color="#232356" />
-                <Text style={styles.detailBackText}>Back to Opportunities</Text>
+                <Text style={styles.detailBackText} numberOfLines={1}>Back to Opportunities</Text>
               </TouchableOpacity>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ flexDirection: 'row', gap: 8, flexShrink: 0 }}>
                 {Boolean(currentUserId && (!selectedOpp.host_id || Number(selectedOpp.host_id) === Number(currentUserId))) && (
                   <>
                     <TouchableOpacity style={styles.detailMiniBtn} onPress={() => openMobileEditModal(selectedOpp)}>
@@ -1261,7 +1270,12 @@ export default function OpportunityScreen({
               )}
             </ScrollView>
 
-            <View style={styles.detailFooter}>
+            <View
+              style={[
+                styles.detailFooter,
+                { paddingBottom: getSafeBottomPadding(insets, 10) },
+              ]}
+            >
               <TouchableOpacity
                 style={{ flex: 1 }}
                 disabled={interestBusy}
@@ -1308,7 +1322,7 @@ export default function OpportunityScreen({
       {/* CREATE / EDIT OPPORTUNITY MODAL */}
       <Modal visible={createOpen} transparent animationType="slide" onRequestClose={() => setCreateOpen(false)}>
         <View style={styles.sheetBackdrop}>
-          <View style={styles.filterSheet}>
+          <View style={[styles.filterSheet, { paddingBottom: getSafeBottomPadding(insets, 14) }]}>
             <View style={styles.filterSheetHead}>
               <Text style={styles.sheetHeading}>{editingOppId ? 'Edit Opportunity' : 'Post Opportunity'}</Text>
               <TouchableOpacity onPress={() => setCreateOpen(false)}>

@@ -23,10 +23,11 @@ export default function UserMobileBottomNav({
       >
         <Feather
           name="home"
-          size={22}
+          size={20}
           color={activeTab === 'home' ? '#5321E8' : '#334155'}
         />
         <Text
+          numberOfLines={1}
           style={[
             styles.navLabel,
             activeTab === 'home' && styles.navLabelActive,
@@ -36,7 +37,29 @@ export default function UserMobileBottomNav({
         </Text>
       </TouchableOpacity>
 
-      {/* 2. Network */}
+      {/* 2. Reels */}
+      <TouchableOpacity
+        style={styles.navItem}
+        onPress={() => onSelectTab('reels')}
+        activeOpacity={0.7}
+      >
+        <MaterialCommunityIcons
+          name="movie-open-play-outline"
+          size={21}
+          color={activeTab === 'reels' ? '#5321E8' : '#334155'}
+        />
+        <Text
+          numberOfLines={1}
+          style={[
+            styles.navLabel,
+            activeTab === 'reels' && styles.navLabelActive,
+          ]}
+        >
+          Reels
+        </Text>
+      </TouchableOpacity>
+
+      {/* 3. Network */}
       <TouchableOpacity
         style={styles.navItem}
         onPress={() => onSelectTab('network')}
@@ -44,10 +67,11 @@ export default function UserMobileBottomNav({
       >
         <Feather
           name="users"
-          size={22}
+          size={20}
           color={activeTab === 'network' ? '#5321E8' : '#334155'}
         />
         <Text
+          numberOfLines={1}
           style={[
             styles.navLabel,
             activeTab === 'network' && styles.navLabelActive,
@@ -57,18 +81,19 @@ export default function UserMobileBottomNav({
         </Text>
       </TouchableOpacity>
 
-      {/* 3. Center Elevated Plus Button */}
+      {/* 4. Center Elevated Plus Button (temporarily hidden — uncomment to restore)
       <View style={styles.fabWrapper}>
         <TouchableOpacity
           style={styles.fabBtn}
           onPress={onPlusClick}
           activeOpacity={0.85}
         >
-          <Feather name="plus" size={26} color="#FFFFFF" />
+          <Feather name="plus" size={24} color="#FFFFFF" />
         </TouchableOpacity>
       </View>
+      */}
 
-      {/* 4. Opportunity */}
+      {/* 5. Opportunity */}
       <TouchableOpacity
         style={styles.navItem}
         onPress={() => onSelectTab('opportunity')}
@@ -76,10 +101,11 @@ export default function UserMobileBottomNav({
       >
         <MaterialCommunityIcons
           name="target"
-          size={24}
+          size={21}
           color={activeTab === 'opportunity' ? '#5321E8' : '#334155'}
         />
         <Text
+          numberOfLines={1}
           style={[
             styles.navLabel,
             activeTab === 'opportunity' && styles.navLabelActive,
@@ -89,7 +115,7 @@ export default function UserMobileBottomNav({
         </Text>
       </TouchableOpacity>
 
-      {/* 5. Menu */}
+      {/* 6. Menu */}
       <TouchableOpacity
         style={styles.navItem}
         onPress={() => onSelectTab('menu')}
@@ -98,12 +124,13 @@ export default function UserMobileBottomNav({
         <View style={styles.menuIconBox}>
           <Feather
             name="menu"
-            size={22}
+            size={20}
             color={activeTab === 'menu' ? '#5321E8' : '#334155'}
           />
           {unreadTotalCount > 0 && <View style={styles.menuDot} />}
         </View>
         <Text
+          numberOfLines={1}
           style={[
             styles.navLabel,
             activeTab === 'menu' && styles.navLabelActive,
@@ -124,7 +151,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
     borderTopColor: '#ECEAF5',
-    paddingHorizontal: 12,
+    paddingHorizontal: 6,
     paddingTop: 8,
     paddingBottom: 10,
     shadowColor: '#000000',
@@ -139,10 +166,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 4,
+    paddingHorizontal: 1,
     gap: 3,
   },
   navLabel: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '600',
     color: '#334155',
   },
@@ -151,18 +179,18 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   fabWrapper: {
-    flex: 1,
+    width: 54,
     alignItems: 'center',
     justifyContent: 'center',
   },
   fabBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: '#5321E8',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: -20,
+    marginTop: -18,
     shadowColor: '#5321E8',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.45,

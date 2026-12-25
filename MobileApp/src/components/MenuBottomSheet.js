@@ -35,6 +35,7 @@ export default function MenuBottomSheet({
 
   const menuItems = [
     { key: 'home', label: 'Home', icon: 'home', iconFamily: 'Feather' },
+    { key: 'reels', label: 'Reels', icon: 'film', iconFamily: 'Feather' },
     { key: 'profile', label: 'My Profile', icon: 'user', iconFamily: 'Feather' },
     { key: 'leaders', label: 'Leaders', icon: 'users', iconFamily: 'Feather' },
     { key: 'services', label: 'Services', icon: 'briefcase', iconFamily: 'Feather' },

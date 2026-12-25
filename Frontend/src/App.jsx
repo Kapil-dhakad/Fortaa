@@ -8,6 +8,7 @@ const LoginPage = lazy(() => import('./pages/user/LoginPage'));
 const ForgotPasswordPage = lazy(() => import('./pages/user/ForgotPasswordPage'));
 const SignUpPage = lazy(() => import('./pages/user/SignUpPage'));
 const UserDashboard = lazy(() => import('./pages/user/UserDashboard'));
+const ReelsPage = lazy(() => import('./pages/user/ReelsPage'));
 const ProfilePage = lazy(() => import('./pages/user/ProfilePage'));
 const CompleteProfilePage = lazy(() => import('./pages/user/CompleteProfilePage'));
 const AllPostsPage = lazy(() => import('./pages/user/AllPostsPage'));
@@ -230,6 +231,7 @@ export default function App() {
           <Route path="/services/provider/:id" element={<ServiceProviderProfilePage />} />
           <Route path="/services/offering/:providerId/:offeringId" element={<ServiceOfferingDetailPage />} />
           <Route path="/dashboard" element={<UserDashboard />} />
+          <Route path="/reels" element={<ReelsPage />} />
           <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
           <Route path="/dashboard/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
           <Route path="/admin/login" element={<AdminLoginPage />} />

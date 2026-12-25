@@ -529,6 +529,7 @@ export default function DashboardScreen({
   const [adBundle, setAdBundle] = useState({ config: null, campaigns: [] });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [storiesRefreshKey, setStoriesRefreshKey] = useState(0);
   const [createPostVisible, setCreatePostVisible] = useState(false);
   const [composerInitialMediaUri, setComposerInitialMediaUri] = useState(null);
   const [composerInitialMediaType, setComposerInitialMediaType] = useState(null);
@@ -734,6 +735,8 @@ export default function DashboardScreen({
             return next;
           });
           setFollowingIds((prev) => new Set(prev).add(numId));
+          loadPosts();
+          setStoriesRefreshKey((k) => k + 1);
         }
       } catch (err) {
         console.warn('Send follow request error:', err);
@@ -837,7 +840,7 @@ export default function DashboardScreen({
 
   // Load real posts immediately without blocking on secondary metadata (leaders, trainers, ads)
   const loadPosts = async () => {
-    const postsPromise = fetchPostsApi({ userId: user?.id, filter: 'all' })
+    const postsPromise = fetchPostsApi({ userId: user?.id, filter: 'all', currentUserId: user?.id })
       .then((data) => {
         const list = Array.isArray(data) ? data : [];
         setPosts(list);
@@ -898,18 +901,16 @@ export default function DashboardScreen({
 
     try {
       const [latestPosts, meta] = await Promise.all([postsPromise, metaPromise]);
-      if (latestPosts.length > 0) {
-        AsyncStorage.setItem(
-          feedCacheKey,
-          JSON.stringify({
-            posts: latestPosts.slice(0, 15),
-            leadersMap: meta.lMap,
-            trainersList: meta.trainers.slice(0, 10),
-            leadersList: meta.nextLeadersList.slice(0, 15),
-            adBundle: meta.adsRes || null,
-          })
-        ).catch(() => {});
-      }
+      AsyncStorage.setItem(
+        feedCacheKey,
+        JSON.stringify({
+          posts: latestPosts.slice(0, 15),
+          leadersMap: meta.lMap,
+          trainersList: meta.trainers.slice(0, 10),
+          leadersList: meta.nextLeadersList.slice(0, 15),
+          adBundle: meta.adsRes || null,
+        })
+      ).catch(() => {});
     } catch (err) {
       console.warn('Failed to load posts:', err);
     } finally {
@@ -1100,6 +1101,7 @@ export default function DashboardScreen({
       {/* 2. Real Instagram-like Story Bar */}
       <StoriesBar
         user={user}
+        refreshKey={storiesRefreshKey}
         onStoryModalOpenChange={setIsStoryViewerOpen}
         onNavigateTab={onNavigateTab}
         onAuthorPress={(author) => {
@@ -1267,6 +1269,7 @@ export default function DashboardScreen({
             onRefresh={() => {
               setRefreshing(true);
               loadPosts();
+              setStoriesRefreshKey((k) => k + 1);
             }}
             tintColor="#5321E8"
           />
@@ -1664,6 +1667,8 @@ export default function DashboardScreen({
               return next;
             });
           }
+          loadPosts();
+          setStoriesRefreshKey((k) => k + 1);
         }}
       />
     </View>

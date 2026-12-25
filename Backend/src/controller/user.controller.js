@@ -3,6 +3,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const db = require('../db/db');
+const { getIO } = require('../socket/chat.socket');
 const { sendOtpEmail, sendWelcomeEmail, handleProfileViewNotification, sendPlatformInviteEmail } = require('../services/email.service');
 const {
   linkSponsorAndDistribute,
@@ -539,7 +540,14 @@ async function updateUserProfile(req, res) {
       user_settings,
     } = req.body;
 
-    const visibilityVal = profileVisibility || profile_visibility || null;
+    let visibilityVal = null;
+    const rawVisibility = profileVisibility || profile_visibility;
+    if (rawVisibility) {
+      const normalizedVis = String(rawVisibility).trim().toLowerCase();
+      if (normalizedVis === 'public') visibilityVal = 'public';
+      else if (normalizedVis === 'connections' || normalizedVis === 'connections_only') visibilityVal = 'connections';
+      else if (normalizedVis === 'private' || normalizedVis === 'only_me') visibilityVal = 'private';
+    }
     const rawSettings = userSettings || user_settings || null;
     let settingsJsonParam = null;
     if (rawSettings && typeof rawSettings === 'object' && !Array.isArray(rawSettings)) {
@@ -633,6 +641,15 @@ async function updateUserProfile(req, res) {
 
       if (referralId) {
         await linkSponsorAndDistribute(userId, normalizeReferralId(referralId));
+      }
+
+      if (visibilityVal) {
+        try {
+          const io = req.app?.get('io') || getIO();
+          if (io) {
+            io.emit('feed_privacy_updated', { userId, profileVisibility: visibilityVal });
+          }
+        } catch {}
       }
 
       return res.status(200).json({

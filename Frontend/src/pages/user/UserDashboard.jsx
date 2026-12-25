@@ -904,17 +904,21 @@ export default function UserDashboard() {
     totalPosts: 0,
   });
 
+  const feedCacheKey = storedUser?.id ? `fortaa_cached_feed_${storedUser.id}` : null;
+
   const [posts, setPosts] = useState(() => {
+    if (!feedCacheKey) return [];
     try {
-      const cached = sessionStorage.getItem('fortaa_cached_feed');
+      const cached = sessionStorage.getItem(feedCacheKey);
       return cached ? JSON.parse(cached) : [];
     } catch {
       return [];
     }
   });
   const [loadingPosts, setLoadingPosts] = useState(() => {
+    if (!feedCacheKey) return true;
     try {
-      return !sessionStorage.getItem('fortaa_cached_feed');
+      return !sessionStorage.getItem(feedCacheKey);
     } catch {
       return true;
     }
@@ -1088,27 +1092,33 @@ export default function UserDashboard() {
   // Load live data from Backend APIs on Mount
   useEffect(() => {
     let isMounted = true;
-    const initialId = storedUser?.id || profile?.id || 1;
+    const initialId = storedUser?.id || profile?.id || 0;
 
-    // 🚀 Instantly fetch posts in parallel (0 delay, does not wait for profile/overview)
+    // Fetch public ads in parallel (does not block posts)
     fetchPublicAdConfig('web').then((res) => {
       if (isMounted && res?.config) setAdBundle(res);
     });
 
-    fetchPosts(initialId)
-      .then((livePosts) => {
-        if (!isMounted) return;
-        const validPosts = Array.isArray(livePosts) ? livePosts : [];
-        setPosts(validPosts);
-        setLoadingPosts(false);
-        try {
-          sessionStorage.setItem('fortaa_cached_feed', JSON.stringify(validPosts));
-        } catch {}
-      })
-      .catch((err) => {
-        console.warn('fetchPosts error:', err);
-        if (isMounted) setLoadingPosts(false);
-      });
+    const syncPostsForUser = (uid) => {
+      return fetchPosts(uid, '', uid)
+        .then((livePosts) => {
+          if (!isMounted) return;
+          const validPosts = Array.isArray(livePosts) ? livePosts : [];
+          setPosts(validPosts);
+          setLoadingPosts(false);
+          if (uid) {
+            try {
+              sessionStorage.setItem(`fortaa_cached_feed_${uid}`, JSON.stringify(validPosts));
+            } catch {}
+          }
+        })
+        .catch((err) => {
+          console.warn('fetchPosts error:', err);
+          if (isMounted) setLoadingPosts(false);
+        });
+    };
+
+    syncPostsForUser(initialId);
 
     async function loadDashboardData() {
       // 0. Verify authenticated user identity from token
@@ -1123,7 +1133,10 @@ export default function UserDashboard() {
       } catch (err) {
         console.warn('Verify current user error in dashboard:', err);
       }
-      if (!currentId) currentId = storedUser.id || 1;
+      if (!currentId) currentId = storedUser.id || 0;
+      if (currentId && Number(currentId) !== Number(initialId)) {
+        syncPostsForUser(currentId);
+      }
 
       try {
         // Step 1: Immediate priority fetch for core profile & following states
@@ -1199,54 +1212,71 @@ export default function UserDashboard() {
     loadDashboardData();
 
     // Join personal Socket room for real-time alerts
-    const myId = storedUser.id || 13;
-    joinChat(myId);
+    const myId = storedUser.id || 0;
+    if (myId) {
+      joinChat(myId);
+    }
+
+    const refreshFeedAndStories = () => {
+      const uid = JSON.parse(localStorage.getItem('fortaa_user') || '{}')?.id || myId || 0;
+      syncPostsForUser(uid);
+      window.dispatchEvent(new Event('fortaa_stories_refresh'));
+    };
+
+    const socket = getSocket();
+    socket?.on('feed_privacy_updated', refreshFeedAndStories);
 
     // Subscribe to live follow events (when another user accepts your follow request)
-    const unsubFollow = subscribeToFollowEvents({
-      onFollowAccepted: ({ targetUserId, targetName }) => {
-        const numId = Number(targetUserId);
-        setPendingIds((prev) => prev.filter((id) => Number(id) !== numId));
-        setFollowingIds((prev) => [...new Set([...prev, numId])]);
-        setStats((prev) => ({ ...prev, following: (Number(prev.following) || 0) + 1 }));
-        // toast.success(`${targetName || 'User'} accepted your follow request! 🎉`);
-      },
-      onFollowUpdated: () => {
-        fetchFollowingIds(myId).then((fData) => {
-          setFollowingIds((prev) => {
-            const demoIds = prev.filter((id) => Number(id) >= 100);
-            return [...new Set([...(fData?.followingIds || []), ...demoIds])];
-          });
-          setPendingIds((prev) => {
-            const demoIds = prev.filter((id) => Number(id) >= 100);
-            return [...new Set([...(fData?.pendingIds || []), ...demoIds])];
-          });
-        });
-      },
-    });
+    const unsubFollow = myId
+      ? subscribeToFollowEvents({
+          onFollowAccepted: ({ targetUserId }) => {
+            const numId = Number(targetUserId);
+            setPendingIds((prev) => prev.filter((id) => Number(id) !== numId));
+            setFollowingIds((prev) => [...new Set([...prev, numId])]);
+            setStats((prev) => ({ ...prev, following: (Number(prev.following) || 0) + 1 }));
+            refreshFeedAndStories();
+          },
+          onFollowUpdated: () => {
+            fetchFollowingIds(myId).then((fData) => {
+              setFollowingIds((prev) => {
+                const demoIds = prev.filter((id) => Number(id) >= 100);
+                return [...new Set([...(fData?.followingIds || []), ...demoIds])];
+              });
+              setPendingIds((prev) => {
+                const demoIds = prev.filter((id) => Number(id) >= 100);
+                return [...new Set([...(fData?.pendingIds || []), ...demoIds])];
+              });
+            });
+            refreshFeedAndStories();
+          },
+        })
+      : null;
 
     // 4-second background sync fallback to guarantee real-time state without page reload
-    const pollInterval = setInterval(() => {
-      fetchFollowingIds(myId).then((fData) => {
-        if (fData?.followingIds) {
-          setFollowingIds((prev) => {
-            const demoIds = prev.filter((id) => Number(id) >= 100);
-            return [...new Set([...(fData.followingIds || []), ...demoIds])];
+    const pollInterval = myId
+      ? setInterval(() => {
+          fetchFollowingIds(myId).then((fData) => {
+            if (fData?.followingIds) {
+              setFollowingIds((prev) => {
+                const demoIds = prev.filter((id) => Number(id) >= 100);
+                return [...new Set([...(fData.followingIds || []), ...demoIds])];
+              });
+            }
+            if (fData?.pendingIds) {
+              setPendingIds((prev) => {
+                const demoIds = prev.filter((id) => Number(id) >= 100);
+                return [...new Set([...(fData.pendingIds || []), ...demoIds])];
+              });
+            }
           });
-        }
-        if (fData?.pendingIds) {
-          setPendingIds((prev) => {
-            const demoIds = prev.filter((id) => Number(id) >= 100);
-            return [...new Set([...(fData.pendingIds || []), ...demoIds])];
-          });
-        }
-      });
-    }, 4000);
+        }, 4000)
+      : null;
 
     return () => {
       isMounted = false;
+      socket?.off('feed_privacy_updated', refreshFeedAndStories);
       unsubFollow?.();
-      clearInterval(pollInterval);
+      if (pollInterval) clearInterval(pollInterval);
     };
   }, []);
 

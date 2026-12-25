@@ -1012,7 +1012,16 @@
     overflow: visible;
   }
   .oppd-body-wrapper {
-    padding: 12px 12px 86px 12px;
+    padding: 14px 12px calc(88px + env(safe-area-inset-bottom)) 12px;
+  }
+  .oppd-back-bar {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: 2px;
+  }
+  .oppd-back-btn {
+    padding: 7px 13px;
+    font-size: 13px;
   }
   .oppd-hero-card {
     flex-direction: column;

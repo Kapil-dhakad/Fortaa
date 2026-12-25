@@ -10,6 +10,7 @@ import {
   Image,
   ActivityIndicator,
   KeyboardAvoidingView,
+  Keyboard,
   Platform,
   Alert,
   ScrollView,
@@ -17,6 +18,7 @@ import {
 import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { getSafeTopPadding, getSafeBottomPadding } from '../utils/safeArea';
 import {
   getServiceConversationsApi,
   startServiceConversationApi,
@@ -63,6 +65,9 @@ export default function ServiceChatModal({
   const [sending, setSending] = useState(false);
   const [text, setText] = useState('');
   const [search, setSearch] = useState('');
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [modalLayoutHeight, setModalLayoutHeight] = useState(0);
+  const baseModalHeightRef = useRef(0);
   const listRef = useRef(null);
 
   const scrollToEnd = useCallback(() => {
@@ -74,6 +79,29 @@ export default function ServiceChatModal({
       }
     }, 60);
   }, []);
+
+  useEffect(() => {
+    if (!visible) {
+      setKeyboardHeight(0);
+      setModalLayoutHeight(0);
+      baseModalHeightRef.current = 0;
+      return undefined;
+    }
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      const kbH = e?.endCoordinates?.height || 0;
+      setKeyboardHeight(kbH);
+      scrollToEnd();
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [visible, scrollToEnd]);
 
   useEffect(() => {
     if (!visible || !currentUserId) return undefined;
@@ -228,16 +256,45 @@ export default function ServiceChatModal({
     }
   };
 
+  const androidOsShrink =
+    baseModalHeightRef.current > 0 && modalLayoutHeight > 0
+      ? Math.max(0, baseModalHeightRef.current - modalLayoutHeight)
+      : 0;
+  const androidKeyboardPad =
+    Platform.OS === 'android' && keyboardHeight > 0
+      ? Math.max(0, keyboardHeight - androidOsShrink)
+      : 0;
+
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      animationType="slide"
+      statusBarTranslucent={Platform.OS === 'android'}
+      onRequestClose={onClose}
+    >
       <KeyboardAvoidingView
         style={[
           styles.root,
-          { paddingTop: Platform.OS === 'web' ? 0 : Math.max(insets.top, 8) },
+          androidKeyboardPad > 0 ? { paddingBottom: androidKeyboardPad } : null,
         ]}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        onLayout={(e) => {
+          const h = e?.nativeEvent?.layout?.height || 0;
+          if (h > 0) {
+            if (keyboardHeight === 0 && h > baseModalHeightRef.current) {
+              baseModalHeightRef.current = h;
+            }
+            setModalLayoutHeight(h);
+          }
+        }}
       >
-        <LinearGradient colors={['#2E0362', '#6220FE']} style={styles.header}>
+        <LinearGradient
+          colors={['#2E0362', '#6220FE']}
+          style={[
+            styles.header,
+            { paddingTop: Platform.OS === 'web' ? 12 : getSafeTopPadding(insets, 10) },
+          ]}
+        >
           {activeConv ? (
             <TouchableOpacity style={styles.iconBtn} onPress={() => setActiveConv(null)}>
               <Feather name="arrow-left" size={18} color="#FFFFFF" />
@@ -283,7 +340,8 @@ export default function ServiceChatModal({
               <FlatList
                 data={filteredConversations}
                 keyExtractor={(item) => String(item.id)}
-                contentContainerStyle={{ padding: 12, gap: 8 }}
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={{ padding: 12, gap: 8, paddingBottom: getSafeBottomPadding(insets, 14, keyboardHeight > 0) }}
                 ListEmptyComponent={
                   startableProviders.length === 0 ? (
                     <View style={styles.center}>
@@ -375,6 +433,7 @@ export default function ServiceChatModal({
                 ref={listRef}
                 data={messages}
                 keyExtractor={(item) => String(item.id)}
+                keyboardShouldPersistTaps="handled"
                 contentContainerStyle={{ padding: 14, gap: 8, flexGrow: 1 }}
                 onContentSizeChange={scrollToEnd}
                 ListEmptyComponent={
@@ -423,7 +482,7 @@ export default function ServiceChatModal({
             <View
               style={[
                 styles.composerBar,
-                { paddingBottom: Math.max(insets.bottom, 10) },
+                { paddingBottom: getSafeBottomPadding(insets, 10, keyboardHeight > 0) },
               ]}
             >
               <TextInput
@@ -432,6 +491,7 @@ export default function ServiceChatModal({
                 placeholderTextColor="#94A3B8"
                 value={text}
                 onChangeText={setText}
+                onFocus={scrollToEnd}
                 multiline
               />
               <TouchableOpacity

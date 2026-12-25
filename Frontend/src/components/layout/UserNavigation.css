@@ -1165,7 +1165,8 @@
     border-radius: 8px 8px 0px 0px !important;
     display: flex !important;
     align-items: center !important;
-    justify-content: space-around !important;
+    justify-content: space-between !important;
+    padding: 0 6px !important;
     box-shadow: 0 -2px 14px rgba(0, 0, 0, 0.09) !important;
     z-index: 1000 !important;
     width: 100% !important;
@@ -1176,18 +1177,22 @@
   }
 
   .ud-mob-bnav-item {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
     display: flex !important;
     flex-direction: column !important;
     align-items: center !important;
-    gap: 3px !important;
+    justify-content: center !important;
+    gap: 2px !important;
     background: none !important;
     border: none !important;
-    padding: 4px !important;
+    padding: 4px 1px !important;
     color: #232356 !important;
     cursor: pointer !important;
     font-family: 'Inter', sans-serif !important;
-    font-size: 11px !important;
+    font-size: 10px !important;
     font-weight: 500 !important;
+    white-space: nowrap !important;
   }
 
   .ud-mob-bnav-item.active {
@@ -1195,19 +1200,20 @@
   }
 
   .ud-mob-bnav-fab {
-    width: 46px !important;
-    height: 46px !important;
+    width: 44px !important;
+    height: 44px !important;
+    flex-shrink: 0 !important;
     border-radius: 50% !important;
     background: #5A2CE4 !important;
     color: #FFFFFF !important;
-    font-size: 26px !important;
+    font-size: 24px !important;
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
     border: none !important;
     box-shadow: 0 4px 12px rgba(90, 44, 228, 0.45) !important;
     cursor: pointer !important;
-    margin-top: -16px !important;
+    margin: -14px 2px 0 !important;
     line-height: 1 !important;
   }
 }

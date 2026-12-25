@@ -1,0 +1,864 @@
+import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import {
+  FiMoreVertical,
+  FiHeart,
+  FiMessageCircle,
+  FiSend,
+  FiGift,
+  FiMusic,
+  FiVolumeX,
+  FiChevronUp,
+  FiChevronDown,
+  FiFilm,
+  FiPlusCircle,
+  FiX,
+  FiArrowLeft,
+  FiPlay,
+} from 'react-icons/fi';
+import { FaHeart } from 'react-icons/fa';
+import {
+  fetchPosts,
+  likePostApi,
+  deletePostApi,
+  submitPost,
+} from '../../services/dashboard.service';
+import {
+  sendFollowRequest,
+  cancelFollowRequest,
+  unfollowUser,
+  fetchFollowingIds,
+} from '../../services/follow.service';
+import { uploadSingleVideo } from '../../services/upload.service';
+import UserMobileBottomNav from '../../components/layout/UserMobileBottomNav';
+import PostComments from '../../components/posts/PostComments';
+import ShareModal from '../../components/posts/ShareModal';
+import PostLikersModal from '../../components/posts/PostLikersModal';
+import PostActionMenu from '../../components/posts/PostActionMenu';
+import AboutAccountModal from '../../components/posts/AboutAccountModal';
+import AuthGateModal from '../../components/auth/AuthGateModal';
+import userAvatarImg from '../../assets/dashboard/user_avatar_rahul.png';
+import './ReelsPage.css';
+
+const REEL_TABS = [
+  { key: 'for_you', label: 'For you' },
+  { key: 'following', label: 'Following' },
+  { key: 'trending', label: 'Trending' },
+  { key: 'leaders', label: 'Leaders' },
+];
+
+function formatCompactCount(val) {
+  const n = Number(val) || 0;
+  if (n >= 1000000) return `${(n / 1000000).toFixed(1).replace(/\.0$/, '')}M`;
+  if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+  return String(n);
+}
+
+function formatReelTimeAgo(dateStr) {
+  if (!dateStr) return 'Just now';
+  const sec = Math.max(0, Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000));
+  if (sec < 60) return 'Just now';
+  const min = Math.floor(sec / 60);
+  if (min < 60) return `${min}m ago`;
+  const hrs = Math.floor(min / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  if (days < 7) return `${days}d ago`;
+  return `${Math.floor(days / 7)}w ago`;
+}
+
+function extractHashtags(post) {
+  const collected = [];
+  const pushTag = (raw) => {
+    const clean = String(raw || '').trim();
+    if (!clean) return;
+    const normalized = clean.startsWith('#') ? clean : `#${clean}`;
+    if (!collected.some((t) => t.toLowerCase() === normalized.toLowerCase())) {
+      collected.push(normalized);
+    }
+  };
+  if (post?.tags) {
+    String(post.tags)
+      .split(/[\s,]+/)
+      .forEach(pushTag);
+  }
+  const contentMatches = String(post?.content || '').match(/#[a-zA-Z0-9_]+/g);
+  if (contentMatches) contentMatches.forEach(pushTag);
+  if (collected.length === 0) collected.push('#Fortaa', '#Reels');
+  return collected.slice(0, 4);
+}
+
+function WebReelVideo({ src, isActive, isMuted, onDoubleTap, onProgress }) {
+  const videoRef = useRef(null);
+  const [userPaused, setUserPaused] = useState(false);
+  const [heartBurst, setHeartBurst] = useState(false);
+  const [isPortrait, setIsPortrait] = useState(true);
+  const lastTapRef = useRef(0);
+  const singleTimerRef = useRef(null);
+  const effectivePaused = isActive ? userPaused : false;
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    el.muted = isMuted;
+    if (isActive && !effectivePaused) {
+      el.play().catch(() => {});
+    } else {
+      el.pause();
+    }
+  }, [isActive, isMuted, effectivePaused]);
+
+  useEffect(() => {
+    return () => {
+      if (singleTimerRef.current) clearTimeout(singleTimerRef.current);
+    };
+  }, []);
+
+  const handleTap = () => {
+    const now = Date.now();
+    if (now - lastTapRef.current < 260) {
+      lastTapRef.current = 0;
+      if (singleTimerRef.current) {
+        clearTimeout(singleTimerRef.current);
+        singleTimerRef.current = null;
+      }
+      setHeartBurst(true);
+      setTimeout(() => setHeartBurst(false), 650);
+      onDoubleTap?.();
+    } else {
+      lastTapRef.current = now;
+      singleTimerRef.current = setTimeout(() => {
+        setUserPaused((p) => !p);
+        singleTimerRef.current = null;
+      }, 260);
+    }
+  };
+
+  return (
+    <div className="reels-video-stage" onClick={handleTap}>
+      <video
+        ref={videoRef}
+        src={src}
+        className={`reels-video-el ${isPortrait ? 'portrait' : 'centered'}`}
+        loop
+        playsInline
+        muted={isMuted}
+        preload="metadata"
+        onLoadedMetadata={(e) => {
+          const v = e.currentTarget;
+          if (v.videoWidth > 0 && v.videoHeight > 0) {
+            setIsPortrait(v.videoHeight > v.videoWidth * 1.05);
+          }
+        }}
+        onTimeUpdate={(e) => {
+          const v = e.currentTarget;
+          if (v.duration > 0) {
+            onProgress?.(Math.max(0, Math.min(1, v.currentTime / v.duration)));
+          }
+        }}
+      />
+      {effectivePaused && isActive && (
+        <div className="reels-center-indicator">
+          <div className="reels-pause-badge">
+            <FiPlay size={30} color="#FFFFFF" style={{ marginLeft: 3 }} />
+          </div>
+        </div>
+      )}
+      {heartBurst && (
+        <div className="reels-center-indicator">
+          <FaHeart size={82} color="#EF4444" className="reels-heart-pop" />
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function ReelsPage() {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const targetPostId = searchParams.get('post');
+
+  const storedUser = useMemo(() => {
+    try {
+      return JSON.parse(localStorage.getItem('fortaa_user') || '{}');
+    } catch {
+      return {};
+    }
+  }, []);
+  const currentUserId = storedUser?.id || storedUser?._id || 0;
+  const isUserAuthenticated = Boolean(storedUser && (storedUser.id || storedUser.email));
+
+  const [activeTab, setActiveTab] = useState('for_you');
+  const [reels, setReels] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [isMuted, setIsMuted] = useState(true);
+  const [progress, setProgress] = useState(0);
+  const [expandedMap, setExpandedMap] = useState({});
+
+  // Follow maps
+  const [followingIds, setFollowingIds] = useState([]);
+  const [pendingIds, setPendingIds] = useState([]);
+
+  // Action Modals
+  const [commentsPostId, setCommentsPostId] = useState(null);
+  const [sharePost, setSharePost] = useState(null);
+  const [likersPostId, setLikersPostId] = useState(null);
+  const [actionMenuPost, setActionMenuPost] = useState(null);
+  const [aboutPost, setAboutPost] = useState(null);
+
+  // Create Video Reel Modal (+)
+  const [createOpen, setCreateOpen] = useState(false);
+  const [reelFile, setReelFile] = useState(null);
+  const [reelPreviewUrl, setReelPreviewUrl] = useState('');
+  const [reelCaption, setReelCaption] = useState('');
+  const [reelTags, setReelTags] = useState('#Fortaa #Reels');
+  const [uploadingReel, setUploadingReel] = useState(false);
+  const videoInputRef = useRef(null);
+
+  const scrollerRef = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      fetchPosts(currentUserId || null, 'reels', currentUserId || null, { tab: activeTab }),
+      currentUserId
+        ? fetchFollowingIds(currentUserId).catch(() => ({ followingIds: [], pendingIds: [] }))
+        : Promise.resolve({ followingIds: [], pendingIds: [] }),
+    ])
+      .then(([reelsList, followRes]) => {
+        if (!active) return;
+        const list = Array.isArray(reelsList) ? [...reelsList] : [];
+        if (targetPostId) {
+          const idx = list.findIndex((p) => String(p.id) === String(targetPostId));
+          if (idx > 0) {
+            const [picked] = list.splice(idx, 1);
+            list.unshift(picked);
+          }
+        }
+        setReels(list);
+        setActiveIndex(0);
+        setFollowingIds((followRes?.followingIds || []).map(Number));
+        setPendingIds((followRes?.pendingIds || []).map(Number));
+        if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
+      })
+      .catch((err) => {
+        console.error('loadReels error:', err);
+        if (active) setReels([]);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [currentUserId, activeTab, targetPostId]);
+
+  const displayedReels = reels;
+
+  // Track currently visible snap slide via IntersectionObserver
+  useEffect(() => {
+    const root = scrollerRef.current;
+    if (!root || displayedReels.length === 0) return undefined;
+    const slides = root.querySelectorAll('[data-reel-index]');
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting && entry.intersectionRatio >= 0.6) {
+            const idx = Number(entry.target.getAttribute('data-reel-index'));
+            if (!Number.isNaN(idx)) {
+              setActiveIndex(idx);
+              setProgress(0);
+            }
+          }
+        });
+      },
+      { root, threshold: 0.65 }
+    );
+    slides.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [displayedReels.length]);
+
+  const currentReel = displayedReels[activeIndex] || displayedReels[0] || null;
+  const currentAuthorId = currentReel ? Number(currentReel.author_id || currentReel.user_id || 0) : 0;
+  const isOwnCurrentReel = Boolean(currentUserId && currentAuthorId && Number(currentUserId) === currentAuthorId);
+
+  const getFollowState = (authorId) => {
+    const numId = Number(authorId || 0);
+    if (!numId) return 'none';
+    if (followingIds.includes(numId)) return 'accepted';
+    if (pendingIds.includes(numId)) return 'pending';
+    return 'none';
+  };
+
+  const handleToggleFollow = async (authorId) => {
+    const numId = Number(authorId || 0);
+    if (!numId || !currentUserId || numId === Number(currentUserId)) return;
+    const st = getFollowState(numId);
+    if (st === 'accepted') {
+      setFollowingIds((prev) => prev.filter((x) => x !== numId));
+      await unfollowUser(numId, currentUserId).catch(() => {});
+    } else if (st === 'pending') {
+      setPendingIds((prev) => prev.filter((x) => x !== numId));
+      await cancelFollowRequest(numId, currentUserId).catch(() => {});
+    } else {
+      setPendingIds((prev) => [...prev, numId]);
+      const res = await sendFollowRequest(numId, currentUserId).catch(() => null);
+      if (res?.status === 'accepted') {
+        setPendingIds((prev) => prev.filter((x) => x !== numId));
+        setFollowingIds((prev) => [...prev, numId]);
+      }
+    }
+  };
+
+  const handleToggleLike = async (reel, forceLikeOnly = false) => {
+    if (!reel) return;
+    const wasLiked = Boolean(reel.has_liked);
+    if (forceLikeOnly && wasLiked) return;
+    const nextLiked = !wasLiked;
+    const nextCount = Math.max(0, (Number(reel.likes_count) || 0) + (nextLiked ? 1 : -1));
+    setReels((prev) =>
+      prev.map((r) => (r.id === reel.id ? { ...r, has_liked: nextLiked, likes_count: nextCount } : r))
+    );
+    const res = await likePostApi(reel.id, currentUserId);
+    if (res?.post) {
+      setReels((prev) =>
+        prev.map((r) =>
+          r.id === reel.id ? { ...r, likes_count: res.post.likes_count, has_liked: res.liked } : r
+        )
+      );
+    }
+  };
+
+  const handleDeleteReel = async (postId) => {
+    setReels((prev) => prev.filter((r) => String(r.id) !== String(postId)));
+    try {
+      await deletePostApi(postId, currentUserId);
+      toast.success('Reel deleted');
+    } catch {}
+  };
+
+  const handlePickReelVideo = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 100 * 1024 * 1024) {
+      toast.error('Video must be under 100MB');
+      return;
+    }
+    setReelFile(file);
+    setReelPreviewUrl(URL.createObjectURL(file));
+    e.target.value = '';
+  };
+
+  const handlePublishReel = async (e) => {
+    e.preventDefault();
+    if (!reelFile) {
+      toast.error('Please select a video file first');
+      return;
+    }
+    setUploadingReel(true);
+    try {
+      const videoUrl = await uploadSingleVideo(reelFile, 'posts', { throwOnError: true });
+      const created = await submitPost({
+        userId: currentUserId || undefined,
+        authorName: storedUser?.name || 'Fortaa Leader',
+        authorRole: storedUser?.designation || 'Leader',
+        authorAvatar: storedUser?.avatarUrl || null,
+        content: reelCaption.trim() || 'Shared a new Fortaa Reel!',
+        tags: reelTags.trim() || '#Fortaa #Reels',
+        videoUrl,
+        mediaType: 'video',
+      });
+      if (created) {
+        setReels((prev) => [created, ...prev]);
+        setActiveIndex(0);
+        if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
+      }
+      setCreateOpen(false);
+      setReelFile(null);
+      setReelPreviewUrl('');
+      setReelCaption('');
+      toast.success('Reel published!');
+    } catch (err) {
+      toast.error(err?.message || 'Failed to publish reel');
+    } finally {
+      setUploadingReel(false);
+    }
+  };
+
+  const jumpSlide = (delta) => {
+    const root = scrollerRef.current;
+    if (!root) return;
+    const nextIdx = Math.max(0, Math.min(displayedReels.length - 1, activeIndex + delta));
+    const slideH = root.clientHeight;
+    root.scrollTo({ top: nextIdx * slideH, behavior: 'smooth' });
+  };
+
+  const activeFollowState = currentReel ? getFollowState(currentAuthorId) : 'none';
+
+  return (
+    <>
+      {!isUserAuthenticated && <AuthGateModal type="post" />}
+      <div className={`reels-page-root ${!isUserAuthenticated ? 'auth-gated-blur' : ''}`}>
+        <button
+          type="button"
+          className="reels-desktop-back-btn"
+          onClick={() => navigate('/dashboard')}
+        >
+          <FiArrowLeft size={16} />
+          <span>Back to Feed</span>
+        </button>
+
+        {/* Desktop Up/Down Stepper */}
+        {displayedReels.length > 1 && (
+          <div className="reels-desktop-stepper">
+            <button
+              type="button"
+              className="reels-step-btn"
+              disabled={activeIndex <= 0}
+              onClick={() => jumpSlide(-1)}
+              aria-label="Previous reel"
+            >
+              <FiChevronUp size={20} />
+            </button>
+            <button
+              type="button"
+              className="reels-step-btn"
+              disabled={activeIndex >= displayedReels.length - 1}
+              onClick={() => jumpSlide(1)}
+              aria-label="Next reel"
+            >
+              <FiChevronDown size={20} />
+            </button>
+          </div>
+        )}
+
+        <div className="reels-stage-card">
+          {/* ── Floating Top Bar Overlay ── */}
+          <header className="reels-top-overlay">
+            <div className="reels-tabs-row">
+              <span className="reels-brand-pill">
+                <FiFilm size={14} />
+                <span>Reels</span>
+              </span>
+              <div className="reels-tabs-scroll">
+                {REEL_TABS.map((t) => (
+                  <button
+                    key={t.key}
+                    type="button"
+                    className={`reels-tab-btn ${activeTab === t.key ? 'active' : ''}`}
+                    onClick={() => {
+                      if (activeTab !== t.key) {
+                        setLoading(true);
+                        setActiveTab(t.key);
+                      }
+                    }}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {currentReel && (
+              <div className="reels-author-row">
+                <div
+                  className="reels-author-left"
+                  onClick={() =>
+                    isOwnCurrentReel
+                      ? navigate('/profile')
+                      : navigate(`/leader/${currentAuthorId}`, { state: { leader: currentReel } })
+                  }
+                >
+                  <img
+                    src={currentReel.author_avatar || userAvatarImg}
+                    alt={currentReel.author_name}
+                    className="reels-author-avatar"
+                    onError={(e) => {
+                      e.currentTarget.onerror = null;
+                      e.currentTarget.src = userAvatarImg;
+                    }}
+                  />
+                  <div className="reels-author-meta">
+                    <div className="reels-author-name">{currentReel.author_name || 'Fortaa Leader'}</div>
+                    <div className="reels-author-sub">
+                      <span>
+                        @
+                        {(currentReel.author_username ||
+                          String(currentReel.author_name || 'fortaa')
+                            .toLowerCase()
+                            .replace(/\s+/g, '_'))}
+                      </span>
+                      <span>• {formatReelTimeAgo(currentReel.created_at)}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="reels-follow-dots-row">
+                  {!isOwnCurrentReel && currentAuthorId > 0 && (
+                    <button
+                      type="button"
+                      className={`reels-follow-btn ${activeFollowState !== 'none' ? 'active' : ''}`}
+                      onClick={() => handleToggleFollow(currentAuthorId)}
+                    >
+                      {activeFollowState === 'accepted'
+                        ? 'Following'
+                        : activeFollowState === 'pending'
+                        ? 'Requested'
+                        : 'Follow'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="reels-icon-btn"
+                    onClick={() => setActionMenuPost(currentReel)}
+                    aria-label="More options"
+                  >
+                    <FiMoreVertical size={18} />
+                  </button>
+                </div>
+              </div>
+            )}
+          </header>
+
+          {/* ── Vertical Snap Scroll Reels Feed ── */}
+          <div className="reels-snap-scroller" ref={scrollerRef}>
+            {loading ? (
+              <div className="reels-empty-state">
+                <p>Loading Fortaa Reels...</p>
+              </div>
+            ) : displayedReels.length === 0 ? (
+              <div className="reels-empty-state">
+                <div className="reels-empty-circle">
+                  <FiFilm size={36} color="#C4B5FD" />
+                </div>
+                <h3>
+                  {activeTab === 'following' ? 'No Following Reels Yet' : 'No Reels Published Yet'}
+                </h3>
+                <p>Tap the + button below to upload a video post and see it here in Reels.</p>
+                <button
+                  type="button"
+                  className="reels-create-cta"
+                  onClick={() => setCreateOpen(true)}
+                >
+                  <FiPlusCircle size={16} />
+                  <span>Create Reel</span>
+                </button>
+              </div>
+            ) : (
+              displayedReels.map((reel, idx) => {
+                const isActive = idx === activeIndex && !commentsPostId && !sharePost && !createOpen;
+                const hashtags = extractHashtags(reel);
+                const isExpanded = Boolean(expandedMap[reel.id]);
+
+                return (
+                  <article
+                    key={reel.id}
+                    data-reel-index={idx}
+                    className="reels-slide"
+                  >
+                    <WebReelVideo
+                      src={reel.video_url}
+                      isActive={isActive}
+                      isMuted={isMuted}
+                      onDoubleTap={() => handleToggleLike(reel, true)}
+                      onProgress={(ratio) => {
+                        if (idx === activeIndex) setProgress(ratio);
+                      }}
+                    />
+
+                    <div className="reels-top-vignette" />
+                    <div className="reels-bottom-vignette" />
+
+                    {/* Right Action Rail */}
+                    <div className="reels-right-rail">
+                      <div className="reels-rail-item">
+                        <button
+                          type="button"
+                          className="reels-rail-btn"
+                          onClick={() => handleToggleLike(reel)}
+                          aria-label="Like reel"
+                        >
+                          {reel.has_liked ? (
+                            <FaHeart size={28} color="#EF4444" />
+                          ) : (
+                            <FiHeart size={28} color="#FFFFFF" />
+                          )}
+                        </button>
+                        <button
+                          type="button"
+                          className="reels-rail-count"
+                          onClick={() => setLikersPostId(reel.id)}
+                        >
+                          {formatCompactCount(reel.likes_count)}
+                        </button>
+                      </div>
+
+                      <div className="reels-rail-item">
+                        <button
+                          type="button"
+                          className="reels-rail-btn"
+                          onClick={() => setCommentsPostId(reel.id)}
+                          aria-label="Comments"
+                        >
+                          <FiMessageCircle size={28} color="#FFFFFF" />
+                        </button>
+                        <span className="reels-rail-count">
+                          {formatCompactCount(reel.comments_count)}
+                        </span>
+                      </div>
+
+                      <div className="reels-rail-item">
+                        <button
+                          type="button"
+                          className="reels-rail-btn"
+                          onClick={() => setSharePost(reel)}
+                          aria-label="Share reel"
+                        >
+                          <FiSend size={25} color="#FFFFFF" />
+                        </button>
+                        <span className="reels-rail-count">
+                          {Number(reel.shares_count) > 0
+                            ? formatCompactCount(reel.shares_count)
+                            : 'Share'}
+                        </span>
+                      </div>
+
+                      <div className="reels-rail-item">
+                        <button
+                          type="button"
+                          className="reels-rail-btn"
+                          onClick={() => navigate('/refer-and-earn')}
+                          aria-label="Gift and Refer"
+                        >
+                          <FiGift size={25} color="#FFFFFF" />
+                        </button>
+                        <span className="reels-rail-count">Gift</span>
+                      </div>
+
+                      <button
+                        type="button"
+                        className="reels-music-disc"
+                        onClick={() => setIsMuted((m) => !m)}
+                        aria-label={isMuted ? 'Unmute video' : 'Mute video'}
+                      >
+                        {isMuted ? <FiVolumeX size={18} /> : <FiMusic size={18} />}
+                      </button>
+                    </div>
+
+                    {/* Bottom Info & Progress */}
+                    <div className="reels-bottom-info">
+                      {reel.content && (
+                        <p
+                          className={`reels-caption ${isExpanded ? 'expanded' : ''}`}
+                          onClick={() =>
+                            setExpandedMap((prev) => ({ ...prev, [reel.id]: !prev[reel.id] }))
+                          }
+                        >
+                          {reel.content}
+                        </p>
+                      )}
+
+                      <div className="reels-tags-row">
+                        {hashtags.map((tag) => (
+                          <span key={tag} className="reels-tag-chip">
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+
+                      <div className="reels-audio-row">
+                        <div className="reels-audio-left">
+                          <span className="reels-audio-icon">
+                            <FiMusic size={13} />
+                          </span>
+                          <span className="reels-audio-pill">
+                            Original Audio - {reel.author_name || 'Fortaa'}
+                          </span>
+                        </div>
+                        {idx === 0 && displayedReels.length > 1 && (
+                          <span className="reels-swipe-hint">
+                            <FiChevronUp size={12} />
+                            <span>Swipe up for next reel</span>
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="reels-progress-track">
+                        <div
+                          className="reels-progress-fill"
+                          style={{
+                            width: `${Math.round((idx === activeIndex ? progress : 0) * 100)}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </article>
+                );
+              })
+            )}
+          </div>
+        </div>
+
+        {/* Keep Center + Button in Bottom Nav */}
+        <UserMobileBottomNav active="Reels" onPlusClick={() => setCreateOpen(true)} />
+
+        {/* ── Comments Bottom Sheet ── */}
+        {commentsPostId && (
+          <div className="reels-sheet-backdrop" onClick={() => setCommentsPostId(null)}>
+            <div className="reels-sheet-card" onClick={(e) => e.stopPropagation()}>
+              <div className="reels-sheet-head">
+                <h4>Comments</h4>
+                <button type="button" onClick={() => setCommentsPostId(null)}>
+                  <FiX size={18} />
+                </button>
+              </div>
+              <div className="reels-sheet-body">
+                <PostComments
+                  postId={commentsPostId}
+                  currentUser={storedUser}
+                  onCommentAdded={() => {
+                    setReels((prev) =>
+                      prev.map((r) =>
+                        r.id === commentsPostId
+                          ? { ...r, comments_count: (Number(r.comments_count) || 0) + 1 }
+                          : r
+                      )
+                    );
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ── Create Reel Video Modal (Triggered by + Button) ── */}
+        {createOpen && (
+          <div className="reels-sheet-backdrop" onClick={() => setCreateOpen(false)}>
+            <form
+              className="reels-create-modal"
+              onClick={(e) => e.stopPropagation()}
+              onSubmit={handlePublishReel}
+            >
+              <div className="reels-sheet-head">
+                <h4>Upload Fortaa Reel</h4>
+                <button type="button" onClick={() => setCreateOpen(false)}>
+                  <FiX size={18} />
+                </button>
+              </div>
+              <input
+                ref={videoInputRef}
+                type="file"
+                accept="video/*"
+                hidden
+                onChange={handlePickReelVideo}
+              />
+              {reelPreviewUrl ? (
+                <div className="reels-upload-preview">
+                  <video src={reelPreviewUrl} controls playsInline className="reels-upload-video" />
+                  <button
+                    type="button"
+                    className="reels-reselect-btn"
+                    onClick={() => videoInputRef.current?.click()}
+                  >
+                    Change Video
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="reels-pick-box"
+                  onClick={() => videoInputRef.current?.click()}
+                >
+                  <FiFilm size={28} color="#6220FE" />
+                  <span>Select Video for Reel (MP4 / MOV)</span>
+                </button>
+              )}
+              <textarea
+                rows={3}
+                className="reels-create-textarea"
+                placeholder="Write a catchy caption for your reel..."
+                value={reelCaption}
+                onChange={(e) => setReelCaption(e.target.value)}
+              />
+              <input
+                type="text"
+                className="reels-create-tags"
+                placeholder="#Fortaa #NetworkMarketing #Success"
+                value={reelTags}
+                onChange={(e) => setReelTags(e.target.value)}
+              />
+              <button
+                type="submit"
+                className="reels-publish-btn"
+                disabled={uploadingReel || !reelFile}
+              >
+                {uploadingReel ? 'Uploading Reel...' : 'Publish Reel'}
+              </button>
+            </form>
+          </div>
+        )}
+
+        <ShareModal
+          isOpen={Boolean(sharePost)}
+          onClose={() => setSharePost(null)}
+          post={sharePost}
+          currentUser={storedUser}
+          onShareSuccess={(postId) => {
+            setReels((prev) =>
+              prev.map((r) =>
+                r.id === postId ? { ...r, shares_count: (Number(r.shares_count) || 0) + 1 } : r
+              )
+            );
+          }}
+        />
+
+        <PostLikersModal
+          isOpen={Boolean(likersPostId)}
+          onClose={() => setLikersPostId(null)}
+          postId={likersPostId}
+          currentUserId={currentUserId}
+          followingIds={followingIds}
+          onToggleFollow={handleToggleFollow}
+          onUserClick={(u) => {
+            setLikersPostId(null);
+            if (u?.id) navigate(`/leader/${u.id}`);
+          }}
+        />
+
+        <PostActionMenu
+          isOpen={Boolean(actionMenuPost)}
+          onClose={() => setActionMenuPost(null)}
+          post={actionMenuPost}
+          currentUserId={currentUserId}
+          isFollowed={actionMenuPost ? getFollowState(actionMenuPost.author_id || actionMenuPost.user_id) === 'accepted' : false}
+          isPending={actionMenuPost ? getFollowState(actionMenuPost.author_id || actionMenuPost.user_id) === 'pending' : false}
+          onToggleFollow={(uid) => handleToggleFollow(uid)}
+          onAboutAccount={(p) => {
+            setActionMenuPost(null);
+            setAboutPost(p);
+          }}
+          onGoToPost={(p) => {
+            setActionMenuPost(null);
+            navigate(`/all-posts?post=${p.id}`);
+          }}
+          onShare={(p) => {
+            setActionMenuPost(null);
+            setSharePost(p);
+          }}
+          onDeletePost={(pid) => {
+            setActionMenuPost(null);
+            handleDeleteReel(pid);
+          }}
+        />
+
+        <AboutAccountModal
+          isOpen={Boolean(aboutPost)}
+          onClose={() => setAboutPost(null)}
+          post={aboutPost}
+        />
+      </div>
+    </>
+  );
+}

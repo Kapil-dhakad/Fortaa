@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { fetchStories } from '../../services/story.service';
 import { getSocket } from '../../services/socket.service';
 import CreateStoryModal from './CreateStoryModal';
@@ -10,7 +10,7 @@ export default function StoriesBar({
   currentUser = {},
   variant = 'mobile', // 'mobile' | 'desktop'
 }) {
-  const currentUserId = Number(currentUser?.id || 13);
+  const currentUserId = Number(currentUser?.id || 0);
 
   const [storyGroups, setStoryGroups] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -21,7 +21,7 @@ export default function StoriesBar({
   const [activeGroupIndex, setActiveGroupIndex] = useState(0);
 
   // Load active stories from backend
-  const loadActiveStories = async (silent = false) => {
+  const loadActiveStories = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
       const groups = await fetchStories(currentUserId);
@@ -31,27 +31,35 @@ export default function StoriesBar({
     } finally {
       if (!silent) setLoading(false);
     }
-  };
+  }, [currentUserId]);
 
   useEffect(() => {
     loadActiveStories();
 
-    // Listen for real-time new stories via socket
+    // Listen for real-time story, follow, and privacy updates via socket & window event
     const s = getSocket();
-    const handleNewStory = () => {
+    const handleStoriesRefresh = () => {
       loadActiveStories(true);
     };
 
     if (s) {
-      s.on('new_story', handleNewStory);
+      s.on('new_story', handleStoriesRefresh);
+      s.on('follow_accepted', handleStoriesRefresh);
+      s.on('follow_updated', handleStoriesRefresh);
+      s.on('feed_privacy_updated', handleStoriesRefresh);
     }
+    window.addEventListener('fortaa_stories_refresh', handleStoriesRefresh);
 
     return () => {
       if (s) {
-        s.off('new_story', handleNewStory);
+        s.off('new_story', handleStoriesRefresh);
+        s.off('follow_accepted', handleStoriesRefresh);
+        s.off('follow_updated', handleStoriesRefresh);
+        s.off('feed_privacy_updated', handleStoriesRefresh);
       }
+      window.removeEventListener('fortaa_stories_refresh', handleStoriesRefresh);
     };
-  }, [currentUserId]);
+  }, [loadActiveStories]);
 
   // Check if current user has active stories
   const myGroupIndex = storyGroups.findIndex((g) => Number(g.userId) === Number(currentUserId));

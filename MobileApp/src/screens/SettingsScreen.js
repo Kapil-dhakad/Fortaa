@@ -528,7 +528,7 @@ export default function SettingsScreen({
                 <View style={styles.visibilityMeta}>
                   <Text style={styles.visibilityTitle}>Connections Only</Text>
                   <Text style={styles.visibilityDesc}>
-                    Only members you have accepted connections with can view your profile
+                    Only members you have accepted connections with can view your profile, posts, and stories
                   </Text>
                 </View>
                 <View style={[styles.radioCircle, profileVisibility === 'connections' && styles.radioCircleSelected]}>
@@ -551,9 +551,9 @@ export default function SettingsScreen({
                   <Feather name="lock" size={20} color="#5321E8" />
                 </View>
                 <View style={styles.visibilityMeta}>
-                  <Text style={styles.visibilityTitle}>Private</Text>
+                  <Text style={styles.visibilityTitle}>Private (Only Me)</Text>
                   <Text style={styles.visibilityDesc}>
-                    Hide your profile from leader directory and public search
+                    Only you and your accepted connections can view your profile, posts, and stories
                   </Text>
                 </View>
                 <View style={[styles.radioCircle, profileVisibility === 'private' && styles.radioCircleSelected]}>

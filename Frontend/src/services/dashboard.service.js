@@ -32,7 +32,7 @@ export async function fetchDashboardOverview(email = '') {
   }
 }
 
-export async function fetchPosts(userId = null, filter = '', currentUserId = null) {
+export async function fetchPosts(userId = null, filter = '', currentUserId = null, extraParams = {}) {
   try {
     let activeRequesterId = currentUserId;
     if (!activeRequesterId) {
@@ -45,6 +45,11 @@ export async function fetchPosts(userId = null, filter = '', currentUserId = nul
     if (userId) params.append('userId', userId);
     if (filter) params.append('filter', filter);
     if (activeRequesterId) params.append('currentUserId', activeRequesterId);
+    if (extraParams && typeof extraParams === 'object') {
+      Object.entries(extraParams).forEach(([k, v]) => {
+        if (v !== undefined && v !== null && v !== '') params.append(k, String(v));
+      });
+    }
     const queryString = params.toString() ? `?${params.toString()}` : '';
 
     const res = await fetch(`${BASE_URL}/posts${queryString}`);

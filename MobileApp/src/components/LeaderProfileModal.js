@@ -393,7 +393,7 @@ export default function LeaderProfileModal({
   const postsCount = userPosts.length || profile?.posts_count || 0;
 
   const isOwnProfile = currentUser?.id && String(currentUser.id) === String(leaderId);
-  const isPrivate = profile?.profile_visibility === 'private';
+  const isPrivate = (profile?.profile_visibility || 'public') !== 'public';
   const canViewContent = isOwnProfile || !isPrivate || followStatus === 'accepted';
 
   const joinedDateText = profile?.created_at

@@ -165,27 +165,42 @@ async function getDashboardOverview(req, res) {
   }
 }
 
-// 2. Get Posts (Personalized Feed / Following / Mine)
+// 2. Get Posts (Personalized Feed / Following / Mine / Reels)
 async function getPosts(req, res) {
   try {
-    const userId = parseInt(req.query.userId || req.userId, 10);
-    const requesterId = parseInt(req.query.currentUserId || req.userId, 10) || userId || 0;
-    const filter = req.query.filter; // 'mine', 'following', 'all'
+    const userId = parseInt(req.query.userId, 10) || 0;
+    const filter = String(req.query.filter || '').trim().toLowerCase(); // 'mine', 'following', 'reels', 'all'
+    const tab = String(req.query.tab || 'for_you').trim().toLowerCase(); // 'for_you', 'following', 'trending', 'leaders'
+    const requesterId =
+      parseInt(req.query.currentUserId || req.userId || 0, 10) ||
+      (filter !== 'mine' && filter !== 'my' ? userId : 0);
 
     if (db.isDBConnected()) {
-      const activeUserId = requesterId || userId || 0;
-      let queryStr = `
+      const activeUserId = requesterId || 0;
+      const authorJoinClause = `LEFT JOIN users author_u ON author_u.id = COALESCE(p.user_id, (SELECT u2.id FROM users u2 WHERE LOWER(TRIM(u2.name)) = LOWER(TRIM(p.author_name)) ORDER BY u2.id ASC LIMIT 1))`;
+      const buildSelectClause = (viewerIdx) => `
         SELECT p.*,
+               COALESCE(p.user_id, author_u.id) AS author_id,
                COALESCE(author_u.avatar_url, p.author_avatar) AS author_avatar,
                COALESCE(author_u.name, p.author_name) AS author_name,
+               COALESCE(author_u.username, '') AS author_username,
                COALESCE(author_u.designation, p.author_role) AS author_role,
-               COALESCE((SELECT TRUE FROM post_likes pl WHERE pl.post_id = p.id AND pl.user_id = $1 LIMIT 1), FALSE) AS has_liked,
+               LOWER(TRIM(COALESCE(author_u.profile_visibility, 'public'))) AS author_profile_visibility,
+               COALESCE(
+                 (SELECT COALESCE(f2.status, 'accepted')
+                  FROM follows f2
+                  WHERE f2.follower_id = $${viewerIdx}
+                    AND f2.following_id = COALESCE(p.user_id, author_u.id)
+                  LIMIT 1),
+                 'none'
+               ) AS author_follow_status,
+               COALESCE((SELECT TRUE FROM post_likes pl WHERE pl.post_id = p.id AND pl.user_id = $${viewerIdx} LIMIT 1), FALSE) AS has_liked,
                (
                  SELECT u.name
                  FROM post_likes pl
                  JOIN users u ON u.id = pl.user_id
                  WHERE pl.post_id = p.id
-                 ORDER BY (pl.user_id != $1) DESC, pl.id DESC
+                 ORDER BY (pl.user_id != $${viewerIdx}) DESC, pl.id DESC
                  LIMIT 1
                ) AS latest_liker_name,
                (
@@ -193,32 +208,46 @@ async function getPosts(req, res) {
                  FROM post_likes pl
                  JOIN users u ON u.id = pl.user_id
                  WHERE pl.post_id = p.id
-                 ORDER BY (pl.user_id != $1) DESC, pl.id DESC
+                 ORDER BY (pl.user_id != $${viewerIdx}) DESC, pl.id DESC
                  LIMIT 1
                ) AS latest_liker_avatar
         FROM posts p
-        LEFT JOIN users author_u ON (author_u.id = p.user_id OR (p.user_id IS NULL AND author_u.name = p.author_name))
-        ORDER BY p.created_at DESC
+        ${authorJoinClause}
       `;
+      const privacyVisibilityCondition = `
+        (
+          LOWER(TRIM(COALESCE(author_u.profile_visibility, 'public'))) = 'public'
+          OR ($1 > 0 AND COALESCE(p.user_id, author_u.id) = $1)
+          OR (
+            $1 > 0
+            AND COALESCE(p.user_id, author_u.id) IN (
+              SELECT following_id FROM follows
+              WHERE follower_id = $1 AND (status = 'accepted' OR status IS NULL)
+            )
+          )
+        )
+      `;
+      let queryStr = '';
       let params = [activeUserId];
 
       if ((filter === 'mine' || filter === 'my') && userId) {
-        // If viewing someone else's posts, check if their profile is private
-        if (activeUserId && activeUserId !== userId) {
+        // If viewing someone else's posts, enforce target profile visibility
+        if (!activeUserId || activeUserId !== userId) {
           const userPrivRes = await db.query(
-            "SELECT COALESCE(profile_visibility, 'public') AS profile_visibility FROM users WHERE id = $1",
+            "SELECT LOWER(TRIM(COALESCE(profile_visibility, 'public'))) AS profile_visibility FROM users WHERE id = $1",
             [userId]
           );
           if (userPrivRes.rows.length > 0) {
-            const vis = userPrivRes.rows[0].profile_visibility;
+            const vis = userPrivRes.rows[0].profile_visibility || 'public';
             if (vis !== 'public') {
-              // Check if requester follows this target with accepted status
+              if (!activeUserId) {
+                return res.status(200).json({ success: true, posts: [] });
+              }
               const followCheck = await db.query(
-                "SELECT 1 FROM follows WHERE follower_id = $1 AND following_id = $2 AND status = 'accepted'",
+                "SELECT 1 FROM follows WHERE follower_id = $1 AND following_id = $2 AND (status = 'accepted' OR status IS NULL) LIMIT 1",
                 [activeUserId, userId]
               );
               if (followCheck.rows.length === 0) {
-                // Not following private account: hide posts
                 return res.status(200).json({ success: true, posts: [] });
               }
             }
@@ -226,98 +255,75 @@ async function getPosts(req, res) {
         }
 
         queryStr = `
-          SELECT p.*,
-                 COALESCE(author_u.avatar_url, p.author_avatar) AS author_avatar,
-                 COALESCE(author_u.name, p.author_name) AS author_name,
-                 COALESCE(author_u.designation, p.author_role) AS author_role,
-                 COALESCE((SELECT TRUE FROM post_likes pl WHERE pl.post_id = p.id AND pl.user_id = $1 LIMIT 1), FALSE) AS has_liked,
-                 (
-                   SELECT u.name
-                   FROM post_likes pl
-                   JOIN users u ON u.id = pl.user_id
-                   WHERE pl.post_id = p.id
-                   ORDER BY (pl.user_id != $1) DESC, pl.id DESC
-                   LIMIT 1
-                 ) AS latest_liker_name,
-                 (
-                   SELECT u.avatar_url
-                   FROM post_likes pl
-                   JOIN users u ON u.id = pl.user_id
-                   WHERE pl.post_id = p.id
-                   ORDER BY (pl.user_id != $1) DESC, pl.id DESC
-                   LIMIT 1
-                 ) AS latest_liker_avatar
-          FROM posts p
-          LEFT JOIN users author_u ON (author_u.id = p.user_id OR (p.user_id IS NULL AND author_u.name = p.author_name))
-          WHERE p.user_id = $1 AND p.group_id IS NULL
+          ${buildSelectClause(2)}
+          WHERE COALESCE(p.user_id, author_u.id) = $1 AND p.group_id IS NULL
           ORDER BY p.created_at DESC
         `;
-        params = [userId];
-      } else if (filter === 'following' && userId) {
+        params = [userId, activeUserId];
+      } else if (filter === 'following') {
+        const followingViewerId = activeUserId || userId || 0;
+        if (!followingViewerId) {
+          return res.status(200).json({ success: true, posts: [] });
+        }
         queryStr = `
-          SELECT p.*,
-                 COALESCE(author_u.avatar_url, p.author_avatar) AS author_avatar,
-                 COALESCE(author_u.name, p.author_name) AS author_name,
-                 COALESCE(author_u.designation, p.author_role) AS author_role,
-                 COALESCE((SELECT TRUE FROM post_likes pl WHERE pl.post_id = p.id AND pl.user_id = $1 LIMIT 1), FALSE) AS has_liked,
-                 (
-                   SELECT u.name
-                   FROM post_likes pl
-                   JOIN users u ON u.id = pl.user_id
-                   WHERE pl.post_id = p.id
-                   ORDER BY (pl.user_id != $1) DESC, pl.id DESC
-                   LIMIT 1
-                 ) AS latest_liker_name,
-                 (
-                   SELECT u.avatar_url
-                   FROM post_likes pl
-                   JOIN users u ON u.id = pl.user_id
-                   WHERE pl.post_id = p.id
-                   ORDER BY (pl.user_id != $1) DESC, pl.id DESC
-                   LIMIT 1
-                 ) AS latest_liker_avatar
-          FROM posts p
-          LEFT JOIN users author_u ON (author_u.id = p.user_id OR (p.user_id IS NULL AND author_u.name = p.author_name))
+          ${buildSelectClause(1)}
           WHERE p.group_id IS NULL
             AND (
-              p.user_id = $1 
-              OR p.user_id IN (SELECT following_id FROM follows WHERE follower_id = $1 AND status = 'accepted')
+              COALESCE(p.user_id, author_u.id) = $1
+              OR COALESCE(p.user_id, author_u.id) IN (
+                SELECT following_id FROM follows
+                WHERE follower_id = $1 AND (status = 'accepted' OR status IS NULL)
+              )
             )
           ORDER BY p.created_at DESC
         `;
-        params = [userId];
+        params = [followingViewerId];
+      } else if (filter === 'reels') {
+        if (tab === 'following') {
+          if (!activeUserId) {
+            return res.status(200).json({ success: true, posts: [] });
+          }
+          queryStr = `
+            ${buildSelectClause(1)}
+            WHERE p.group_id IS NULL
+              AND COALESCE(TRIM(p.video_url), '') <> ''
+              AND (
+                COALESCE(p.user_id, author_u.id) = $1
+                OR COALESCE(p.user_id, author_u.id) IN (
+                  SELECT following_id FROM follows
+                  WHERE follower_id = $1 AND (status = 'accepted' OR status IS NULL)
+                )
+              )
+            ORDER BY p.created_at DESC, p.id DESC
+          `;
+        } else {
+          let extraWhere = '';
+          let orderClause = 'ORDER BY p.created_at DESC, p.id DESC';
+          if (tab === 'trending') {
+            orderClause =
+              'ORDER BY (COALESCE(p.likes_count, 0) * 2 + COALESCE(p.comments_count, 0) * 3 + COALESCE(p.shares_count, 0) * 2) DESC, p.created_at DESC, p.id DESC';
+          } else if (tab === 'leaders') {
+            extraWhere =
+              "AND (LOWER(COALESCE(author_u.designation, p.author_role, author_u.account_type, '')) LIKE '%leader%' OR LOWER(COALESCE(author_u.account_type, '')) LIKE '%business%')";
+            orderClause =
+              'ORDER BY COALESCE(p.likes_count, 0) DESC, p.created_at DESC, p.id DESC';
+          }
+          queryStr = `
+            ${buildSelectClause(1)}
+            WHERE p.group_id IS NULL
+              AND COALESCE(TRIM(p.video_url), '') <> ''
+              AND ${privacyVisibilityCondition}
+              ${extraWhere}
+            ${orderClause}
+          `;
+        }
+        params = [activeUserId];
       } else {
-        // Main community feed: show public community posts, user's own posts, or posts from followed private accounts
+        // Main community feed: show public posts, user's own posts, or posts from accepted connections
         queryStr = `
-          SELECT p.*,
-                 COALESCE(author_u.avatar_url, p.author_avatar) AS author_avatar,
-                 COALESCE(author_u.name, p.author_name) AS author_name,
-                 COALESCE(author_u.designation, p.author_role) AS author_role,
-                 COALESCE((SELECT TRUE FROM post_likes pl WHERE pl.post_id = p.id AND pl.user_id = $1 LIMIT 1), FALSE) AS has_liked,
-                 (
-                   SELECT u.name
-                   FROM post_likes pl
-                   JOIN users u ON u.id = pl.user_id
-                   WHERE pl.post_id = p.id
-                   ORDER BY (pl.user_id != $1) DESC, pl.id DESC
-                   LIMIT 1
-                 ) AS latest_liker_name,
-                 (
-                   SELECT u.avatar_url
-                   FROM post_likes pl
-                   JOIN users u ON u.id = pl.user_id
-                   WHERE pl.post_id = p.id
-                   ORDER BY (pl.user_id != $1) DESC, pl.id DESC
-                   LIMIT 1
-                 ) AS latest_liker_avatar
-          FROM posts p
-          LEFT JOIN users author_u ON (author_u.id = p.user_id OR (p.user_id IS NULL AND author_u.name = p.author_name))
+          ${buildSelectClause(1)}
           WHERE p.group_id IS NULL
-            AND (
-              p.user_id IN (SELECT id FROM users WHERE COALESCE(profile_visibility, 'public') = 'public')
-              OR p.user_id = $1
-              OR p.user_id IN (SELECT following_id FROM follows WHERE follower_id = $1 AND status = 'accepted')
-            )
+            AND ${privacyVisibilityCondition}
           ORDER BY p.created_at DESC
         `;
         params = [activeUserId];

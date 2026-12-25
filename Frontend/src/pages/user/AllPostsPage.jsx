@@ -53,7 +53,7 @@ export default function AllPostsPage() {
 
         const [fData, livePosts] = await Promise.all([
           fetchFollowingIds(currentId),
-          fetchPosts(currentId),
+          fetchPosts(currentId, '', currentId),
         ]);
         const ids = Array.isArray(fData?.followingIds) 
           ? fData.followingIds 
@@ -128,7 +128,7 @@ export default function AllPostsPage() {
         setFollowingIds((prev) => (Array.isArray(prev) ? prev.filter((id) => Number(id) !== Number(targetUserId)) : []));
         toast(`Unfollowed ${targetName}`);
       }
-      const updated = await fetchPosts(profileId);
+      const updated = await fetchPosts(profileId, '', profileId);
       if (Array.isArray(updated)) setPosts(updated);
     }
   };

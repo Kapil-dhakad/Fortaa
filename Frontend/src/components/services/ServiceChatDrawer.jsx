@@ -61,11 +61,41 @@ export default function ServiceChatDrawer({
   const [text, setText] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [peerTyping, setPeerTyping] = useState(false);
+  const [viewportBox, setViewportBox] = useState(null);
 
   const messagesEndRef = useRef(null);
+  const composerRef = useRef(null);
   const typingTimerRef = useRef(null);
   const activeConvIdRef = useRef(null);
   const onUnreadChangeRef = useRef(onUnreadChange);
+
+  useEffect(() => {
+    if (!isOpen || embedded || typeof window === 'undefined' || !window.visualViewport) {
+      return undefined;
+    }
+
+    const vv = window.visualViewport;
+    const syncViewport = () => {
+      if (window.innerWidth > 768) {
+        setViewportBox(null);
+        return;
+      }
+      setViewportBox({
+        height: Math.max(260, Math.round(vv.height)),
+        top: Math.max(0, Math.round(vv.offsetTop)),
+      });
+    };
+
+    syncViewport();
+    vv.addEventListener('resize', syncViewport);
+    vv.addEventListener('scroll', syncViewport);
+    window.addEventListener('resize', syncViewport);
+    return () => {
+      vv.removeEventListener('resize', syncViewport);
+      vv.removeEventListener('scroll', syncViewport);
+      window.removeEventListener('resize', syncViewport);
+    };
+  }, [isOpen, embedded]);
 
   useEffect(() => {
     activeConvIdRef.current = activeConversation?.id || null;
@@ -572,6 +602,7 @@ export default function ServiceChatDrawer({
               )}
 
               <form
+                ref={composerRef}
                 className="srv-chat-composer"
                 onSubmit={(e) => {
                   e.preventDefault();
@@ -583,6 +614,13 @@ export default function ServiceChatDrawer({
                   placeholder={`Message ${activeConversation.peer_name}...`}
                   value={text}
                   onChange={(e) => handleInputChange(e.target.value)}
+                  onFocus={() => {
+                    scrollToBottom();
+                    setTimeout(() => {
+                      composerRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
+                      scrollToBottom();
+                    }, 180);
+                  }}
                 />
                 <button
                   type="submit"
@@ -602,8 +640,18 @@ export default function ServiceChatDrawer({
 
   if (embedded) return shellContent;
 
+  const activeViewportBox = isOpen && !embedded ? viewportBox : null;
+
   return (
-    <div className="srv-chat-backdrop" onClick={onClose}>
+    <div
+      className="srv-chat-backdrop"
+      style={
+        activeViewportBox
+          ? { top: `${activeViewportBox.top}px`, height: `${activeViewportBox.height}px`, bottom: 'auto' }
+          : undefined
+      }
+      onClick={onClose}
+    >
       {shellContent}
     </div>
   );

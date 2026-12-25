@@ -29,6 +29,7 @@ function LazyScreen({ loader, ...props }) {
 }
 
 const loadLeadersScreen = () => require('./src/screens/LeadersScreen');
+const loadReelsScreen = () => require('./src/screens/ReelsScreen');
 const loadOpportunityScreen = () => require('./src/screens/OpportunityScreen');
 const loadMessagesScreen = () => require('./src/screens/MessagesScreen');
 const loadProfileScreen = () => require('./src/screens/ProfileScreen');
@@ -264,6 +265,7 @@ export default function App() {
   const handleSelectMenuItem = (key) => {
     setMenuSheetOpen(false);
     if (key === 'home') setActiveTab('home');
+    else if (key === 'reels') setActiveTab('reels');
     else if (key === 'profile') setActiveTab('profile');
     else if (key === 'leaders') setActiveTab('network');
     else if (key === 'services') setActiveTab('services');
@@ -372,6 +374,21 @@ export default function App() {
                 onNavigateToSettings={() => setActiveTab('settings')}
                 onNavigateToRefer={() => setActiveTab('refer')}
                 onLogout={handleLogout}
+              />
+            )}
+
+            {/* Screen 1.5: Instagram-Style Vertical Reels */}
+            {activeTab === 'reels' && (
+              <LazyScreen
+                loader={loadReelsScreen}
+                user={user}
+                feedRefreshKey={feedRefreshKey}
+                unreadNotificationCount={unreadCounts.notificationCount}
+                onCreateReel={() => setCreatePostModalOpen(true)}
+                onNavigateToNotifications={() => setActiveTab('notifications')}
+                onNavigateToProfile={() => setActiveTab('profile')}
+                onNavigateToMessages={handleOpenChatWithLeader}
+                onNavigateToRefer={() => setActiveTab('refer')}
               />
             )}
 
@@ -675,7 +692,9 @@ export default function App() {
               user={user}
               onPostCreated={(post) => {
                 setFeedRefreshKey((k) => k + 1);
-                setActiveTab('home');
+                if (!(activeTab === 'reels' && post?.video_url)) {
+                  setActiveTab('home');
+                }
                 const msg = post?.content ? 'Your post is now live in the network feed!' : 'Post published!';
                 if (Platform.OS === 'web' && typeof window !== 'undefined') {
                   window.alert(`Post Published 🎉\n${msg}`);

@@ -73,21 +73,21 @@ router.get('/overview', getDashboardOverview);
 router.get('/landing', getLandingOverview);
 
 // Posts
-router.get('/posts', getPosts);
-router.post('/posts', createPost);
-router.post('/posts/:id/vote', votePoll);
-router.post('/posts/:id/like', likePost);
-router.get('/posts/:id/likes', getPostLikers);
-router.put('/posts/:id', updatePost);
-router.delete('/posts/:id', deletePost);
+router.get('/posts', optionalAuth, getPosts);
+router.post('/posts', optionalAuth, createPost);
+router.post('/posts/:id/vote', optionalAuth, votePoll);
+router.post('/posts/:id/like', optionalAuth, likePost);
+router.get('/posts/:id/likes', optionalAuth, getPostLikers);
+router.put('/posts/:id', optionalAuth, updatePost);
+router.delete('/posts/:id', optionalAuth, deletePost);
 
 // Comments & Shares
-router.get('/posts/:id/comments', getPostComments);
-router.post('/posts/:id/comments', addPostComment);
-router.post('/comments/:id/like', likePostComment);
-router.delete('/comments/:id', deletePostComment);
-router.post('/posts/:id/share', sharePost);
-router.post('/posts/:id/report', reportPost);
+router.get('/posts/:id/comments', optionalAuth, getPostComments);
+router.post('/posts/:id/comments', optionalAuth, addPostComment);
+router.post('/comments/:id/like', optionalAuth, likePostComment);
+router.delete('/comments/:id', optionalAuth, deletePostComment);
+router.post('/posts/:id/share', optionalAuth, sharePost);
+router.post('/posts/:id/report', optionalAuth, reportPost);
 
 // Supporting Cards
 router.get('/trainers', getTrainers);

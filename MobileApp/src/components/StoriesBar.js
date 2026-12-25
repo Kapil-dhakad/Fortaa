@@ -101,6 +101,7 @@ export default function StoriesBar({
   onStoryModalOpenChange,
   onAuthorPress,
   onNavigateTab,
+  refreshKey = 0,
 }) {
   const insets = useSafeAreaInsets();
   const [storyGroups, setStoryGroups] = useState([]);
@@ -290,7 +291,7 @@ export default function StoriesBar({
 
   useEffect(() => {
     loadStories();
-  }, [user]);
+  }, [user?.id, user?.profile_visibility, refreshKey]);
 
   // Sync story viewer state to pause any background feed videos
   useEffect(() => {
@@ -1409,38 +1410,62 @@ export default function StoriesBar({
               data={viewersList}
               keyExtractor={(item, index) => item.id || item.viewer_id || String(index)}
               style={styles.viewersList}
-              renderItem={({ item }) => (
-                <View style={styles.viewerItemRow}>
-                  <View style={styles.viewerItemLeft}>
-                    {item.viewer_avatar || item.avatar_url ? (
-                      <Image
-                        source={{ uri: item.viewer_avatar || item.avatar_url }}
-                        style={styles.viewerItemAvatar}
-                      />
-                    ) : (
-                      <LinearGradient
-                        colors={['#DC3AEE', '#5321E8']}
-                        style={styles.viewerItemFallbackAvatar}
-                      >
-                        <Text style={styles.viewerItemInitial}>
-                          {(item.viewer_name || item.name || 'U')[0].toUpperCase()}
+              renderItem={({ item }) => {
+                let timeLabel = '';
+                if (item.viewed_at) {
+                  const diffMin = Math.max(0, Math.floor((Date.now() - new Date(item.viewed_at).getTime()) / 60000));
+                  if (diffMin < 1) timeLabel = 'Just now';
+                  else if (diffMin < 60) timeLabel = `${diffMin}m ago`;
+                  else if (diffMin < 1440) timeLabel = `${Math.floor(diffMin / 60)}h ago`;
+                  else timeLabel = `${Math.floor(diffMin / 1440)}d ago`;
+                }
+                return (
+                  <View style={styles.viewerItemRow}>
+                    <View style={styles.viewerItemLeft}>
+                      {item.viewer_avatar || item.avatar_url ? (
+                        <Image
+                          source={{ uri: item.viewer_avatar || item.avatar_url }}
+                          style={styles.viewerItemAvatar}
+                        />
+                      ) : (
+                        <LinearGradient
+                          colors={['#DC3AEE', '#5321E8']}
+                          style={styles.viewerItemFallbackAvatar}
+                        >
+                          <Text style={styles.viewerItemInitial}>
+                            {(item.viewer_name || item.name || 'U')[0].toUpperCase()}
+                          </Text>
+                        </LinearGradient>
+                      )}
+                      <View style={styles.viewerItemMeta}>
+                        <View style={styles.viewerNameRow}>
+                          <Text style={styles.viewerItemName} numberOfLines={1}>
+                            {item.viewer_name || item.name || 'Fortaa Leader'}
+                          </Text>
+                          {item.has_liked && (
+                            <View style={styles.viewerLikedPill}>
+                              <Ionicons name="heart" size={10} color="#EF4444" />
+                              <Text style={styles.viewerLikedPillText}>Liked</Text>
+                            </View>
+                          )}
+                        </View>
+                        <Text style={styles.viewerItemRole} numberOfLines={1}>
+                          {item.viewer_role || item.role || item.designation || 'Leader'}
                         </Text>
-                      </LinearGradient>
-                    )}
-                    <View style={styles.viewerItemMeta}>
-                      <Text style={styles.viewerItemName}>{item.viewer_name || item.name || 'Fortaa Leader'}</Text>
-                      <Text style={styles.viewerItemRole}>
-                        {item.viewer_role || item.role || item.designation || 'Leader'}
-                      </Text>
+                      </View>
+                    </View>
+
+                    <View style={styles.viewerItemRight}>
+                      {item.has_liked && (
+                        <Ionicons name="heart" size={16} color="#FF2D55" />
+                      )}
+                      {timeLabel ? (
+                        <Text style={styles.viewerTimeText}>{timeLabel}</Text>
+                      ) : null}
                     </View>
                   </View>
-
-                  {/* Red Heart if viewer liked this story */}
-                  {item.has_liked && (
-                    <Ionicons name="heart" size={18} color="#FF2D55" />
-                  )}
-                </View>
-              )}
+                );
+              }}
             />
           )}
         </View>
@@ -1793,11 +1818,11 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    height: '55%',
+    maxHeight: '58%',
     backgroundColor: '#FFFFFF',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingBottom: 20,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    paddingBottom: 14,
   },
   viewersDragHandle: {
     width: 36,
@@ -1806,7 +1831,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#CBD5E1',
     alignSelf: 'center',
     marginTop: 8,
-    marginBottom: 8,
+    marginBottom: 4,
   },
   viewersHeader: {
     flexDirection: 'row',
@@ -1823,7 +1848,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   viewersTitle: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
     color: '#0F172A',
   },
@@ -1843,7 +1868,7 @@ const styles = StyleSheet.create({
   viewersLoadingBox: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 40,
+    paddingVertical: 24,
     gap: 8,
   },
   viewersLoadingText: {
@@ -1853,12 +1878,12 @@ const styles = StyleSheet.create({
   noViewersBox: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 40,
+    paddingVertical: 24,
     paddingHorizontal: 30,
-    gap: 8,
+    gap: 6,
   },
   noViewersTitle: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
     color: '#1E1B4B',
   },
@@ -1869,7 +1894,8 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   viewersList: {
-    flex: 1,
+    flexGrow: 0,
+    flexShrink: 1,
     paddingHorizontal: 16,
   },
   viewerItemRow: {
@@ -1879,6 +1905,37 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderBottomWidth: 1,
     borderBottomColor: '#F8FAFC',
+    gap: 8,
+  },
+  viewerNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  viewerLikedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#FEE2E2',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  viewerLikedPillText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#EF4444',
+  },
+  viewerItemRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  viewerTimeText: {
+    fontSize: 11,
+    color: '#94A3B8',
+    fontWeight: '500',
   },
   viewerItemLeft: {
     flexDirection: 'row',

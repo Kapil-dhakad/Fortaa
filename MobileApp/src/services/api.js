@@ -380,13 +380,15 @@ export async function googleLoginApi({ credential, email, name, picture, account
 const DEFAULT_POST_VIDEO =
   'https://fortaa-media-storage.s3.ap-south-1.amazonaws.com/posts/1795602951922-wPjBD3E7r4SEZvNw911KuYXRm0LgX4fL8yEy.mp4';
 
-// 9. Fetch Real Posts Feed from Backend
-export async function fetchPostsApi({ userId, filter = 'all', currentUserId = null } = {}) {
+// 9. Fetch Real Posts Feed / Reels from Backend
+export async function fetchPostsApi({ userId, filter = 'all', currentUserId = null, tab = '' } = {}) {
   try {
     let url = `${BASE_URL}/api/dashboard/posts?filter=${filter}`;
     if (userId) url += `&userId=${userId}`;
-    const requesterId = currentUserId || userId;
+    const isMineFilter = filter === 'mine' || filter === 'my';
+    const requesterId = currentUserId || (!isMineFilter ? userId : 0);
     if (requesterId) url += `&currentUserId=${requesterId}`;
+    if (tab) url += `&tab=${encodeURIComponent(tab)}`;
     const res = await fetch(url);
     const data = await res.json();
     if (data.success && Array.isArray(data.posts)) {

@@ -2,11 +2,38 @@ const db = require('../db/db');
 const { getIO } = require('../socket/chat.socket');
 
 /**
+ * Check whether viewerId can view stories created by authorId
+ * based on author's profile_visibility ('public' | 'connections' | 'private')
+ * and accepted follow/connection relationships.
+ */
+async function canViewerAccessAuthorStories(viewerId, authorId) {
+  const numericAuthor = parseInt(authorId, 10) || 0;
+  const numericViewer = parseInt(viewerId, 10) || 0;
+  if (!numericAuthor) return false;
+  if (numericViewer && numericViewer === numericAuthor) return true;
+
+  const visRes = await db.query(
+    "SELECT LOWER(TRIM(COALESCE(profile_visibility, 'public'))) AS vis FROM users WHERE id = $1",
+    [numericAuthor]
+  );
+  if (visRes.rows.length === 0) return false;
+  const vis = visRes.rows[0].vis || 'public';
+  if (vis === 'public') return true;
+  if (!numericViewer) return false;
+
+  const followRes = await db.query(
+    "SELECT 1 FROM follows WHERE follower_id = $1 AND following_id = $2 AND (status = 'accepted' OR status IS NULL) LIMIT 1",
+    [numericViewer, numericAuthor]
+  );
+  return followRes.rows.length > 0;
+}
+
+/**
  * Get all active stories grouped by user (within 24 hours)
  */
 async function getActiveStories(req, res) {
   try {
-    const currentUserId = parseInt(req.query.userId || req.params.userId || 0, 10);
+    const currentUserId = parseInt(req.query.userId || req.params.userId || req.userId || 0, 10) || 0;
 
     const queryText = `
       SELECT s.id, s.user_id, s.media_type, s.media_url, s.text_content,
@@ -27,6 +54,19 @@ async function getActiveStories(req, res) {
       FROM stories s
       JOIN users u ON s.user_id = u.id
       WHERE s.expires_at > CURRENT_TIMESTAMP
+        AND (
+          LOWER(TRIM(COALESCE(u.profile_visibility, 'public'))) = 'public'
+          OR ($1 > 0 AND s.user_id = $1)
+          OR (
+            $1 > 0
+            AND EXISTS (
+              SELECT 1 FROM follows f
+              WHERE f.follower_id = $1
+                AND f.following_id = s.user_id
+                AND (f.status = 'accepted' OR f.status IS NULL)
+            )
+          )
+        )
       ORDER BY s.created_at ASC
     `;
 
@@ -157,12 +197,13 @@ async function createStory(req, res) {
 
     const newStory = result.rows[0];
 
-    // Fetch author details
+    // Fetch author details & privacy setting
     const userResult = await db.query(
-      `SELECT name, avatar_url, designation, company_brand FROM users WHERE id = $1`,
+      `SELECT name, avatar_url, designation, company_brand, LOWER(TRIM(COALESCE(profile_visibility, 'public'))) AS profile_visibility FROM users WHERE id = $1`,
       [parsedUserId]
     );
     const author = userResult.rows[0] || {};
+    const authorVisibility = author.profile_visibility || 'public';
 
     const fullStory = {
       ...newStory,
@@ -174,6 +215,28 @@ async function createStory(req, res) {
       views_count: 0,
       user_poll_vote: null,
     };
+
+    // Real-time socket broadcast (respecting profile_visibility)
+    try {
+      const io = req.app?.get('io') || getIO();
+      if (io) {
+        const storyEvent = { userId: parsedUserId, storyId: newStory.id };
+        if (authorVisibility === 'public') {
+          io.emit('new_story', storyEvent);
+        } else {
+          io.to(`room_${parsedUserId}`).emit('new_story', storyEvent);
+          const followersRes = await db.query(
+            "SELECT follower_id FROM follows WHERE following_id = $1 AND (status = 'accepted' OR status IS NULL)",
+            [parsedUserId]
+          );
+          for (const row of followersRes.rows) {
+            io.to(`room_${row.follower_id}`).emit('new_story', storyEvent);
+          }
+        }
+      }
+    } catch (sockErr) {
+      console.warn('Story socket broadcast warning:', sockErr.message);
+    }
 
     return res.status(201).json({
       success: true,
@@ -201,10 +264,18 @@ async function recordStoryView(req, res) {
       return res.status(400).json({ success: false, message: 'Invalid story ID or viewer ID' });
     }
 
-    // Do NOT record view if the viewer is the author of the story
+    // Do NOT record view if the viewer is the author of the story; verify access for private/connections stories
     const storyOwnerCheck = await db.query('SELECT user_id FROM stories WHERE id = $1', [storyId]);
-    if (storyOwnerCheck.rows.length > 0 && storyOwnerCheck.rows[0].user_id === viewerId) {
+    if (storyOwnerCheck.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Story not found' });
+    }
+    const ownerId = storyOwnerCheck.rows[0].user_id;
+    if (Number(ownerId) === Number(viewerId)) {
       return res.status(200).json({ success: true, message: 'Owner view not recorded' });
+    }
+    const canView = await canViewerAccessAuthorStories(viewerId, ownerId);
+    if (!canView) {
+      return res.status(403).json({ success: false, message: 'This story is visible to connections only' });
     }
 
     await db.query(
@@ -232,6 +303,15 @@ async function voteStoryPoll(req, res) {
 
     if (!storyId || !userId || !optionId) {
       return res.status(400).json({ success: false, message: 'storyId, userId, and optionId are required' });
+    }
+
+    const ownerRes = await db.query('SELECT user_id FROM stories WHERE id = $1', [storyId]);
+    if (ownerRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Story not found' });
+    }
+    const canVote = await canViewerAccessAuthorStories(userId, ownerRes.rows[0].user_id);
+    if (!canVote) {
+      return res.status(403).json({ success: false, message: 'This story is visible to connections only' });
     }
 
     // 1. Record vote in story_poll_votes
@@ -394,6 +474,15 @@ async function toggleStoryLike(req, res) {
       return res.status(400).json({ success: false, message: 'storyId and userId are required' });
     }
 
+    const likeOwnerRes = await db.query('SELECT user_id FROM stories WHERE id = $1', [storyId]);
+    if (likeOwnerRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Story not found' });
+    }
+    const canLike = await canViewerAccessAuthorStories(userId, likeOwnerRes.rows[0].user_id);
+    if (!canLike) {
+      return res.status(403).json({ success: false, message: 'This story is visible to connections only' });
+    }
+
     const check = await db.query(
       `SELECT id FROM story_likes WHERE story_id = $1 AND user_id = $2`,
       [storyId, userId]
@@ -534,6 +623,10 @@ async function replyToStory(req, res) {
 
     if (parseInt(author_id, 10) === senderId) {
       return res.status(400).json({ success: false, message: 'Cannot reply to your own story' });
+    }
+    const canReply = await canViewerAccessAuthorStories(senderId, author_id);
+    if (!canReply) {
+      return res.status(403).json({ success: false, message: 'This story is visible to connections only' });
     }
 
     const attachment = {
