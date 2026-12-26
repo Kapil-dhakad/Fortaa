@@ -85,6 +85,7 @@ async function getActiveStories(req, res) {
           userAvatar: story.author_avatar || null,
           userRole: story.author_role || 'Business Leader',
           hasUnviewed: false,
+          unviewedCount: 0,
           latestCreatedAt: story.created_at,
           stories: [],
         });
@@ -93,6 +94,7 @@ async function getActiveStories(req, res) {
       const group = groupsMap.get(uId);
       if (!story.is_viewed) {
         group.hasUnviewed = true;
+        group.unviewedCount += 1;
       }
       group.stories.push(story);
       group.latestCreatedAt = story.created_at;

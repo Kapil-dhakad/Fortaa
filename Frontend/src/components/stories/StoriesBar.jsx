@@ -92,6 +92,42 @@ export default function StoriesBar({
     setViewerOpen(true);
   };
 
+  // Optimistically mark story as viewed in place (no re-sort while viewer is open)
+  const handleStoryViewed = useCallback((storyId) => {
+    if (!storyId) return;
+    setStoryGroups((prev) =>
+      prev.map((g) => {
+        if (!g.stories?.some((s) => Number(s.id) === Number(storyId))) return g;
+        const updatedStories = g.stories.map((s) =>
+          Number(s.id) === Number(storyId) ? { ...s, is_viewed: true } : s
+        );
+        const unviewedCount = updatedStories.filter((s) => !s.is_viewed).length;
+        return {
+          ...g,
+          stories: updatedStories,
+          hasUnviewed: unviewedCount > 0,
+          unviewedCount,
+        };
+      })
+    );
+  }, []);
+
+  const handleCloseViewer = useCallback(() => {
+    setViewerOpen(false);
+    // Re-sort so unviewed groups stay ahead of fully viewed groups
+    setStoryGroups((prev) => {
+      const next = [...prev];
+      next.sort((a, b) => {
+        if (Number(a.userId) === Number(currentUserId)) return -1;
+        if (Number(b.userId) === Number(currentUserId)) return 1;
+        if (a.hasUnviewed && !b.hasUnviewed) return -1;
+        if (!a.hasUnviewed && b.hasUnviewed) return 1;
+        return new Date(b.latestCreatedAt) - new Date(a.latestCreatedAt);
+      });
+      return next;
+    });
+  }, [currentUserId]);
+
   // Update poll state in local groups when voted
   const handlePollVoted = (storyId, newPollData, votedOptionId) => {
     setStoryGroups((prev) =>
@@ -150,7 +186,8 @@ export default function StoriesBar({
           // Skip my own story card since it's rendered first in Card 1
           if (Number(group.userId) === Number(currentUserId)) return null;
 
-          const isUnviewed = group.hasUnviewed;
+          const unviewedCount = (group.stories || []).filter((s) => !s.is_viewed).length;
+          const isUnviewed = unviewedCount > 0;
 
           return (
             <div
@@ -160,7 +197,7 @@ export default function StoriesBar({
               title={`View ${group.userName}'s story`}
             >
               <div className="sb-avatar-wrap">
-                <div className={`sb-ring-wrap ${isUnviewed ? 'ring-rainbow' : 'ring-muted'}`}>
+                <div className={`sb-ring-wrap ${isUnviewed ? 'ring-rainbow' : 'ring-viewed'}`}>
                   <img
                     src={group.userAvatar || userAvatarImg}
                     alt={group.userName}
@@ -173,8 +210,8 @@ export default function StoriesBar({
                     }}
                   />
                 </div>
-                {group.stories.length > 1 && (
-                  <span className="sb-count-badge">{group.stories.length}</span>
+                {unviewedCount > 0 && (
+                  <span className="sb-count-badge">{unviewedCount}</span>
                 )}
               </div>
               <span className="sb-card-name">{group.userName}</span>
@@ -194,10 +231,11 @@ export default function StoriesBar({
       {/* Story Viewer Modal */}
       <StoryViewerModal
         isOpen={viewerOpen}
-        onClose={() => setViewerOpen(false)}
+        onClose={handleCloseViewer}
         storyGroups={storyGroups}
         initialGroupIndex={activeGroupIndex}
         currentUserId={currentUserId}
+        onStoryViewed={handleStoryViewed}
         onStoryDeleted={handleStoryDeleted}
         onPollVoted={handlePollVoted}
       />

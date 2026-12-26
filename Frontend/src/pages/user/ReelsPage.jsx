@@ -203,6 +203,22 @@ export default function ReelsPage() {
   const [loading, setLoading] = useState(true);
   const [activeIndex, setActiveIndex] = useState(0);
   const [isMuted, setIsMuted] = useState(false);
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
+  const userMutedRef = useRef(false);
+
+  useEffect(() => {
+    if (!autoplayBlocked || typeof window === 'undefined') return;
+    const unlock = () => {
+      setAutoplayBlocked(false);
+      if (!userMutedRef.current) setIsMuted(false);
+    };
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, [autoplayBlocked]);
   const [downloadingReelId, setDownloadingReelId] = useState(null);
   const [progress, setProgress] = useState(0);
   const [expandedMap, setExpandedMap] = useState({});
@@ -569,7 +585,14 @@ export default function ReelsPage() {
         <button
           type="button"
           className="reels-music-disc"
-          onClick={() => setIsMuted((m) => !m)}
+          onClick={() =>
+            setIsMuted((m) => {
+              const next = !m;
+              userMutedRef.current = next;
+              if (next) setAutoplayBlocked(false);
+              return next;
+            })
+          }
           aria-label={isMuted ? 'Unmute video' : 'Mute video'}
         >
           {isMuted ? <FiVolumeX size={18} /> : <FiVolume2 size={18} />}
@@ -836,7 +859,10 @@ export default function ReelsPage() {
                         src={reel.video_url}
                         isActive={isActive}
                         isMuted={isMuted}
-                        onAutoplayMuted={() => setIsMuted(true)}
+                        onAutoplayMuted={() => {
+                          setIsMuted(true);
+                          if (!userMutedRef.current) setAutoplayBlocked(true);
+                        }}
                         suppressTapUntilRef={suppressTapUntilRef}
                         onDoubleTap={() => handleToggleLike(reel, true)}
                         onProgress={(ratio) => {
@@ -875,17 +901,13 @@ export default function ReelsPage() {
                           </span>
                         </div>
 
-                        {!isOwnReel && reelAuthorId > 0 && (
+                        {!isOwnReel && reelAuthorId > 0 && reelFollowState !== 'accepted' && (
                           <button
                             type="button"
                             className={`reels-follow-btn ${reelFollowState !== 'none' ? 'active' : ''}`}
                             onClick={() => handleToggleFollow(reelAuthorId)}
                           >
-                            {reelFollowState === 'accepted'
-                              ? 'Following'
-                              : reelFollowState === 'pending'
-                              ? 'Requested'
-                              : 'Follow'}
+                            {reelFollowState === 'pending' ? 'Requested' : 'Follow'}
                           </button>
                         )}
                       </div>

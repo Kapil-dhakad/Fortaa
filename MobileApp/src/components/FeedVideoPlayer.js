@@ -25,8 +25,8 @@ if (Platform.OS === 'web' && typeof window !== 'undefined') {
 const DEFAULT_S3_VIDEO =
   'https://fortaa-media-storage.s3.ap-south-1.amazonaws.com/posts/1795602951922-wPjBD3E7r4SEZvNw911KuYXRm0LgX4fL8yEy.mp4';
 
-// Module-level global mute state shared across all feed video players (Instagram behavior)
-let globalFeedMuted = true;
+// Module-level global mute state shared across all feed video players (default unmuted)
+let globalFeedMuted = false;
 const muteSubscribers = new Set();
 
 function setGlobalFeedMuted(nextMuted) {

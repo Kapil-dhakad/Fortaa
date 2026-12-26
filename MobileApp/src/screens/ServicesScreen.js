@@ -10,7 +10,6 @@ import {
   TextInput,
   Modal,
   Alert,
-  Share,
   ActivityIndicator,
   RefreshControl,
   Platform,
@@ -22,6 +21,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import UserHeader from '../components/UserHeader';
 import ServiceChatModal from '../components/ServiceChatModal';
+import FortaaShareModal from '../components/FortaaShareModal';
 import {
   getServiceProvidersApi,
   getServiceProviderDetailApi,
@@ -285,6 +285,7 @@ export default function ServicesScreen({
   const [provPortfolio, setProvPortfolio] = useState([]);
   const [provVisitors, setProvVisitors] = useState([]);
   const [provTab, setProvTab] = useState('About');
+  const [shareSheetItem, setShareSheetItem] = useState(null);
 
   // Edit Provider Profile State
   const [editProvOpen, setEditProvOpen] = useState(false);
@@ -1263,11 +1264,25 @@ export default function ServicesScreen({
                   <TouchableOpacity
                     style={styles.provShareBtn}
                     activeOpacity={0.85}
-                    onPress={() =>
-                      Share.share({
-                        message: `Check out ${selectedProv.name} (${selectedProv.specialization}) on FORTAA!`,
-                      })
-                    }
+                    onPress={() => {
+                      const path = `/services/${selectedProv.id}`;
+                      const url = `https://fortaa.com${path}`;
+                      setShareSheetItem({
+                        kind: 'service',
+                        sheetTitle: 'Share Service Profile',
+                        badgeName: 'Shared Service',
+                        entityId: selectedProv.id,
+                        title: `${selectedProv.name} (${selectedProv.specialization || 'Service'})`,
+                        mediaUrl: selectedProv.avatar_url || null,
+                        mediaType: 'image',
+                        authorName: selectedProv.name || 'Service Provider',
+                        authorAvatar: selectedProv.avatar_url || null,
+                        caption: selectedProv.specialization || selectedProv.city || 'Fortaa Services',
+                        path,
+                        url,
+                        shareText: `Check out ${selectedProv.name} (${selectedProv.specialization || 'Service Provider'}) on FORTAA!\n\n${url}`,
+                      });
+                    }}
                   >
                     <Feather name="share-2" size={15} color="#6D28D9" />
                     <Text style={styles.provShareBtnText}>Share</Text>
@@ -2077,6 +2092,13 @@ export default function ServicesScreen({
                 </View>
               </View>
             )}
+
+            <FortaaShareModal
+              visible={Boolean(shareSheetItem)}
+              onClose={() => setShareSheetItem(null)}
+              currentUser={user}
+              shareItem={shareSheetItem}
+            />
           </View>
         )}
       </Modal>

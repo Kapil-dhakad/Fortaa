@@ -462,6 +462,22 @@ export default function App() {
                   setIsInsideChat(false);
                   setActiveTab('reels');
                 }}
+                onOpenSharedItem={(att) => {
+                  setIsInsideChat(false);
+                  const kind = att?.shareKind;
+                  if (kind === 'profile') {
+                    setActiveTab('network');
+                  } else if (kind === 'service') {
+                    setActiveTab('services');
+                  } else if (kind === 'opportunity') {
+                    setActiveTab('opportunity');
+                  } else if (kind === 'post' && att?.mediaType !== 'video') {
+                    setActiveTab('home');
+                  } else {
+                    setSharedReelIdToOpen(att?.postId || null);
+                    setActiveTab('reels');
+                  }
+                }}
               />
             )}
 

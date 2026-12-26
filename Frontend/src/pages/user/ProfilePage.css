@@ -1139,11 +1139,10 @@
 }
 
 .prof-post-tags {
-  font-family: 'Inter', sans-serif;
-  font-size: 15px;
-  font-weight: 500;
-  color: #5A2CE4;
-  margin: 2px 0 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 12px;
 }
 
 .prof-post-media-box {

@@ -65,22 +65,31 @@
   display: block !important;
 }
 
-/* Active Rainbow Gradient Ring for Unread Stories */
+/* Active Instagram Rainbow Gradient Ring for Unseen Stories */
 .sb-ring-wrap {
-  padding: 2px !important;
+  padding: 2.5px !important;
   border-radius: 50% !important;
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
+  transition: background 0.25s ease, box-shadow 0.25s ease !important;
 }
 
 .ring-rainbow {
-  background: linear-gradient(45deg, #F59E0B, #EC4899, #8B5CF6, #3B82F6) !important;
-  box-shadow: 0 0 8px rgba(236, 72, 153, 0.4) !important;
+  background: linear-gradient(45deg, #FEDA75 0%, #FA7E1E 25%, #D62976 50%, #962FBF 75%, #4F5BD5 100%) !important;
+  box-shadow: 0 0 10px rgba(214, 41, 118, 0.48) !important;
 }
 
-.ring-muted {
-  background: rgba(255, 255, 255, 0.25) !important;
+.ring-muted,
+.ring-viewed {
+  padding: 1.5px !important;
+  background: rgba(255, 255, 255, 0.22) !important;
+  box-shadow: none !important;
+}
+
+.sb-ring-wrap .sb-avatar-img {
+  border: 2px solid #121342 !important;
+  box-sizing: border-box !important;
 }
 
 .sb-avatar-img.has-ring {

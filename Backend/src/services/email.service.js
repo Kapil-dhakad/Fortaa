@@ -178,12 +178,12 @@ async function sendWelcomeEmail(toEmail, userName) {
           <p>Discover, Easy and Grow</p>
         </div>
         <div class="body">
-          <p class="greeting">Welcome, ${displayName}! 🎉</p>
+          <p class="greeting">Welcome, ${displayName}!</p>
           <p class="text">
             Congratulations! You have successfully created your account on <strong>FORTAA</strong>.
           </p>
           <div class="highlight-box">
-            🚀 Your leadership journey starts today. Connect with top business mentors, grow your network, and unlock premium opportunities across India.
+            Your leadership journey starts today. Connect with top business mentors, grow your network, and unlock premium opportunities across India.
           </div>
           <p class="text">
             Log in to complete your profile, explore trending posts, and chat with fellow leaders.
@@ -207,7 +207,7 @@ async function sendWelcomeEmail(toEmail, userName) {
     from: senderAddress,
     replyTo: 'No-reply@fortaa.com',
     to: toEmail,
-    subject: `Welcome to FORTAA, ${displayName}! Your account is ready 🚀`,
+    subject: `Welcome to FORTAA, ${displayName}! Your account is ready`,
     text: `Hello ${displayName}, Welcome to FORTAA! Your account has been successfully created. Explore leadership opportunities and grow your network: https://fortaa.com`,
     html: htmlContent,
     attachments: getLogoAttachments(),
@@ -286,7 +286,7 @@ async function sendProfileViewEmail({ targetEmail, targetName, viewerName, viewe
           <p>Discover, Easy and Grow</p>
         </div>
         <div class="body">
-          <p class="greeting">Hello, ${targetDisplayName}! 👋</p>
+          <p class="greeting">Hello, ${targetDisplayName},</p>
           <p class="text">
             Someone recently visited your profile on <strong>FORTAA</strong>. Keep your network active and connect back!
           </p>
@@ -321,7 +321,7 @@ async function sendProfileViewEmail({ targetEmail, targetName, viewerName, viewe
     from: senderAddress,
     replyTo: 'No-reply@fortaa.com',
     to: targetEmail,
-    subject: `👀 ${vName} viewed your Fortaa profile`,
+    subject: `${vName} viewed your Fortaa profile`,
     text: `Hello ${targetDisplayName}, ${vName} (${vRole} at ${vCompany}) viewed your profile on Fortaa. Connect back: ${profileUrl}`,
     html: htmlContent,
     attachments: getLogoAttachments(),
@@ -399,7 +399,7 @@ async function sendMessageNotificationEmail({ receiverEmail, receiverName, sende
           <p>Discover, Easy and Grow</p>
         </div>
         <div class="body">
-          <p class="greeting">Hi, ${recDisplayName}! 💬</p>
+          <p class="greeting">Hi ${recDisplayName},</p>
           <p class="text">
             You received a new direct message while you were away:
           </p>
@@ -432,7 +432,7 @@ async function sendMessageNotificationEmail({ receiverEmail, receiverName, sende
     from: senderAddress,
     replyTo: 'No-reply@fortaa.com',
     to: receiverEmail,
-    subject: `💬 ${sName} sent you a message on Fortaa`,
+    subject: `${sName} sent you a message on Fortaa`,
     text: `Hello ${recDisplayName}, ${sName} sent you a message: "${messagePreview}". Reply here: ${chatUrl}`,
     html: htmlContent,
     attachments: getLogoAttachments(),

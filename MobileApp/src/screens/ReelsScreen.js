@@ -360,6 +360,22 @@ export default function ReelsScreen({
   const [containerHeight, setContainerHeight] = useState(Math.max(520, WINDOW_HEIGHT - 84));
   const [activeIndex, setActiveIndex] = useState(0);
   const [isMuted, setIsMuted] = useState(false);
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
+  const userMutedRef = useRef(false);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !autoplayBlocked || typeof window === 'undefined') return;
+    const unlock = () => {
+      setAutoplayBlocked(false);
+      if (!userMutedRef.current) setIsMuted(false);
+    };
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, [autoplayBlocked]);
   const [playbackProgress, setPlaybackProgress] = useState(0);
   const [expandedCaptions, setExpandedCaptions] = useState({});
   const wheelLockRef = useRef(0);
@@ -1027,7 +1043,10 @@ export default function ReelsScreen({
                     videoUrl={item.video_url}
                     isActive={isActive}
                     isMuted={isMuted}
-                    onAutoplayMuted={() => setIsMuted(true)}
+                    onAutoplayMuted={() => {
+                      setIsMuted(true);
+                      if (!userMutedRef.current) setAutoplayBlocked(true);
+                    }}
                     suppressPressUntilRef={suppressPressUntilRef}
                     onDoubleTap={() => handleToggleLike(item, true)}
                     onProgress={(ratio) => {
@@ -1102,7 +1121,14 @@ export default function ReelsScreen({
 
                   <TouchableOpacity
                     style={styles.musicDiscBtn}
-                    onPress={() => setIsMuted((m) => !m)}
+                    onPress={() =>
+                      setIsMuted((m) => {
+                        const next = !m;
+                        userMutedRef.current = next;
+                        if (next) setAutoplayBlocked(false);
+                        return next;
+                      })
+                    }
                     activeOpacity={0.85}
                   >
                     <Feather name={isMuted ? 'volume-x' : 'volume-2'} size={18} color="#FFFFFF" />
@@ -1139,7 +1165,7 @@ export default function ReelsScreen({
                       </Text>
                     </TouchableOpacity>
 
-                    {!isOwnItem && itemAuthorId > 0 && (
+                    {!isOwnItem && itemAuthorId > 0 && itemFollowStatus !== 'accepted' && (
                       <TouchableOpacity
                         style={[
                           styles.followPillBtn,
@@ -1149,11 +1175,7 @@ export default function ReelsScreen({
                         activeOpacity={0.8}
                       >
                         <Text style={styles.followPillText}>
-                          {itemFollowStatus === 'accepted'
-                            ? 'Following'
-                            : itemFollowStatus === 'pending'
-                            ? 'Requested'
-                            : 'Follow'}
+                          {itemFollowStatus === 'pending' ? 'Requested' : 'Follow'}
                         </Text>
                       </TouchableOpacity>
                     )}

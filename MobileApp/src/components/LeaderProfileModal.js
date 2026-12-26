@@ -9,7 +9,6 @@ import {
   ScrollView,
   ActivityIndicator,
   Alert,
-  Share,
   Linking,
   Platform,
   Dimensions,
@@ -19,6 +18,7 @@ import { getSafeBottomPadding } from '../utils/safeArea';
 import { Feather, Ionicons, FontAwesome5 } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import FullImageViewerModal from './FullImageViewerModal';
+import FortaaShareModal from './FortaaShareModal';
 import { resolveLeaderCoverUrl } from '../utils/leaderCover';
 import {
   fetchUserProfileApi,
@@ -135,6 +135,7 @@ export default function LeaderProfileModal({
   const [followingList, setFollowingList] = useState([]);
   const [loadingNetworkList, setLoadingNetworkList] = useState(false);
   const [fullAvatarOpen, setFullAvatarOpen] = useState(false);
+  const [shareSheetItem, setShareSheetItem] = useState(null);
 
   useEffect(() => {
     if (visible && leaderId) {
@@ -332,29 +333,50 @@ export default function LeaderProfileModal({
     }
   };
 
-  const handleShareProfile = async () => {
+  const handleShareProfile = () => {
     const shareUrl = `https://fortaa.com/leader/${leaderId}`;
-    try {
-      await Share.share({
-        message: `Check out ${displayName} on Fortaa: ${shareUrl}`,
-        url: shareUrl,
-        title: `${displayName} on Fortaa`,
-      });
-    } catch (e) {}
+    setShareSheetItem({
+      kind: 'profile',
+      sheetTitle: 'Share Leader Profile',
+      badgeName: 'Shared Profile',
+      title: `${displayName} on Fortaa`,
+      entityId: leaderId,
+      mediaUrl: displayAvatar || null,
+      mediaType: 'image',
+      authorName: displayName,
+      authorAvatar: displayAvatar || null,
+      caption: `${displayRole}${displayCompany ? ` • ${displayCompany}` : ''}`,
+      path: `/leader/${leaderId}`,
+      url: shareUrl,
+      shareText: `Check out ${displayName} (${displayRole}) on Fortaa!\n\n${shareUrl}`,
+    });
   };
 
-  const handleSharePost = async (post) => {
-    try {
-      if (currentUser?.id) {
-        await sharePostApi(post.id, currentUser.id).catch(() => {});
-      }
-      const postUrl = `https://fortaa.com/post/${post.id}`;
-      await Share.share({
-        message: `${post.content ? post.content.substring(0, 100) + '... ' : ''}${postUrl}`,
-        url: postUrl,
-        title: `Post by ${displayName}`,
-      });
-    } catch (e) {}
+  const handleSharePost = (post) => {
+    const isVid = Boolean(post?.video_url);
+    const postPath = isVid ? `/reels?post=${post.id}` : `/all-posts?post=${post.id}`;
+    const postUrl = `https://fortaa.com${postPath}`;
+    setShareSheetItem({
+      kind: isVid ? 'reel' : 'post',
+      sheetTitle: isVid ? 'Share Reel' : 'Share Post',
+      badgeName: isVid ? 'Shared Reel' : 'Shared Post',
+      postId: post.id,
+      entityId: post.id,
+      title: `Post by ${displayName}`,
+      mediaUrl: post.video_url || post.image_url || null,
+      mediaType: isVid ? 'video' : post.image_url ? 'image' : 'text',
+      authorName: displayName,
+      authorAvatar: displayAvatar || null,
+      caption: post.content || '',
+      path: postPath,
+      url: postUrl,
+      shareText: `${post.content ? `${post.content.substring(0, 100)}\n\n` : ''}${postUrl}`,
+      onPostTracked: () => {
+        if (currentUser?.id) {
+          sharePostApi(post.id, currentUser.id).catch(() => {});
+        }
+      },
+    });
   };
 
   const handleOpenWebsite = (url) => {
@@ -447,13 +469,6 @@ export default function LeaderProfileModal({
                   <View style={styles.navRightRow}>
                     <TouchableOpacity style={styles.navCircleBtn} onPress={handleShareProfile} activeOpacity={0.85}>
                       <Feather name="share-2" size={17} color="#1E293B" />
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={styles.navCircleBtn}
-                      onPress={() => Alert.alert(displayName, `${displayRole}\n${displayCompany}`)}
-                      activeOpacity={0.85}
-                    >
-                      <Feather name="more-vertical" size={17} color="#1E293B" />
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -1021,6 +1036,14 @@ export default function LeaderProfileModal({
             imageUri={displayAvatar}
             title={displayName}
             onClose={() => setFullAvatarOpen(false)}
+          />
+
+          <FortaaShareModal
+            visible={Boolean(shareSheetItem)}
+            onClose={() => setShareSheetItem(null)}
+            currentUser={currentUser}
+            shareItem={shareSheetItem}
+            onSharedSuccess={() => shareSheetItem?.onPostTracked?.()}
           />
         </View>
       </SafeAreaView>

@@ -111,7 +111,7 @@ export default function StoriesBar({
   const [activeGroupIndex, setActiveGroupIndex] = useState(null);
   const [activeStoryIndex, setActiveStoryIndex] = useState(0);
   const [isLiked, setIsLiked] = useState(false);
-  const [isStoryMuted, setIsStoryMuted] = useState(Platform.OS === 'web');
+  const [isStoryMuted, setIsStoryMuted] = useState(false);
   const [replyText, setReplyText] = useState('');
   const [showHeartBurst, setShowHeartBurst] = useState(false);
 
@@ -310,11 +310,14 @@ export default function StoriesBar({
     }
   }, [activeGroupIndex, activeStoryAd, onStoryModalOpenChange]);
 
-  // Handle Opening a Story Group
+  // Handle Opening a Story Group (starts at first unseen story like Instagram)
   const handleOpenGroup = (index) => {
+    const targetGrp = storyGroups[index];
+    const firstUnviewedIdx = targetGrp?.stories?.findIndex((s) => !s.is_viewed);
+    const startIdx = firstUnviewedIdx !== undefined && firstUnviewedIdx >= 0 ? firstUnviewedIdx : 0;
     setActiveGroupIndex(index);
-    setActiveStoryIndex(0);
-    startStoryProgress(index, 0);
+    setActiveStoryIndex(startIdx);
+    startStoryProgress(index, startIdx);
   };
 
   const startStoryProgress = (grpIdx, stIdx, startFrom = 0) => {
@@ -327,6 +330,23 @@ export default function StoriesBar({
     if (currentStory && user?.id && startFrom === 0) {
       recordStoryViewApi(currentStory.id, user.id);
       setIsLiked(!!currentStory.is_liked);
+      if (Number(currentStory.user_id) !== Number(user.id) && !currentStory.is_viewed) {
+        setStoryGroups((prev) =>
+          prev.map((g) => {
+            if (!g.stories?.some((s) => Number(s.id) === Number(currentStory.id))) return g;
+            const updatedStories = g.stories.map((s) =>
+              Number(s.id) === Number(currentStory.id) ? { ...s, is_viewed: true } : s
+            );
+            const unviewedCount = updatedStories.filter((s) => !s.is_viewed).length;
+            return {
+              ...g,
+              stories: updatedStories,
+              hasUnviewed: unviewedCount > 0,
+              unviewedCount,
+            };
+          })
+        );
+      }
     }
 
     const isVideoStory =
@@ -525,6 +545,18 @@ export default function StoriesBar({
     setActiveStoryIndex(0);
     setShowDeletePopover(false);
     setShowViewersSheet(false);
+    setStoryGroups((prev) => {
+      const next = [...prev];
+      const selfId = Number(user?.id || 0);
+      next.sort((a, b) => {
+        if (selfId && Number(a.userId) === selfId) return -1;
+        if (selfId && Number(b.userId) === selfId) return 1;
+        if (a.hasUnviewed && !b.hasUnviewed) return -1;
+        if (!a.hasUnviewed && b.hasUnviewed) return 1;
+        return new Date(b.latestCreatedAt) - new Date(a.latestCreatedAt);
+      });
+      return next;
+    });
     if (onStoryModalOpenChange) {
       onStoryModalOpenChange(false);
     }
@@ -961,7 +993,8 @@ export default function StoriesBar({
           const realIndex = index - 1;
           if (user?.id && Number(item.userId) === Number(user.id)) return null;
 
-          const hasUnviewed = item.hasUnviewed;
+          const unviewedCount = (item.stories || []).filter((s) => !s.is_viewed).length;
+          const hasUnviewed = unviewedCount > 0;
 
           return (
             <TouchableOpacity
@@ -975,8 +1008,17 @@ export default function StoriesBar({
               >
                 <View style={styles.storyAvatarWrap}>
                   <LinearGradient
-                    colors={hasUnviewed ? ['#F59E0B', '#EC4899', '#8B5CF6'] : ['rgba(255,255,255,0.25)', 'rgba(255,255,255,0.25)']}
-                    style={styles.storyRainbowRing}
+                    colors={
+                      hasUnviewed
+                        ? ['#FEDA75', '#FA7E1E', '#D62976', '#962FBF', '#4F5BD5']
+                        : ['rgba(255,255,255,0.22)', 'rgba(255,255,255,0.22)']
+                    }
+                    start={{ x: 0, y: 1 }}
+                    end={{ x: 1, y: 0 }}
+                    style={[
+                      styles.storyRainbowRing,
+                      !hasUnviewed && styles.storyViewedRing,
+                    ]}
                   >
                     {item.userAvatar ? (
                       <Image source={{ uri: item.userAvatar }} style={styles.storyCardAvatarImgRinged} />
@@ -988,6 +1030,11 @@ export default function StoriesBar({
                       </View>
                     )}
                   </LinearGradient>
+                  {unviewedCount > 0 && (
+                    <View style={styles.storyCountBadge}>
+                      <Text style={styles.storyCountBadgeText}>{unviewedCount}</Text>
+                    </View>
+                  )}
                 </View>
                 <Text style={styles.storyCardLabel} numberOfLines={1}>
                   {item.userName ? item.userName.split(' ')[0] : 'Leader'}
@@ -1660,16 +1707,39 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   storyRainbowRing: {
-    padding: 2,
+    padding: 2.5,
     borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  storyViewedRing: {
+    padding: 1.5,
+  },
+  storyCountBadge: {
+    position: 'absolute',
+    bottom: -2,
+    right: -2,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#7C3AED',
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3.5,
+  },
+  storyCountBadgeText: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#FFFFFF',
+    lineHeight: 11,
   },
   storyCardAvatarImgRinged: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    borderWidth: 1.5,
+    borderWidth: 2,
     borderColor: '#101239',
     backgroundColor: '#334155',
   },
@@ -1680,7 +1750,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#5321E8',
-    borderWidth: 1.5,
+    borderWidth: 2,
     borderColor: '#101239',
   },
   storyCardInitialRinged: {

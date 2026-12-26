@@ -31,6 +31,7 @@ import {
 } from '../../services/follow.service';
 import { fetchUserGroups } from '../../services/group.service';
 import PostLikersModal from '../../components/posts/PostLikersModal';
+import { parseHashtagList } from '../../utils/postTags';
 import {
   formatRelativeTime,
   renderFormattedContent,
@@ -1787,7 +1788,15 @@ export default function ProfilePage() {
 
                           <div className="prof-post-body">
                             <p className="ud-post-text prof-post-caption">{renderFormattedContent(post.content)}</p>
-                            {post.tags && <p className="prof-post-tags">{post.tags}</p>}
+                            {parseHashtagList(post.tags).length > 0 && (
+                              <div className="prof-post-tags">
+                                {parseHashtagList(post.tags).map((tg, i) => (
+                                  <span key={i} className="ud-post-tag-pill">
+                                    {tg}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
 
                             {/* Interactive Poll Display (Fix for missing poll) */}
                             {post.poll_data && (

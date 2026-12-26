@@ -15,6 +15,7 @@ import InstagramPostModal from '../../components/posts/InstagramPostModal';
 import PostLikersModal from '../../components/posts/PostLikersModal';
 import AuthGateModal from '../../components/auth/AuthGateModal';
 import { formatRelativeTime, renderFormattedContent } from './UserDashboard';
+import { parseHashtagList } from '../../utils/postTags';
 import './AllPostsPage.css';
 
 export default function AllPostsPage() {
@@ -217,7 +218,15 @@ export default function AllPostsPage() {
 
                 <div className="ap-post-body">
                   <p className="ap-post-text">{renderFormattedContent(post.content)}</p>
-                  {post.tags && <p className="ap-post-tags">{post.tags}</p>}
+                  {parseHashtagList(post.tags).length > 0 && (
+                    <div className="ap-post-tags">
+                      {parseHashtagList(post.tags).map((tg, i) => (
+                        <span key={i} className="ap-post-tag-pill">
+                          {tg}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                   {post.image_url && (
                     <div className="ap-post-image-box">
                       <img

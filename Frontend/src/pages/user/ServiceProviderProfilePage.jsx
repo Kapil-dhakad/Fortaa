@@ -64,6 +64,7 @@ import {
 import { uploadSingleImage, uploadSingleVideo } from '../../services/upload.service';
 import { processWebPayment, parsePriceToInr, fetchPaymentCheckoutEnabled } from '../../services/payment.service';
 import { buildInitialsAvatarDataUri, handleAvatarImageError } from '../../utils/avatarFallback';
+import ShareModal from '../../components/posts/ShareModal';
 import './ServiceProviderProfilePage.css';
 import './ServicesPage.css';
 
@@ -138,6 +139,7 @@ export default function ServiceProviderProfilePage() {
   const [visitors, setVisitors] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('About');
+  const [shareModalOpen, setShareModalOpen] = useState(false);
 
   // Booking Modal State
   const [bookingService, setBookingService] = useState(null);
@@ -244,18 +246,8 @@ export default function ServiceProviderProfilePage() {
     }
   };
 
-  const handleShareProfile = async () => {
-    const url = window.location.href;
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: provider?.name || 'Service Provider', url });
-      } else {
-        await navigator.clipboard.writeText(url);
-        toast.success('Provider profile link copied!');
-      }
-    } catch {
-      toast.success('Profile link ready!');
-    }
+  const handleShareProfile = () => {
+    setShareModalOpen(true);
   };
 
   const handleBookSubmit = async (e) => {
@@ -2229,6 +2221,31 @@ export default function ServiceProviderProfilePage() {
         )}
 
         <UserMobileBottomNav active="Services" />
+
+        <ShareModal
+          isOpen={shareModalOpen}
+          onClose={() => setShareModalOpen(false)}
+          currentUser={storedUser}
+          shareEntity={
+            provider
+              ? {
+                  kind: 'service',
+                  sheetTitle: 'Share Service Profile',
+                  badgeName: 'Shared Service',
+                  entityId: provider.id || id,
+                  title: `${provider.name || 'Service Provider'} (${provider.specialization || 'Service'})`,
+                  path: `/services/${id}`,
+                  url: window.location.href,
+                  shareText: `Check out ${provider.name || 'this service provider'} (${provider.specialization || 'Services'}) on FORTAA`,
+                  mediaUrl: provider.avatar_url || null,
+                  mediaType: 'image',
+                  authorName: provider.name || 'Service Provider',
+                  authorAvatar: provider.avatar_url || null,
+                  caption: provider.specialization || provider.city || 'Fortaa Services',
+                }
+              : null
+          }
+        />
       </div>
     </>
   );

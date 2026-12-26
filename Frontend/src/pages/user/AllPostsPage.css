@@ -247,10 +247,23 @@
 }
 
 .ap-post-tags {
-  font-size: 13px;
-  color: #5a2ce4;
-  font-weight: 500;
-  margin: 4px 0 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 6px 0;
+}
+
+.ap-post-tag-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #F5F3FF;
+  border: 1px solid #EDE9FE;
+  color: #5B21B6;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
 }
 
 .ap-post-image-box {

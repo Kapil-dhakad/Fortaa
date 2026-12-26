@@ -24,6 +24,7 @@ export default function StoryViewerModal({
   storyGroups = [],
   initialGroupIndex = 0,
   currentUserId,
+  onStoryViewed,
   onStoryDeleted,
   onPollVoted,
 }) {
@@ -74,11 +75,13 @@ export default function StoryViewerModal({
   const pressTimerRef = useRef(null);
   const isLongPressRef = useRef(false);
 
-  // Sync initial group index when opened & manage background audio/video playback
+  // Sync initial group index when opened & start from first unseen story
   useEffect(() => {
     if (isOpen) {
+      const initialGrp = storyGroupsRef.current[initialGroupIndex];
+      const firstUnviewedIdx = initialGrp?.stories?.findIndex((s) => !s.is_viewed);
       setGroupIndex(initialGroupIndex);
-      setStoryIndex(0);
+      setStoryIndex(firstUnviewedIdx !== undefined && firstUnviewedIdx >= 0 ? firstUnviewedIdx : 0);
       setProgress(0);
       setIsPaused(false);
       setShowMenu(false);
@@ -139,7 +142,8 @@ export default function StoryViewerModal({
     if (!isOpen || !currentStory?.id || !currentUserId) return;
     if (Number(currentStory.user_id) === Number(currentUserId)) return; // Owner viewing own story is NOT counted
     recordStoryView(currentStory.id, currentUserId);
-  }, [isOpen, currentStory?.id, currentStory?.user_id, currentUserId]);
+    onStoryViewed?.(currentStory.id);
+  }, [isOpen, currentStory?.id, currentStory?.user_id, currentUserId, onStoryViewed]);
 
   const advanceAfterStoryAd = useCallback(() => {
     setActiveStoryAd((prevAd) => {
@@ -269,7 +273,8 @@ export default function StoryViewerModal({
         }
       });
 
-      // Attempt to play story video
+      // Attempt to play story video unmuted by default
+      vid.muted = false;
       vid.play().catch(() => {
         vid.muted = true;
         vid.play().catch(() => {});

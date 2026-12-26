@@ -28,6 +28,7 @@ import UserHeader from '../../components/layout/UserHeader';
 import UserSidebar from '../../components/layout/UserSidebar';
 import UserMobileBottomNav from '../../components/layout/UserMobileBottomNav';
 import AuthGateModal from '../../components/auth/AuthGateModal';
+import ShareModal from '../../components/posts/ShareModal';
 import {
   fetchOpportunitiesOverview,
   fetchOpportunityDetailApi,
@@ -74,6 +75,7 @@ export default function OpportunityDetailPage() {
   const [activeSectionTab, setActiveSectionTab] = useState('Business Plan');
   const [joining, setJoining] = useState(false);
   const [checkoutEnabled, setCheckoutEnabled] = useState(false);
+  const [shareModalOpen, setShareModalOpen] = useState(false);
 
   // Edit Opportunity Modal State
   const [editOpen, setEditOpen] = useState(false);
@@ -172,6 +174,10 @@ export default function OpportunityDetailPage() {
     const url = window.location.href;
     const text = `Check out "${opportunity.title}" on Fortaa!`;
 
+    if (platform === 'native') {
+      setShareModalOpen(true);
+      return;
+    }
     if (platform === 'whatsapp') {
       window.open(`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`, '_blank', 'noopener');
       return;
@@ -1241,6 +1247,31 @@ export default function OpportunityDetailPage() {
         )}
 
         <UserMobileBottomNav active="Opportunity" />
+
+        <ShareModal
+          isOpen={shareModalOpen}
+          onClose={() => setShareModalOpen(false)}
+          currentUser={storedUser}
+          shareEntity={
+            opportunity
+              ? {
+                  kind: 'opportunity',
+                  sheetTitle: 'Share Opportunity',
+                  badgeName: 'Shared Opportunity',
+                  entityId: opportunity.id || id,
+                  title: opportunity.title,
+                  path: `/opportunities/${id}`,
+                  url: window.location.href,
+                  shareText: `Check out "${opportunity.title}" (${opportunity.category || 'Business'}) on FORTAA`,
+                  mediaUrl: opportunity.image_url || opportunity.host_avatar || null,
+                  mediaType: 'image',
+                  authorName: opportunity.title || 'Fortaa Opportunity',
+                  authorAvatar: opportunity.host_avatar || null,
+                  caption: `${opportunity.category || 'Business'} • ${opportunity.location || 'Online'}`,
+                }
+              : null
+          }
+        />
       </div>
     </>
   );

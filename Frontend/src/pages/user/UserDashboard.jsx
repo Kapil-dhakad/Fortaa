@@ -24,6 +24,7 @@ import { fetchPublicAdConfig } from '../../services/ads.service';
 
 // Upload & Dashboard APIs
 import { uploadSingleImage, uploadSingleVideo } from '../../services/upload.service';
+import { parseHashtagList } from '../../utils/postTags';
 import { fetchCurrentUser } from '../../services/user.service';
 import {
   fetchDashboardOverview,
@@ -480,22 +481,12 @@ function InFeedSuggestedPeople({
   );
 }
 
-// ── Global Video Sound Manager (Instagram / Reels style persistence) ──
-// When a user un-mutes any video, subsequent videos in the feed will also play un-muted.
-let globalFeedAudioMuted = (() => {
-  try {
-    const saved = localStorage.getItem('fortaa_feed_video_muted');
-    return saved !== null ? saved === 'true' : true;
-  } catch {
-    return true;
-  }
-})();
+// ── Global Video Sound Manager ──
+// Videos start unmuted by default; toggling mute syncs across all feed videos in the session.
+let globalFeedAudioMuted = false;
 
 const broadcastFeedAudioState = (muted) => {
   globalFeedAudioMuted = muted;
-  try {
-    localStorage.setItem('fortaa_feed_video_muted', String(muted));
-  } catch {}
   window.dispatchEvent(new CustomEvent('fortaa:feed_video_mute_toggle', { detail: { muted } }));
 };
 
@@ -593,6 +584,15 @@ export function FeedVideo({ src, onDoubleTap, onSingleTap, isHeartActive, isMobi
     const el = videoRef.current;
     if (!el) return;
 
+    let unlockAudio = null;
+    const detachUnlock = () => {
+      if (unlockAudio) {
+        window.removeEventListener('pointerdown', unlockAudio);
+        window.removeEventListener('keydown', unlockAudio);
+        unlockAudio = null;
+      }
+    };
+
     const playSafely = () => {
       if (isModalOpen()) {
         if (!el.paused) {
@@ -616,12 +616,22 @@ export function FeedVideo({ src, onDoubleTap, onSingleTap, isHeartActive, isMobi
       el.play()
         .then(() => setIsPlaying(true))
         .catch(() => {
-          // If browser policy prevents unmuted autoplay on a new video,
-          // temporarily mute to guarantee playback never gets stuck
+          // If browser policy prevents unmuted autoplay before any user gesture on cold load,
+          // temporarily mute so playback starts, and unmute on first page interaction
           if (!el.muted) {
             el.muted = true;
             setIsMuted(true);
             el.play().then(() => setIsPlaying(true)).catch(() => {});
+            detachUnlock();
+            unlockAudio = () => {
+              if (!globalFeedAudioMuted && videoRef.current) {
+                videoRef.current.muted = false;
+                setIsMuted(false);
+              }
+              detachUnlock();
+            };
+            window.addEventListener('pointerdown', unlockAudio, { once: true });
+            window.addEventListener('keydown', unlockAudio, { once: true });
           }
         });
     };
@@ -687,6 +697,7 @@ export function FeedVideo({ src, onDoubleTap, onSingleTap, isHeartActive, isMobi
     checkVisibility();
 
     return () => {
+      detachUnlock();
       observer.disconnect();
       window.removeEventListener('scroll', checkVisibility, { capture: true });
       window.removeEventListener('resize', checkVisibility);
@@ -1979,7 +1990,15 @@ export default function UserDashboard() {
 
                       <div className="ud-post-body">
                         {post.content && <p className="ud-post-text">{renderFormattedContent(post.content)}</p>}
-                        {post.tags && <p className="ud-post-tags">{post.tags}</p>}
+                        {parseHashtagList(post.tags).length > 0 && (
+                          <div className="ud-post-tags">
+                            {parseHashtagList(post.tags).map((tg, i) => (
+                              <span key={i} className="ud-post-tag-pill">
+                                {tg}
+                              </span>
+                            ))}
+                          </div>
+                        )}
 
                         {/* Interactive Poll if attached */}
                         {post.poll_data && (
@@ -2790,10 +2809,12 @@ export default function UserDashboard() {
                   <div className="ud-mob-post-body">
                     {post.content && <p className="ud-mob-post-text">{renderFormattedContent(post.content)}</p>}
 
-                    {post.tags && (
+                    {parseHashtagList(post.tags).length > 0 && (
                       <div className="ud-mob-post-tags">
-                        {post.tags.split(' ').map((tg, i) => (
-                          <span key={i}>{tg} </span>
+                        {parseHashtagList(post.tags).map((tg, i) => (
+                          <span key={i} className="ud-post-tag-pill">
+                            {tg}
+                          </span>
                         ))}
                       </div>
                     )}

@@ -304,7 +304,19 @@ const DashboardPostCard = React.memo(function DashboardPostCard({
 
       {/* Post Tags */}
       {post.tags ? (
-        <Text style={styles.postTagsText}>{post.tags}</Text>
+        <View style={styles.postTagsRow}>
+          {String(post.tags)
+            .split(/[\s,]+/)
+            .map((t) => t.trim())
+            .filter(Boolean)
+            .map((raw, idx) => (
+              <View key={idx} style={styles.postTagPill}>
+                <Text style={styles.postTagsText}>
+                  {raw.startsWith('#') ? raw : `#${raw}`}
+                </Text>
+              </View>
+            ))}
+        </View>
       ) : null}
 
       {/* Interactive Poll Card */}
@@ -1871,7 +1883,21 @@ const styles = StyleSheet.create({
   postMoreBtn: { padding: 4 },
 
   postText: { fontSize: 14, color: '#1E293B', lineHeight: 21, marginBottom: 8 },
-  postTagsText: { fontSize: 12, color: '#5321E8', fontWeight: '600', marginBottom: 8 },
+  postTagsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 8,
+  },
+  postTagPill: {
+    backgroundColor: '#F5F3FF',
+    borderWidth: 1,
+    borderColor: '#EDE9FE',
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  postTagsText: { fontSize: 12, color: '#5B21B6', fontWeight: '600' },
 
   // Poll
   pollCard: {

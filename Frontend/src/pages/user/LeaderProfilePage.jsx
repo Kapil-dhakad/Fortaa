@@ -5,6 +5,7 @@ import UserHeader from '../../components/layout/UserHeader';
 import UserSidebar from '../../components/layout/UserSidebar';
 import UserMobileBottomNav from '../../components/layout/UserMobileBottomNav';
 import AuthGateModal from '../../components/auth/AuthGateModal';
+import ShareModal from '../../components/posts/ShareModal';
 import { fetchCurrentUser, fetchUserProfile } from '../../services/user.service';
 import {
   sendFollowRequest,
@@ -141,6 +142,7 @@ export default function LeaderProfilePage() {
     storedUser = JSON.parse(localStorage.getItem('fortaa_user') || '{}');
   } catch {}
   const [currentUserId, setCurrentUserId] = useState(() => storedUser.id || storedUser._id || null);
+  const [shareProfileModalOpen, setShareProfileModalOpen] = useState(false);
 
   useEffect(() => {
     if (!currentUserId) {
@@ -522,21 +524,7 @@ export default function LeaderProfilePage() {
   const isUserAuthenticated = Boolean(storedUser && (storedUser.id || storedUser.email));
 
   const handleShareProfile = () => {
-    const profileUrl = `${window.location.origin}/leader/${id}`;
-    if (navigator.share) {
-      navigator
-        .share({
-          title: `${leader.name || 'Leader'} on Fortaa`,
-          text: `Check out ${leader.name || 'this leader'}'s profile on Fortaa:`,
-          url: profileUrl,
-        })
-        .catch(() => {});
-    } else if (navigator.clipboard) {
-      navigator.clipboard.writeText(profileUrl);
-      toast.success('Leader profile URL copied to clipboard! 📋');
-    } else {
-      toast.success(`Leader profile URL: ${profileUrl}`);
-    }
+    setShareProfileModalOpen(true);
   };
 
   const handleMessageClick = () => {
@@ -1532,14 +1520,6 @@ export default function LeaderProfilePage() {
               >
                 <FiShare2 size={16} />
               </button>
-              <button
-                type="button"
-                className="lp-li-nav-btn"
-                onClick={() => toast('Profile Options: Share, Copy URL, Report', { icon: 'ℹ️' })}
-                title="More"
-              >
-                <BsThreeDotsVertical size={16} />
-              </button>
             </div>
           </div>
         </div>
@@ -2160,6 +2140,27 @@ export default function LeaderProfilePage() {
         </div>
       </div>
     )}
+
+    <ShareModal
+      isOpen={shareProfileModalOpen}
+      onClose={() => setShareProfileModalOpen(false)}
+      currentUser={storedUser}
+      shareEntity={{
+        kind: 'profile',
+        sheetTitle: 'Share Leader Profile',
+        badgeName: 'Shared Profile',
+        entityId: leader.id || id,
+        title: `${leader.name || 'Leader'} on Fortaa`,
+        path: `/leader/${id}`,
+        url: `${window.location.origin}/leader/${id}`,
+        shareText: `Check out ${leader.name || 'this leader'} on Fortaa`,
+        mediaUrl: leader.avatar || null,
+        mediaType: 'image',
+        authorName: leader.name || 'Fortaa Leader',
+        authorAvatar: leader.avatar || null,
+        caption: `${leader.levelTitle || leader.role || 'Leader'}${leader.company ? ` • ${leader.company}` : ''}`,
+      }}
+    />
     </>
   );
 }

@@ -22,16 +22,21 @@ export default function ShareModal({
   isOpen,
   onClose,
   post,
+  shareEntity = null,
   currentUser,
   onShareSuccess,
   onDownloadReel,
 }) {
-  if (!isOpen || !post) return null;
+  if (!isOpen || (!post && !shareEntity)) return null;
+  const resetKey = post?.id
+    ? `post_${post.id}`
+    : `${shareEntity?.kind || 'entity'}_${shareEntity?.entityId || ''}`;
   return (
     <ShareModalBody
-      key={String(post.id)}
+      key={resetKey}
       onClose={onClose}
       post={post}
+      shareEntity={shareEntity}
       currentUser={currentUser}
       onShareSuccess={onShareSuccess}
       onDownloadReel={onDownloadReel}
@@ -42,6 +47,7 @@ export default function ShareModal({
 function ShareModalBody({
   onClose,
   post,
+  shareEntity,
   currentUser,
   onShareSuccess,
   onDownloadReel,
@@ -107,13 +113,28 @@ function ShareModalBody({
     );
   }, [usersList, searchQuery]);
 
-  const isVideoReel = Boolean(post.video_url);
-  const postPath = isVideoReel ? `/reels?post=${post.id}` : `/all-posts?post=${post.id}`;
-  const postUrl = `${window.location.origin}${postPath}`;
-  const shareText = `Check out this ${isVideoReel ? 'reel' : 'post'} by ${post.author_name || 'Fortaa Leader'} on FORTAA${post.content ? `: "${post.content.substring(0, 100)}"` : ''}`;
+  const isEntityShare = Boolean(shareEntity && !post);
+  const isVideoReel = Boolean(post?.video_url);
+  const postPath = isEntityShare
+    ? shareEntity.path || '/'
+    : isVideoReel
+    ? `/reels?post=${post.id}`
+    : `/all-posts?post=${post.id}`;
+  const postUrl = isEntityShare
+    ? shareEntity.url || `${window.location.origin}${postPath}`
+    : `${window.location.origin}${postPath}`;
+  const shareText = isEntityShare
+    ? shareEntity.shareText || shareEntity.title || 'Check this out on FORTAA!'
+    : `Check out this ${isVideoReel ? 'reel' : 'post'} by ${post.author_name || 'Fortaa Leader'} on FORTAA${post.content ? `: "${post.content.substring(0, 100)}"` : ''}`;
+  const sheetTitle = isEntityShare
+    ? shareEntity.sheetTitle || 'Share'
+    : isVideoReel
+    ? 'Share Reel'
+    : 'Share Post';
 
-  // 1. Track & invoke API
+  // 1. Track & invoke API (posts/reels only)
   const handleTrackShare = async (target, repostToFeed = false) => {
+    if (!post?.id) return;
     try {
       const res = await sharePostApi(post.id, {
         userId: currentUserId || undefined,
@@ -138,23 +159,41 @@ function ShareModalBody({
     if (!targetId || sentMap[targetId] || sendingUserId === targetId) return;
     setSendingUserId(targetId);
     try {
-      const authorName = post.author_name || 'Fortaa Leader';
+      const authorName = isEntityShare
+        ? shareEntity.authorName || shareEntity.title || 'Fortaa Leader'
+        : post.author_name || 'Fortaa Leader';
       const msgText = sendNote.trim();
+      const attachment = isEntityShare
+        ? {
+            type: 'post_share',
+            shareKind: shareEntity.kind || 'profile',
+            name: shareEntity.badgeName || 'Shared Item',
+            postId: shareEntity.entityId || null,
+            entityId: shareEntity.entityId || null,
+            mediaUrl: shareEntity.mediaUrl || null,
+            mediaType: shareEntity.mediaType || 'image',
+            authorName,
+            authorAvatar: shareEntity.authorAvatar || null,
+            caption: shareEntity.caption || '',
+            url: postPath,
+          }
+        : {
+            type: 'post_share',
+            shareKind: isVideoReel ? 'reel' : 'post',
+            name: isVideoReel ? 'Shared Reel' : 'Shared Post',
+            postId: post.id,
+            mediaUrl: post.video_url || post.image_url || null,
+            mediaType: isVideoReel ? 'video' : post.image_url ? 'image' : 'text',
+            authorName,
+            authorAvatar: post.author_avatar || null,
+            caption: post.content || '',
+            url: postPath,
+          };
       const sent = await sendChatMessageHttp({
         senderId: currentUserId,
         receiverId: targetId,
         text: msgText,
-        attachment: {
-          type: 'post_share',
-          name: isVideoReel ? 'Shared Reel' : 'Shared Post',
-          postId: post.id,
-          mediaUrl: post.video_url || post.image_url || null,
-          mediaType: isVideoReel ? 'video' : post.image_url ? 'image' : 'text',
-          authorName,
-          authorAvatar: post.author_avatar || null,
-          caption: post.content || '',
-          url: postPath,
-        },
+        attachment,
       });
       if (!sent) throw new Error('Send failed');
       setSentMap((prev) => ({ ...prev, [targetId]: true }));
@@ -205,7 +244,9 @@ function ShareModalBody({
     if (typeof navigator !== 'undefined' && navigator.share) {
       try {
         await navigator.share({
-          title: `${post.author_name || 'Fortaa Leader'} ${isVideoReel ? 'Reel' : 'Post'}`,
+          title: isEntityShare
+            ? shareEntity.title || 'Share on Fortaa'
+            : `${post.author_name || 'Fortaa Leader'} ${isVideoReel ? 'Reel' : 'Post'}`,
           text: shareText,
           url: postUrl,
         });
@@ -239,7 +280,7 @@ function ShareModalBody({
 
         {/* Header */}
         <div className="sm-header">
-          <h3 className="sm-title">{isVideoReel ? 'Share Reel' : 'Share Post'}</h3>
+          <h3 className="sm-title">{sheetTitle}</h3>
           <button type="button" className="sm-close-btn" onClick={onClose} title="Close">
             <FaTimes size={15} />
           </button>
@@ -400,7 +441,7 @@ function ShareModalBody({
         </div>
 
         {/* Repost to Feed section */}
-        {!isVideoReel && (
+        {!isVideoReel && !isEntityShare && (
           <div className="sm-repost-box">
             <div className="sm-repost-title-row">
               <FaRetweet size={14} color="#6B11D7" />

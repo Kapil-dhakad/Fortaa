@@ -2108,15 +2108,20 @@ export default function MessagesPage() {
                 const status = msg.status || 'delivered';
                 const isPinned = pinnedMessageId === msg.id;
                 const isStoryReply = msg.attachment?.type === 'story_reply' || msg.attachment?.type === 'story_share';
-                const isSharedReelCard = msg.attachment?.type === 'post_share' && !msg.is_deleted;
+                const isPostShare = msg.attachment?.type === 'post_share' && !msg.is_deleted;
+                const isSharedReelCard =
+                  isPostShare &&
+                  (msg.attachment?.shareKind === 'reel' ||
+                    msg.attachment?.mediaType === 'video' ||
+                    (!msg.attachment?.shareKind && !msg.attachment?.mediaType));
                 let displayStoryText = msg.text;
                 if (isStoryReply && typeof displayStoryText === 'string') {
                   displayStoryText = displayStoryText.replace(/^Replied to story:\s*"?/, '').replace(/"?$/, '');
                 }
                 if (
-                  isSharedReelCard &&
+                  isPostShare &&
                   typeof displayStoryText === 'string' &&
-                  /^Shared .+ (reel|post) on Fortaa$/i.test(displayStoryText.trim())
+                  /^Shared .+ (reel|post|profile|service|opportunity) on Fortaa$/i.test(displayStoryText.trim())
                 ) {
                   displayStoryText = '';
                 }
@@ -2218,8 +2223,12 @@ export default function MessagesPage() {
                         </div>
                       )}
 
-                      {/* Shared Fortaa Reel / Post Card (Instagram-style vertical preview) */}
+                      {/* Shared Fortaa Reel / Post / Profile / Service / Opportunity Card */}
                       {msg.attachment?.type === 'post_share' && (
+                        msg.attachment.shareKind === 'reel' ||
+                        msg.attachment.mediaType === 'video' ||
+                        (!msg.attachment.shareKind && !msg.attachment.mediaType)
+                      ) && (
                         <div
                           className="msg-insta-reel-card"
                           onClick={(e) => {
@@ -2286,6 +2295,84 @@ export default function MessagesPage() {
                           </div>
                         </div>
                       )}
+
+                      {msg.attachment?.type === 'post_share' &&
+                        !(
+                          msg.attachment.shareKind === 'reel' ||
+                          msg.attachment.mediaType === 'video' ||
+                          (!msg.attachment.shareKind && !msg.attachment.mediaType)
+                        ) && (() => {
+                          const shareKind = msg.attachment.shareKind || 'post';
+                          const badgeMap = {
+                            profile: 'Leader Profile',
+                            service: 'Service Provider',
+                            opportunity: 'Opportunity',
+                            post: 'Shared Post',
+                          };
+                          const ctaMap = {
+                            profile: 'View Leader Profile →',
+                            service: 'View Service Provider →',
+                            opportunity: 'View Opportunity →',
+                            post: 'View Post →',
+                          };
+                          const thumbSrc =
+                            msg.attachment.authorAvatar ||
+                            msg.attachment.mediaUrl ||
+                            userAvatarRahul;
+                          return (
+                            <div
+                              className="msg-group-invite-card"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const rawUrl =
+                                  msg.attachment.url ||
+                                  (msg.attachment.postId
+                                    ? `/all-posts?post=${msg.attachment.postId}`
+                                    : '/dashboard');
+                                if (rawUrl.startsWith('http://') || rawUrl.startsWith('https://')) {
+                                  try {
+                                    const parsed = new URL(rawUrl);
+                                    if (parsed.origin === window.location.origin) {
+                                      navigate(parsed.pathname + parsed.search + parsed.hash);
+                                    } else {
+                                      window.open(rawUrl, '_blank', 'noopener,noreferrer');
+                                    }
+                                  } catch {
+                                    navigate('/dashboard');
+                                  }
+                                } else {
+                                  navigate(rawUrl);
+                                }
+                              }}
+                            >
+                              <div className="msg-group-invite-top">
+                                <img
+                                  src={thumbSrc}
+                                  alt={msg.attachment.authorName || 'Fortaa'}
+                                  className="msg-group-invite-avatar"
+                                  onError={(e) => {
+                                    e.currentTarget.onerror = null;
+                                    e.currentTarget.src = userAvatarRahul;
+                                  }}
+                                />
+                                <div className="msg-group-invite-meta">
+                                  <span className="msg-group-invite-badge">
+                                    {msg.attachment.name || badgeMap[shareKind] || 'Shared Item'}
+                                  </span>
+                                  <span className="msg-group-invite-name">
+                                    {msg.attachment.authorName || 'Fortaa'}
+                                  </span>
+                                </div>
+                              </div>
+                              {msg.attachment.caption ? (
+                                <p className="msg-group-invite-desc">{msg.attachment.caption}</p>
+                              ) : null}
+                              <div className="msg-group-invite-cta">
+                                {ctaMap[shareKind] || 'View on Fortaa →'}
+                              </div>
+                            </div>
+                          );
+                        })()}
 
                       {/* WhatsApp-style Group Invite Attachment Card */}
                       {msg.attachment?.type === 'group_invite' && (

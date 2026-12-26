@@ -10,7 +10,6 @@ import {
   TextInput,
   Modal,
   Alert,
-  Share,
   ActivityIndicator,
   RefreshControl,
   Dimensions,
@@ -23,6 +22,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import UserHeader from '../components/UserHeader';
+import FortaaShareModal from '../components/FortaaShareModal';
 import { getSafeTopPadding, getSafeBottomPadding } from '../utils/safeArea';
 import {
   getOpportunitiesApi,
@@ -118,6 +118,7 @@ export default function OpportunityScreen({
 
   // Detail & Create Modals
   const [selectedOpp, setSelectedOpp] = useState(null);
+  const [shareSheetItem, setShareSheetItem] = useState(null);
   const [interestBusy, setInterestBusy] = useState(false);
   const [checkoutEnabled, setCheckoutEnabled] = useState(false);
   const heroFadeAnim = useRef(new Animated.Value(0)).current;
@@ -337,14 +338,25 @@ export default function OpportunityScreen({
     }
   };
 
-  const handleShareOpp = async (opp) => {
-    try {
-      await Share.share({
-        message: `${opp.title} (${opp.category || 'Business'}) • ${opp.location || 'Online'} on FORTAA!`,
-      });
-    } catch {
-      // Cancelled
-    }
+  const handleShareOpp = (opp) => {
+    if (!opp) return;
+    const path = `/opportunities/${opp.id}`;
+    const url = `https://fortaa.com${path}`;
+    setShareSheetItem({
+      kind: 'opportunity',
+      sheetTitle: 'Share Opportunity',
+      badgeName: 'Shared Opportunity',
+      entityId: opp.id,
+      title: opp.title,
+      mediaUrl: opp.image_url || opp.host_avatar || null,
+      mediaType: 'image',
+      authorName: opp.title || 'Fortaa Opportunity',
+      authorAvatar: opp.host_avatar || null,
+      caption: `${opp.category || 'Business'} • ${opp.location || 'Online'}`,
+      path,
+      url,
+      shareText: `Check out "${opp.title}" (${opp.category || 'Business'} • ${opp.location || 'Online'}) on FORTAA!\n\n${url}`,
+    });
   };
 
   const openMobileCreateModal = () => {
@@ -966,7 +978,7 @@ export default function OpportunityScreen({
       <Modal
         visible={Boolean(selectedOpp)}
         animationType="slide"
-        statusBarTranslucent={Platform.OS === 'android'}
+        statusBarTranslucent={false}
         onRequestClose={() => setSelectedOpp(null)}
       >
         {selectedOpp && (
@@ -975,7 +987,7 @@ export default function OpportunityScreen({
             <View
               style={[
                 styles.detailTopBar,
-                { paddingTop: getSafeTopPadding(insets, 10) },
+                { paddingTop: Platform.OS === 'ios' ? getSafeTopPadding(insets, 10) : 14 },
               ]}
             >
               <TouchableOpacity
@@ -1315,6 +1327,13 @@ export default function OpportunityScreen({
                 <Feather name="share-2" size={17} color="#232356" />
               </TouchableOpacity>
             </View>
+
+            <FortaaShareModal
+              visible={Boolean(shareSheetItem)}
+              onClose={() => setShareSheetItem(null)}
+              currentUser={user}
+              shareItem={shareSheetItem}
+            />
           </View>
         )}
       </Modal>

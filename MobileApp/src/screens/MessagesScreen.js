@@ -77,8 +77,66 @@ function NativeReelVideoThumb({ mediaUrl }) {
 
 function SharedReelBubbleCard({ attachment, onPress }) {
   const mediaUrl = getFullAvatarUrl(attachment?.mediaUrl) || attachment?.mediaUrl || null;
-  const authorAvatar = getFullAvatarUrl(attachment?.authorAvatar);
+  const authorAvatar = getFullAvatarUrl(attachment?.authorAvatar) || mediaUrl;
   const authorName = attachment?.authorName || 'Fortaa Leader';
+  const shareKind =
+    attachment?.shareKind ||
+    (attachment?.mediaType === 'video' || !attachment?.mediaType ? 'reel' : 'post');
+  const isVideoReel = shareKind === 'reel' || attachment?.mediaType === 'video';
+
+  if (!isVideoReel) {
+    const badgeMap = {
+      profile: 'LEADER PROFILE',
+      service: 'SERVICE PROVIDER',
+      opportunity: 'OPPORTUNITY',
+      post: 'SHARED POST',
+    };
+    const ctaMap = {
+      profile: 'View Leader Profile →',
+      service: 'View Service Provider →',
+      opportunity: 'View Opportunity →',
+      post: 'View Post →',
+    };
+    const badgeLabel = (attachment?.name || badgeMap[shareKind] || 'SHARED ITEM').toUpperCase();
+    const ctaLabel = ctaMap[shareKind] || 'View on Fortaa →';
+
+    return (
+      <TouchableOpacity
+        style={styles.groupInviteCard}
+        activeOpacity={0.85}
+        onPress={onPress}
+      >
+        <View style={styles.sharedEntityHeader}>
+          {authorAvatar ? (
+            <Image source={{ uri: authorAvatar }} style={styles.sharedEntityAvatar} />
+          ) : (
+            <LinearGradient colors={['#6220FE', '#9333EA']} style={styles.sharedEntityAvatarFallback}>
+              <Text style={styles.sharedEntityAvatarText}>
+                {(authorName || 'F')[0].toUpperCase()}
+              </Text>
+            </LinearGradient>
+          )}
+          <View style={{ flex: 1 }}>
+            <Text style={styles.groupInviteBadge} numberOfLines={1}>
+              {badgeLabel}
+            </Text>
+            <Text style={styles.groupInviteTitle} numberOfLines={1}>
+              {authorName}
+            </Text>
+          </View>
+        </View>
+        {!!attachment?.caption && (
+          <Text style={styles.groupInviteSub} numberOfLines={2}>
+            {attachment.caption}
+          </Text>
+        )}
+        <View style={styles.groupInviteBtn}>
+          <Text style={styles.groupInviteBtnText}>{ctaLabel}</Text>
+        </View>
+      </TouchableOpacity>
+    );
+  }
+
   const isVideo = attachment?.mediaType === 'video' || !attachment?.mediaType;
 
   return (
@@ -170,6 +228,7 @@ export default function MessagesScreen({
   onChatPartnerOpen,
   onOpenGroupInvite,
   onOpenSharedReel,
+  onOpenSharedItem,
 }) {
   const [selectedPartner, setSelectedPartner] = useState(activeChatPartner || null);
   const insets = useSafeAreaInsets();
@@ -392,7 +451,17 @@ export default function MessagesScreen({
       if (parsedAttachment.type === 'story_reply' || parsedAttachment.type === 'story_share') {
         previewText = '📷 Replied to story';
       } else if (parsedAttachment.type === 'post_share') {
-        previewText = parsedAttachment.mediaType === 'video' ? '🎬 Shared a Reel' : '📰 Shared a Post';
+        const kind = parsedAttachment.shareKind;
+        previewText =
+          kind === 'profile'
+            ? '👤 Shared a Leader Profile'
+            : kind === 'service'
+            ? '🛠️ Shared a Service'
+            : kind === 'opportunity'
+            ? '💼 Shared an Opportunity'
+            : parsedAttachment.mediaType === 'video' || kind === 'reel'
+            ? '🎬 Shared a Reel'
+            : '📰 Shared a Post';
       } else if (parsedAttachment.type === 'image') {
         previewText = '📷 Photo';
       } else if (parsedAttachment.type === 'video') {
@@ -1111,7 +1180,12 @@ export default function MessagesScreen({
             const isMe = Number(item.sender_id) === Number(currentUser?.id || currentUser?._id || 999);
             const msgReactions = getMsgReactionList(item);
 
-            const isSharedReelCard = item.attachment?.type === 'post_share' && !item.is_deleted;
+            const isPostShare = item.attachment?.type === 'post_share' && !item.is_deleted;
+            const isSharedReelCard =
+              isPostShare &&
+              (item.attachment?.shareKind === 'reel' ||
+                item.attachment?.mediaType === 'video' ||
+                (!item.attachment?.shareKind && !item.attachment?.mediaType));
             const cleanedText = (item.text || '')
               .replace(/^\[Story Reply\]\s*/i, '')
               .replace(/^Replied to story:\s*"?/i, '')
@@ -1119,7 +1193,10 @@ export default function MessagesScreen({
               .trim();
             const showBubbleText =
               Boolean(cleanedText) &&
-              !(isSharedReelCard && /^Shared .+ (reel|post) on Fortaa$/i.test(cleanedText));
+              !(
+                isPostShare &&
+                /^Shared .+ (reel|post|profile|service|opportunity) on Fortaa$/i.test(cleanedText)
+              );
 
             return (
               <View
@@ -1232,7 +1309,11 @@ export default function MessagesScreen({
                           ) : item.attachment.type === 'post_share' ? (
                             <SharedReelBubbleCard
                               attachment={item.attachment}
-                              onPress={() => onOpenSharedReel && onOpenSharedReel(item.attachment.postId)}
+                              onPress={() =>
+                                onOpenSharedItem
+                                  ? onOpenSharedItem(item.attachment)
+                                  : onOpenSharedReel && onOpenSharedReel(item.attachment.postId)
+                              }
                             />
                           ) : (
                             <View style={styles.attachmentDocBox}>
@@ -1395,7 +1476,11 @@ export default function MessagesScreen({
                           ) : item.attachment.type === 'post_share' ? (
                             <SharedReelBubbleCard
                               attachment={item.attachment}
-                              onPress={() => onOpenSharedReel && onOpenSharedReel(item.attachment.postId)}
+                              onPress={() =>
+                                onOpenSharedItem
+                                  ? onOpenSharedItem(item.attachment)
+                                  : onOpenSharedReel && onOpenSharedReel(item.attachment.postId)
+                              }
                             />
                           ) : (
                             <View style={[styles.attachmentDocBox, { backgroundColor: '#F1F5F9' }]}>
@@ -3170,6 +3255,30 @@ const styles = StyleSheet.create({
     padding: 10,
     width: 215,
     gap: 3,
+  },
+  sharedEntityHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 2,
+  },
+  sharedEntityAvatar: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#EDE9FE',
+  },
+  sharedEntityAvatarFallback: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sharedEntityAvatarText: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '800',
   },
   groupInviteBadge: {
     fontSize: 9.5,
