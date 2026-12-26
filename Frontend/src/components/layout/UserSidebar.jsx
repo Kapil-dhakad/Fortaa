@@ -28,6 +28,7 @@ import bellIconImg from '../../assets/dashboard/bell-icon.png';
 const NAV_ITEMS = [
   { label: 'Home', icon: navHomeIcon, path: '/dashboard' },
   { label: 'My Profile', icon: navProfileIcon, path: '/profile' },
+  { label: 'Reels', path: '/reels', isReels: true },
   { label: 'Opportunities', path: '/opportunities', isOpportunities: true },
   { label: 'Services', icon: navServicesIcon, path: '/services' },
   // { label: 'Market Place', icon: navMarketplaceIcon },
@@ -115,6 +116,14 @@ export default function UserSidebar({
                   <FiHeadphones size={20} color="#FFFFFF" />
                 ) : item.isReferEarn ? (
                   <FiGift size={20} color="#FFFFFF" />
+                ) : item.isReels ? (
+                  <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="5" />
+                    <path d="M3 9h18" />
+                    <path d="M9 3l3 6" />
+                    <path d="M15 3l2.5 6" />
+                    <polygon points="10,12.5 15.5,15.5 10,18.5" fill="#FFFFFF" stroke="none" />
+                  </svg>
                 ) : item.isOpportunities ? (
                   <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
                     <circle cx="12" cy="12" r="9" />

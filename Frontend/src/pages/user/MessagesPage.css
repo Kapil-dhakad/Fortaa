@@ -3599,6 +3599,135 @@
   overflow: hidden;
 }
 
+.msg-insta-reel-card {
+  position: relative;
+  width: 204px;
+  height: 316px;
+  border-radius: 18px;
+  overflow: hidden;
+  background: #090514;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  margin-bottom: 4px;
+  transition: transform 0.16s ease;
+}
+
+.msg-insta-reel-card:hover {
+  transform: scale(1.015);
+}
+
+.msg-insta-reel-video,
+.msg-insta-reel-fallback {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.msg-insta-reel-fallback {
+  background: linear-gradient(150deg, #1E0B4B, #5B21B6, #090514);
+}
+
+.msg-insta-reel-top-grad {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 82px;
+  background: linear-gradient(to bottom, rgba(0, 0, 0, 0.68), transparent);
+  pointer-events: none;
+}
+
+.msg-insta-reel-bottom-grad {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 88px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.72), transparent);
+  pointer-events: none;
+}
+
+.msg-insta-reel-top-row {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 2;
+}
+
+.msg-insta-reel-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid #FFFFFF;
+  flex-shrink: 0;
+}
+
+.msg-insta-reel-author {
+  color: #FFFFFF;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+
+.msg-insta-reel-center-play {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.msg-insta-reel-play-btn {
+  color: rgba(255, 255, 255, 0.94);
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.55));
+  display: inline-flex;
+}
+
+.msg-insta-reel-bottom-row {
+  position: absolute;
+  bottom: 10px;
+  left: 10px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 2;
+}
+
+.msg-insta-reel-badge {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.94);
+  color: #0F172A;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.msg-insta-reel-caption {
+  color: #FFFFFF;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
+}
+
 .msg-group-invite-cta {
   text-align: center;
   padding: 6px 8px;

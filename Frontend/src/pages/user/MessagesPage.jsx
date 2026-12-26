@@ -2108,15 +2108,23 @@ export default function MessagesPage() {
                 const status = msg.status || 'delivered';
                 const isPinned = pinnedMessageId === msg.id;
                 const isStoryReply = msg.attachment?.type === 'story_reply' || msg.attachment?.type === 'story_share';
+                const isSharedReelCard = msg.attachment?.type === 'post_share' && !msg.is_deleted;
                 let displayStoryText = msg.text;
                 if (isStoryReply && typeof displayStoryText === 'string') {
                   displayStoryText = displayStoryText.replace(/^Replied to story:\s*"?/, '').replace(/"?$/, '');
+                }
+                if (
+                  isSharedReelCard &&
+                  typeof displayStoryText === 'string' &&
+                  /^Shared .+ (reel|post) on Fortaa$/i.test(displayStoryText.trim())
+                ) {
+                  displayStoryText = '';
                 }
 
                 return (
                   <div
                     key={msg.id || idx}
-                    className={`msg-bubble-row ${isMe ? 'msg-outgoing' : 'msg-incoming'} ${isStoryReply ? 'msg-story-reply-row' : ''}`}
+                    className={`msg-bubble-row ${isMe ? 'msg-outgoing' : 'msg-incoming'} ${isStoryReply || isSharedReelCard ? 'msg-story-reply-row' : ''}`}
                   >
                     {!isMe && (
                       <img
@@ -2127,7 +2135,7 @@ export default function MessagesPage() {
                     )}
 
                     <div
-                      className={`msg-bubble-content ${isStoryReply ? 'msg-bubble-story-reply' : ''}`}
+                      className={`msg-bubble-content ${isStoryReply || isSharedReelCard ? 'msg-bubble-story-reply' : ''}`}
                       onClick={(e) => handleBubbleClick(e, msg)}
                     >
                       {/* WhatsApp Pin Badge if message is pinned */}
@@ -2207,6 +2215,75 @@ export default function MessagesPage() {
                             src={msg.attachment.url}
                             className="msg-attachment-video"
                           />
+                        </div>
+                      )}
+
+                      {/* Shared Fortaa Reel / Post Card (Instagram-style vertical preview) */}
+                      {msg.attachment?.type === 'post_share' && (
+                        <div
+                          className="msg-insta-reel-card"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const targetUrl =
+                              msg.attachment.url ||
+                              (msg.attachment.mediaType === 'video'
+                                ? `/reels?post=${msg.attachment.postId}`
+                                : `/all-posts?post=${msg.attachment.postId}`);
+                            navigate(targetUrl);
+                          }}
+                        >
+                          {msg.attachment.mediaType === 'video' && msg.attachment.mediaUrl ? (
+                            <video
+                              src={msg.attachment.mediaUrl}
+                              className="msg-insta-reel-video"
+                              muted
+                              playsInline
+                              preload="metadata"
+                            />
+                          ) : msg.attachment.mediaUrl ? (
+                            <img
+                              src={msg.attachment.mediaUrl}
+                              alt="Shared post"
+                              className="msg-insta-reel-video"
+                            />
+                          ) : (
+                            <div className="msg-insta-reel-fallback" />
+                          )}
+
+                          <div className="msg-insta-reel-top-grad" />
+                          <div className="msg-insta-reel-bottom-grad" />
+
+                          <div className="msg-insta-reel-top-row">
+                            <img
+                              src={msg.attachment.authorAvatar || userAvatarRahul}
+                              alt={msg.attachment.authorName || 'Leader'}
+                              className="msg-insta-reel-avatar"
+                              onError={(e) => {
+                                e.currentTarget.onerror = null;
+                                e.currentTarget.src = userAvatarRahul;
+                              }}
+                            />
+                            <span className="msg-insta-reel-author">
+                              {msg.attachment.authorName || 'Fortaa Leader'}
+                            </span>
+                          </div>
+
+                          <div className="msg-insta-reel-center-play">
+                            <span className="msg-insta-reel-play-btn">
+                              <IoPlayCircle size={46} />
+                            </span>
+                          </div>
+
+                          <div className="msg-insta-reel-bottom-row">
+                            <span className="msg-insta-reel-badge">
+                              <FiVideo size={14} />
+                            </span>
+                            {msg.attachment.caption ? (
+                              <span className="msg-insta-reel-caption">
+                                {msg.attachment.caption}
+                              </span>
+                            ) : null}
+                          </div>
                         </div>
                       )}
 
@@ -2307,7 +2384,7 @@ export default function MessagesPage() {
                         </p>
                       ) : (
                         displayStoryText && displayStoryText !== msg.attachment?.name && (
-                          <p className={`msg-bubble-text ${isStoryReply ? 'msg-story-reply-bubble-text' : ''}`}>{displayStoryText}</p>
+                          <p className={`msg-bubble-text ${isStoryReply || isSharedReelCard ? 'msg-story-reply-bubble-text' : ''}`}>{displayStoryText}</p>
                         )
                       )}
 

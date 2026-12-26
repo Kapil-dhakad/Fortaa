@@ -151,6 +151,7 @@ export default function App() {
   const [menuSheetOpen, setMenuSheetOpen] = useState(false);
   const [activeChatPartner, setActiveChatPartner] = useState(null);
   const [sharedGroupIdToOpen, setSharedGroupIdToOpen] = useState(null);
+  const [sharedReelIdToOpen, setSharedReelIdToOpen] = useState(null);
   const [isInsideChat, setIsInsideChat] = useState(false);
   const [createPostModalOpen, setCreatePostModalOpen] = useState(false);
   const [feedRefreshKey, setFeedRefreshKey] = useState(0);
@@ -383,6 +384,7 @@ export default function App() {
                 loader={loadReelsScreen}
                 user={user}
                 feedRefreshKey={feedRefreshKey}
+                initialReelId={sharedReelIdToOpen}
                 unreadNotificationCount={unreadCounts.notificationCount}
                 onCreateReel={() => setCreatePostModalOpen(true)}
                 onNavigateToNotifications={() => setActiveTab('notifications')}
@@ -454,6 +456,11 @@ export default function App() {
                   setSharedGroupIdToOpen(groupId);
                   setIsInsideChat(false);
                   setActiveTab('groups');
+                }}
+                onOpenSharedReel={(reelId) => {
+                  setSharedReelIdToOpen(reelId || null);
+                  setIsInsideChat(false);
+                  setActiveTab('reels');
                 }}
               />
             )}

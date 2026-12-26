@@ -8,7 +8,7 @@ import {
   FiHeart,
   FiMessageCircle,
   FiSend,
-  FiGift,
+  FiDownload,
   FiMusic,
   FiVolume2,
   FiVolumeX,
@@ -17,7 +17,6 @@ import {
   FiFilm,
   FiPlusCircle,
   FiX,
-  FiArrowLeft,
   FiPlay,
 } from 'react-icons/fi';
 import { FaHeart } from 'react-icons/fa';
@@ -34,6 +33,8 @@ import {
   fetchFollowingIds,
 } from '../../services/follow.service';
 import { uploadSingleVideo } from '../../services/upload.service';
+import UserHeader from '../../components/layout/UserHeader';
+import UserSidebar from '../../components/layout/UserSidebar';
 import UserMobileBottomNav from '../../components/layout/UserMobileBottomNav';
 import PostComments from '../../components/posts/PostComments';
 import ShareModal from '../../components/posts/ShareModal';
@@ -82,6 +83,7 @@ function WebReelVideo({
   src,
   isActive,
   isMuted,
+  onAutoplayMuted,
   onDoubleTap,
   onProgress,
   suppressTapUntilRef,
@@ -99,11 +101,17 @@ function WebReelVideo({
     if (!el) return;
     el.muted = isMuted;
     if (isActive && !effectivePaused) {
-      el.play().catch(() => {});
+      el.play().catch((err) => {
+        if (err?.name === 'NotAllowedError' && !el.muted) {
+          el.muted = true;
+          el.play().catch(() => {});
+          onAutoplayMuted?.();
+        }
+      });
     } else {
       el.pause();
     }
-  }, [isActive, isMuted, effectivePaused]);
+  }, [isActive, isMuted, effectivePaused, onAutoplayMuted]);
 
   useEffect(() => {
     return () => {
@@ -189,11 +197,13 @@ export default function ReelsPage() {
   const isUserAuthenticated = Boolean(storedUser && (storedUser.id || storedUser.email));
 
   const [activeTab, setActiveTab] = useState('for_you');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [reelsMenuOpen, setReelsMenuOpen] = useState(false);
   const [reels, setReels] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [isMuted, setIsMuted] = useState(true);
+  const [isMuted, setIsMuted] = useState(false);
+  const [downloadingReelId, setDownloadingReelId] = useState(null);
   const [progress, setProgress] = useState(0);
   const [expandedMap, setExpandedMap] = useState({});
   const [dragY, setDragY] = useState(0);
@@ -325,6 +335,31 @@ export default function ReelsPage() {
     } catch {}
   };
 
+  const handleDownloadReel = async (reel) => {
+    const videoUrl = reel?.video_url;
+    if (!videoUrl || downloadingReelId) return;
+    setDownloadingReelId(reel.id);
+    try {
+      const resp = await fetch(videoUrl);
+      if (!resp.ok) throw new Error('Fetch failed');
+      const blob = await resp.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = `fortaa-reel-${reel.id || Date.now()}.mp4`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
+      toast.success('Reel saved to downloads!');
+    } catch {
+      window.open(videoUrl, '_blank', 'noopener,noreferrer');
+      toast.success('Opened video for download');
+    } finally {
+      setDownloadingReelId(null);
+    }
+  };
+
   const handlePickReelVideo = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -382,6 +417,33 @@ export default function ReelsPage() {
     }
   };
 
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if (commentsPostId || sharePost || createOpen || actionMenuPost || aboutPost || likersPostId) {
+        return;
+      }
+      const tag = e.target?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea') return;
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setActiveIndex((prev) => {
+          const next = Math.min(Math.max(0, displayedReels.length - 1), prev + 1);
+          if (next !== prev) setProgress(0);
+          return next;
+        });
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setActiveIndex((prev) => {
+          const next = Math.max(0, prev - 1);
+          if (next !== prev) setProgress(0);
+          return next;
+        });
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [displayedReels.length, commentsPostId, sharePost, createOpen, actionMenuPost, aboutPost, likersPostId]);
+
   const finishPointerDrag = (el) => {
     const st = pointerDragRef.current;
     if (!st.active) return;
@@ -431,44 +493,148 @@ export default function ReelsPage() {
     return out;
   }, [reels]);
 
+  const activeReel = displayedReels[activeIndex] || null;
+
+  const renderActionRail = (reel, variantClass) => {
+    if (!reel) return null;
+    return (
+      <div className={`reels-right-rail ${variantClass}`}>
+        <div className="reels-rail-item">
+          <button
+            type="button"
+            className="reels-rail-btn"
+            onClick={() => handleToggleLike(reel)}
+            aria-label="Like reel"
+          >
+            {reel.has_liked ? (
+              <FaHeart size={28} color="#EF4444" />
+            ) : (
+              <FiHeart size={28} color="#FFFFFF" />
+            )}
+          </button>
+          <button
+            type="button"
+            className="reels-rail-count"
+            onClick={() => setLikersPostId(reel.id)}
+          >
+            {formatCompactCount(reel.likes_count)}
+          </button>
+        </div>
+
+        <div className="reels-rail-item">
+          <button
+            type="button"
+            className="reels-rail-btn"
+            onClick={() => setCommentsPostId(reel.id)}
+            aria-label="Comments"
+          >
+            <FiMessageCircle size={28} color="#FFFFFF" />
+          </button>
+          <span className="reels-rail-count">
+            {formatCompactCount(reel.comments_count)}
+          </span>
+        </div>
+
+        <div className="reels-rail-item">
+          <button
+            type="button"
+            className="reels-rail-btn"
+            onClick={() => setSharePost(reel)}
+            aria-label="Share reel"
+          >
+            <FiSend size={25} color="#FFFFFF" />
+          </button>
+          <span className="reels-rail-count">
+            {Number(reel.shares_count) > 0
+              ? formatCompactCount(reel.shares_count)
+              : 'Share'}
+          </span>
+        </div>
+
+        <div className="reels-rail-item">
+          <button
+            type="button"
+            className="reels-rail-btn"
+            onClick={() => handleDownloadReel(reel)}
+            disabled={downloadingReelId === reel.id}
+            aria-label="Download reel"
+          >
+            <FiDownload size={25} color="#FFFFFF" />
+          </button>
+          <span className="reels-rail-count">
+            {downloadingReelId === reel.id ? 'Saving' : 'Download'}
+          </span>
+        </div>
+
+        <button
+          type="button"
+          className="reels-music-disc"
+          onClick={() => setIsMuted((m) => !m)}
+          aria-label={isMuted ? 'Unmute video' : 'Mute video'}
+        >
+          {isMuted ? <FiVolumeX size={18} /> : <FiVolume2 size={18} />}
+        </button>
+
+        <button
+          type="button"
+          className="reels-rail-more-btn"
+          onClick={() => setActionMenuPost(reel)}
+          aria-label="More options"
+        >
+          <FiMoreVertical size={19} color="#FFFFFF" />
+        </button>
+      </div>
+    );
+  };
+
   return (
     <>
       {!isUserAuthenticated && <AuthGateModal type="post" />}
-      <div className={`reels-page-root ${!isUserAuthenticated ? 'auth-gated-blur' : ''}`}>
-        <button
-          type="button"
-          className="reels-desktop-back-btn"
-          onClick={() => navigate('/dashboard')}
-        >
-          <FiArrowLeft size={16} />
-          <span>Back to Feed</span>
-        </button>
+      <div className={`reels-page-shell ${!isUserAuthenticated ? 'auth-gated-blur' : ''}`}>
+        <div className="reels-desktop-nav-top">
+          <UserHeader
+            user={storedUser}
+            mobileMenuOpen={mobileMenuOpen}
+            setMobileMenuOpen={setMobileMenuOpen}
+          />
+        </div>
 
-        {/* Desktop Up/Down Stepper */}
-        {displayedReels.length > 1 && (
-          <div className="reels-desktop-stepper">
-            <button
-              type="button"
-              className="reels-step-btn"
-              disabled={activeIndex <= 0}
-              onClick={() => jumpSlide(-1)}
-              aria-label="Previous reel"
-            >
-              <FiChevronUp size={20} />
-            </button>
-            <button
-              type="button"
-              className="reels-step-btn"
-              disabled={activeIndex >= displayedReels.length - 1}
-              onClick={() => jumpSlide(1)}
-              aria-label="Next reel"
-            >
-              <FiChevronDown size={20} />
-            </button>
+        <div className="reels-desktop-body">
+          <div className="reels-desktop-sidebar-wrap">
+            <UserSidebar
+              activeTab="Reels"
+              mobileMenuOpen={mobileMenuOpen}
+              setMobileMenuOpen={setMobileMenuOpen}
+            />
           </div>
-        )}
 
-        <div className="reels-stage-card">
+          <main className="reels-page-root">
+            {/* Desktop Up/Down Stepper */}
+            {displayedReels.length > 1 && (
+              <div className="reels-desktop-stepper">
+                <button
+                  type="button"
+                  className="reels-step-btn"
+                  disabled={activeIndex <= 0}
+                  onClick={() => jumpSlide(-1)}
+                  aria-label="Previous reel"
+                >
+                  <FiChevronUp size={20} />
+                </button>
+                <button
+                  type="button"
+                  className="reels-step-btn"
+                  disabled={activeIndex >= displayedReels.length - 1}
+                  onClick={() => jumpSlide(1)}
+                  aria-label="Next reel"
+                >
+                  <FiChevronDown size={20} />
+                </button>
+              </div>
+            )}
+
+            <div className="reels-stage-row">
+              <div className="reels-stage-card">
           {/* ── Floating Instagram Top Bar (+ left | Reels v | Friends [avatars]) ── */}
           <header className="reels-top-overlay">
             <div className="reels-insta-topbar">
@@ -670,6 +836,7 @@ export default function ReelsPage() {
                         src={reel.video_url}
                         isActive={isActive}
                         isMuted={isMuted}
+                        onAutoplayMuted={() => setIsMuted(true)}
                         suppressTapUntilRef={suppressTapUntilRef}
                         onDoubleTap={() => handleToggleLike(reel, true)}
                         onProgress={(ratio) => {
@@ -680,90 +847,8 @@ export default function ReelsPage() {
                     <div className="reels-top-vignette" />
                     <div className="reels-bottom-vignette" />
 
-                    {/* Right Action Rail */}
-                    <div className="reels-right-rail">
-                      <div className="reels-rail-item">
-                        <button
-                          type="button"
-                          className="reels-rail-btn"
-                          onClick={() => handleToggleLike(reel)}
-                          aria-label="Like reel"
-                        >
-                          {reel.has_liked ? (
-                            <FaHeart size={28} color="#EF4444" />
-                          ) : (
-                            <FiHeart size={28} color="#FFFFFF" />
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          className="reels-rail-count"
-                          onClick={() => setLikersPostId(reel.id)}
-                        >
-                          {formatCompactCount(reel.likes_count)}
-                        </button>
-                      </div>
-
-                      <div className="reels-rail-item">
-                        <button
-                          type="button"
-                          className="reels-rail-btn"
-                          onClick={() => setCommentsPostId(reel.id)}
-                          aria-label="Comments"
-                        >
-                          <FiMessageCircle size={28} color="#FFFFFF" />
-                        </button>
-                        <span className="reels-rail-count">
-                          {formatCompactCount(reel.comments_count)}
-                        </span>
-                      </div>
-
-                      <div className="reels-rail-item">
-                        <button
-                          type="button"
-                          className="reels-rail-btn"
-                          onClick={() => setSharePost(reel)}
-                          aria-label="Share reel"
-                        >
-                          <FiSend size={25} color="#FFFFFF" />
-                        </button>
-                        <span className="reels-rail-count">
-                          {Number(reel.shares_count) > 0
-                            ? formatCompactCount(reel.shares_count)
-                            : 'Share'}
-                        </span>
-                      </div>
-
-                      <div className="reels-rail-item">
-                        <button
-                          type="button"
-                          className="reels-rail-btn"
-                          onClick={() => navigate('/refer-and-earn')}
-                          aria-label="Gift and Refer"
-                        >
-                          <FiGift size={25} color="#FFFFFF" />
-                        </button>
-                        <span className="reels-rail-count">Gift</span>
-                      </div>
-
-                      <button
-                        type="button"
-                        className="reels-music-disc"
-                        onClick={() => setIsMuted((m) => !m)}
-                        aria-label={isMuted ? 'Unmute video' : 'Mute video'}
-                      >
-                        {isMuted ? <FiVolumeX size={18} /> : <FiVolume2 size={18} />}
-                      </button>
-
-                      <button
-                        type="button"
-                        className="reels-rail-more-btn"
-                        onClick={() => setActionMenuPost(reel)}
-                        aria-label="More options"
-                      >
-                        <FiMoreVertical size={19} color="#FFFFFF" />
-                      </button>
-                    </div>
+                    {/* Mobile In-Card Right Action Rail */}
+                    {renderActionRail(reel, 'reels-right-rail--mobile')}
 
                     {/* Bottom Left Creator Profile + Follow + Description */}
                     <div className="reels-bottom-info">
@@ -849,11 +934,17 @@ export default function ReelsPage() {
                 })}
               </div>
             )}
-          </div>
-        </div>
+              </div>
+              </div>
 
-        {/* Keep Center + Button in Bottom Nav */}
-        <UserMobileBottomNav active="Reels" onPlusClick={() => setCreateOpen(true)} />
+              {/* Desktop Outside-Right Instagram Action Rail */}
+              {!loading && activeReel && renderActionRail(activeReel, 'reels-right-rail--desktop')}
+            </div>
+
+            {/* Mobile Bottom Nav */}
+            <UserMobileBottomNav active="Reels" onPlusClick={() => setCreateOpen(true)} />
+          </main>
+        </div>
 
         {/* ── Comments Bottom Sheet ── */}
         {commentsPostId && (
@@ -956,10 +1047,15 @@ export default function ReelsPage() {
           onClose={() => setSharePost(null)}
           post={sharePost}
           currentUser={storedUser}
-          onShareSuccess={(postId) => {
+          onDownloadReel={handleDownloadReel}
+          onShareSuccess={(newSharesCount) => {
+            const targetId = sharePost?.id;
+            if (!targetId) return;
             setReels((prev) =>
               prev.map((r) =>
-                r.id === postId ? { ...r, shares_count: (Number(r.shares_count) || 0) + 1 } : r
+                r.id === targetId
+                  ? { ...r, shares_count: Number(newSharesCount) || (Number(r.shares_count) || 0) + 1 }
+                  : r
               )
             );
           }}

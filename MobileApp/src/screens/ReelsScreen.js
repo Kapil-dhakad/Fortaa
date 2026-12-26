@@ -17,6 +17,8 @@ import {
   Platform,
   KeyboardAvoidingView,
   Alert,
+  Linking,
+  ScrollView,
 } from 'react-native';
 import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -37,6 +39,9 @@ import {
   cancelFollowRequestApi,
   unfollowUserApi,
   fetchFollowingIdsApi,
+  getConversationsApi,
+  getLeadersApi,
+  sendMessageApi,
   getFullAvatarUrl,
 } from '../services/api';
 
@@ -91,6 +96,7 @@ function ReelVideoLayer({
   videoUrl,
   isActive,
   isMuted,
+  onAutoplayMuted,
   onDoubleTap,
   onProgress,
   suppressPressUntilRef,
@@ -136,11 +142,17 @@ function ReelVideoLayer({
     if (!el) return;
     el.muted = isMuted;
     if (isActive && isPlaying) {
-      el.play?.().catch(() => {});
+      el.play?.().catch((err) => {
+        if (err?.name === 'NotAllowedError' && !el.muted) {
+          el.muted = true;
+          el.play?.().catch(() => {});
+          onAutoplayMuted?.();
+        }
+      });
     } else {
       el.pause?.();
     }
-  }, [isActive, isPlaying, isMuted]);
+  }, [isActive, isPlaying, isMuted, onAutoplayMuted]);
 
   // Native expo-video sync
   useEffect(() => {
@@ -332,10 +344,10 @@ function ReelVideoLayer({
 export default function ReelsScreen({
   user,
   feedRefreshKey = 0,
+  initialReelId = null,
   onCreateReel,
   onNavigateToProfile,
   onNavigateToMessages,
-  onNavigateToRefer,
 }) {
   const insets = useSafeAreaInsets();
   const topPad = getSafeTopPadding(insets, 6);
@@ -371,6 +383,30 @@ export default function ReelsScreen({
 
   const [selectedLeader, setSelectedLeader] = useState(null);
   const [actionReel, setActionReel] = useState(null);
+  const [downloadingReelId, setDownloadingReelId] = useState(null);
+  const [toastMsg, setToastMsg] = useState('');
+  const toastTimerRef = useRef(null);
+
+  // Instagram-style Share Bottom Sheet State
+  const [shareReelModal, setShareReelModal] = useState(null);
+  const [shareUsers, setShareUsers] = useState([]);
+  const [shareUsersLoading, setShareUsersLoading] = useState(false);
+  const [shareSearchQuery, setShareSearchQuery] = useState('');
+  const [shareNote, setShareNote] = useState('');
+  const [sentUserIds, setSentUserIds] = useState({});
+  const [sendingToUserId, setSendingToUserId] = useState(null);
+
+  const showToast = useCallback((msg) => {
+    setToastMsg(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToastMsg(''), 2400);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const trackY = useRef(new Animated.Value(0)).current;
   const currentTrackYRef = useRef(0);
@@ -386,7 +422,7 @@ export default function ReelsScreen({
   containerHeightRef.current = containerHeight;
   reelsCountRef.current = reels.length;
   modalsOpenRef.current = Boolean(
-    commentsReel || likersReelId || selectedLeader || actionReel || reelsMenuOpen
+    commentsReel || likersReelId || selectedLeader || actionReel || shareReelModal || reelsMenuOpen
   );
 
   useEffect(() => {
@@ -502,7 +538,14 @@ export default function ReelsScreen({
             : Promise.resolve({ followingIds: [], pendingIds: [] }),
         ]);
 
-        const list = Array.isArray(reelsRes) ? reelsRes : [];
+        const list = Array.isArray(reelsRes) ? [...reelsRes] : [];
+        if (initialReelId) {
+          const targetIdx = list.findIndex((r) => String(r.id) === String(initialReelId));
+          if (targetIdx > 0) {
+            const [picked] = list.splice(targetIdx, 1);
+            list.unshift(picked);
+          }
+        }
         setReels(list);
         targetIndexRef.current = 0;
         setActiveIndex(0);
@@ -518,7 +561,7 @@ export default function ReelsScreen({
         setRefreshing(false);
       }
     },
-    [user?.id, activeTab, trackY]
+    [user?.id, activeTab, initialReelId, trackY]
   );
 
   loadReelsRef.current = loadReels;
@@ -661,20 +704,187 @@ export default function ReelsScreen({
     }
   };
 
-  const handleShareReel = async (reel) => {
-    if (!reel) return;
-    try {
-      await sharePostApi(reel.id, user?.id).catch(() => {});
+  const markReelSharedCount = useCallback(
+    (reelId) => {
+      if (!reelId) return;
+      sharePostApi(reelId, user?.id).catch(() => {});
       setReels((prev) =>
         prev.map((r) =>
-          r.id === reel.id ? { ...r, shares_count: (Number(r.shares_count) || 0) + 1 } : r
+          r.id === reelId ? { ...r, shares_count: (Number(r.shares_count) || 0) + 1 } : r
         )
       );
-      const reelUrl = `https://fortaa.com/reels?post=${reel.id}`;
-      await Share.share({
-        title: `${reel.author_name || 'Fortaa Leader'} Reel`,
-        message: `${reel.author_name || 'Fortaa Leader'} shared a reel on Fortaa:\n${reel.content || ''}\n\n${reelUrl}`,
+    },
+    [user?.id]
+  );
+
+  const handleDownloadReel = async (reel) => {
+    if (!reel || downloadingReelId) return;
+    const cleanUri = sanitizeVideoUri(reel.video_url);
+    if (!cleanUri) return;
+    setDownloadingReelId(reel.id);
+    try {
+      if (Platform.OS === 'web' && typeof document !== 'undefined') {
+        try {
+          const resp = await fetch(cleanUri);
+          if (!resp.ok) throw new Error('Fetch failed');
+          const blob = await resp.blob();
+          const blobUrl = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = blobUrl;
+          a.download = `fortaa-reel-${reel.id || Date.now()}.mp4`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
+          showToast('Reel saved to Downloads');
+        } catch {
+          window.open(cleanUri, '_blank', 'noopener,noreferrer');
+          showToast('Opened reel video for download');
+        }
+      } else {
+        await Linking.openURL(cleanUri);
+        showToast('Downloading reel video...');
+      }
+    } catch {
+      Alert.alert('Download Failed', 'Could not download this reel right now.');
+    } finally {
+      setDownloadingReelId(null);
+    }
+  };
+
+  const handleOpenShareSheet = async (reel) => {
+    if (!reel) return;
+    setShareReelModal(reel);
+    setShareSearchQuery('');
+    setShareNote('');
+    setSentUserIds({});
+    setShareUsersLoading(true);
+    try {
+      const [convList, leadersList] = await Promise.all([
+        user?.id ? getConversationsApi(user.id).catch(() => []) : Promise.resolve([]),
+        getLeadersApi(user?.id).catch(() => []),
+      ]);
+      const seen = new Set();
+      const merged = [];
+      const selfId = Number(user?.id || 0);
+      const pushCandidate = (u) => {
+        const uid = Number(u?.user_id || u?.id || 0);
+        if (!uid || uid === selfId || seen.has(uid)) return;
+        seen.add(uid);
+        merged.push({
+          id: uid,
+          name: u.name || 'Fortaa Leader',
+          designation: u.designation || u.company_brand || u.role || 'Leader',
+          avatar_url: u.avatar_url || null,
+        });
+      };
+      (Array.isArray(convList) ? convList : []).forEach(pushCandidate);
+      (Array.isArray(convList?.suggestions) ? convList.suggestions : []).forEach(pushCandidate);
+      (Array.isArray(leadersList) ? leadersList : []).forEach(pushCandidate);
+      setShareUsers(merged);
+    } catch {
+      setShareUsers([]);
+    } finally {
+      setShareUsersLoading(false);
+    }
+  };
+
+  const handleSendToFortaaUser = async (targetUser) => {
+    if (!shareReelModal || !user?.id) {
+      Alert.alert('Login Required', 'Please log in to share reels with Fortaa users.');
+      return;
+    }
+    const targetId = Number(targetUser?.id || 0);
+    if (!targetId || sentUserIds[targetId] || sendingToUserId === targetId) return;
+    setSendingToUserId(targetId);
+    try {
+      const noteText = shareNote.trim();
+      const authorLabel = shareReelModal.author_name || 'Fortaa Leader';
+      await sendMessageApi({
+        senderId: user.id,
+        receiverId: targetId,
+        text: noteText,
+        attachment: {
+          type: 'post_share',
+          name: 'Shared Reel',
+          postId: shareReelModal.id,
+          mediaUrl: sanitizeVideoUri(shareReelModal.video_url),
+          mediaType: 'video',
+          authorName: authorLabel,
+          authorAvatar: shareReelModal.author_avatar || null,
+          caption: shareReelModal.content || '',
+          url: `/reels?post=${shareReelModal.id}`,
+        },
       });
+      setSentUserIds((prev) => ({ ...prev, [targetId]: true }));
+      markReelSharedCount(shareReelModal.id);
+      showToast(`Sent to ${targetUser.name || 'user'}`);
+    } catch {
+      Alert.alert('Send Failed', 'Could not send reel to this user.');
+    } finally {
+      setSendingToUserId(null);
+    }
+  };
+
+  const handleExternalShare = async (channel) => {
+    if (!shareReelModal) return;
+    const reelUrl = `https://fortaa.com/reels?post=${shareReelModal.id}`;
+    const authorLabel = shareReelModal.author_name || 'Fortaa Leader';
+    const message = `${authorLabel} shared a reel on Fortaa:\n${shareReelModal.content || ''}\n\n${reelUrl}`;
+
+    try {
+      const openWebOrNativeUrl = async (targetUrl) => {
+        if (Platform.OS === 'web') {
+          window.open(targetUrl, '_blank', 'noopener,noreferrer');
+        } else {
+          await Linking.openURL(targetUrl);
+        }
+      };
+
+      if (channel === 'whatsapp') {
+        const encoded = encodeURIComponent(message);
+        if (Platform.OS === 'web') {
+          window.open(`https://api.whatsapp.com/send?text=${encoded}`, '_blank', 'noopener,noreferrer');
+        } else {
+          const waAppUrl = `whatsapp://send?text=${encoded}`;
+          const canOpenWa = await Linking.canOpenURL(waAppUrl).catch(() => false);
+          await Linking.openURL(canOpenWa ? waAppUrl : `https://api.whatsapp.com/send?text=${encoded}`);
+        }
+        markReelSharedCount(shareReelModal.id);
+      } else if (channel === 'facebook') {
+        await openWebOrNativeUrl(
+          `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(reelUrl)}`
+        );
+        markReelSharedCount(shareReelModal.id);
+      } else if (channel === 'twitter') {
+        await openWebOrNativeUrl(
+          `https://twitter.com/intent/tweet?text=${encodeURIComponent(message)}`
+        );
+        markReelSharedCount(shareReelModal.id);
+      } else if (channel === 'linkedin') {
+        await openWebOrNativeUrl(
+          `https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(reelUrl)}`
+        );
+        markReelSharedCount(shareReelModal.id);
+      } else if (channel === 'copy') {
+        if (Platform.OS === 'web' && typeof navigator !== 'undefined' && navigator.clipboard) {
+          await navigator.clipboard.writeText(reelUrl).catch(() => {});
+          showToast('Reel link copied');
+        } else {
+          await Share.share({ message: reelUrl });
+        }
+        markReelSharedCount(shareReelModal.id);
+      } else if (channel === 'download') {
+        const target = shareReelModal;
+        setShareReelModal(null);
+        await handleDownloadReel(target);
+      } else {
+        await Share.share({
+          title: `${authorLabel} Reel`,
+          message,
+        });
+        markReelSharedCount(shareReelModal.id);
+      }
     } catch {}
   };
 
@@ -787,7 +997,12 @@ export default function ReelsScreen({
           >
             {displayedReels.map((item, index) => {
               if (Math.abs(index - activeIndex) > 1) return null;
-              const isActive = index === activeIndex && !commentsReel && !selectedLeader && !actionReel;
+              const isActive =
+                index === activeIndex &&
+                !commentsReel &&
+                !selectedLeader &&
+                !actionReel &&
+                !shareReelModal;
               const isExpanded = Boolean(expandedCaptions[item.id]);
               const authorAvatarUrl = getFullAvatarUrl(item.author_avatar);
               const itemAuthorId = Number(item.author_id || item.user_id || 0);
@@ -812,6 +1027,7 @@ export default function ReelsScreen({
                     videoUrl={item.video_url}
                     isActive={isActive}
                     isMuted={isMuted}
+                    onAutoplayMuted={() => setIsMuted(true)}
                     suppressPressUntilRef={suppressPressUntilRef}
                     onDoubleTap={() => handleToggleLike(item, true)}
                     onProgress={(ratio) => {
@@ -859,7 +1075,7 @@ export default function ReelsScreen({
 
                   <TouchableOpacity
                     style={styles.railBtn}
-                    onPress={() => handleShareReel(item)}
+                    onPress={() => handleOpenShareSheet(item)}
                     activeOpacity={0.8}
                   >
                     <Feather name="send" size={25} color="#FFFFFF" />
@@ -870,14 +1086,18 @@ export default function ReelsScreen({
 
                   <TouchableOpacity
                     style={styles.railBtn}
-                    onPress={() => {
-                      if (onNavigateToRefer) onNavigateToRefer();
-                      else handleShareReel(item);
-                    }}
+                    onPress={() => handleDownloadReel(item)}
+                    disabled={downloadingReelId === item.id}
                     activeOpacity={0.8}
                   >
-                    <Feather name="gift" size={26} color="#FFFFFF" />
-                    <Text style={styles.railCount}>Gift</Text>
+                    {downloadingReelId === item.id ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" style={{ height: 26 }} />
+                    ) : (
+                      <Feather name="download" size={25} color="#FFFFFF" />
+                    )}
+                    <Text style={styles.railCount}>
+                      {downloadingReelId === item.id ? 'Saving' : 'Download'}
+                    </Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
@@ -1286,6 +1506,216 @@ export default function ReelsScreen({
           loadReels(true);
         }}
       />
+
+      {/* ─── INSTAGRAM-STYLE SHARE TO FORTAA USERS + EXTERNAL APPS SHEET ─── */}
+      <Modal
+        visible={Boolean(shareReelModal)}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setShareReelModal(null)}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={{ flex: 1, justifyContent: 'flex-end' }}
+        >
+          <TouchableOpacity
+            style={styles.sheetBackdrop}
+            activeOpacity={1}
+            onPress={() => setShareReelModal(null)}
+          />
+          <View style={[styles.shareSheetBox, { paddingBottom: getSafeBottomPadding(insets, 10) }]}>
+            <View style={styles.sheetHandle} />
+            <View style={styles.sheetHeader}>
+              <Text style={styles.sheetTitle}>Share Reel</Text>
+              <TouchableOpacity onPress={() => setShareReelModal(null)}>
+                <Feather name="x" size={20} color="#334155" />
+              </TouchableOpacity>
+            </View>
+
+            <View style={styles.shareSearchWrap}>
+              <Feather name="search" size={16} color="#94A3B8" />
+              <TextInput
+                style={styles.shareSearchInput}
+                placeholder="Search Fortaa users..."
+                placeholderTextColor="#94A3B8"
+                value={shareSearchQuery}
+                onChangeText={setShareSearchQuery}
+              />
+              {shareSearchQuery.length > 0 && (
+                <TouchableOpacity onPress={() => setShareSearchQuery('')}>
+                  <Feather name="x-circle" size={15} color="#94A3B8" />
+                </TouchableOpacity>
+              )}
+            </View>
+
+            <TextInput
+              style={styles.shareNoteInput}
+              placeholder="Write a message (optional)..."
+              placeholderTextColor="#94A3B8"
+              value={shareNote}
+              onChangeText={setShareNote}
+            />
+
+            {shareUsersLoading ? (
+              <ActivityIndicator size="small" color="#6220FE" style={{ marginVertical: 22 }} />
+            ) : (
+              <FlatList
+                data={shareUsers.filter((u) => {
+                  const q = shareSearchQuery.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    (u.name || '').toLowerCase().includes(q) ||
+                    (u.designation || '').toLowerCase().includes(q)
+                  );
+                })}
+                keyExtractor={(item, idx) => String(item?.id ?? idx)}
+                style={{ maxHeight: 245 }}
+                keyboardShouldPersistTaps="handled"
+                ListEmptyComponent={
+                  <View style={{ padding: 20, alignItems: 'center' }}>
+                    <Text style={{ color: '#64748B', fontSize: 13 }}>
+                      No matching Fortaa users found
+                    </Text>
+                  </View>
+                }
+                renderItem={({ item }) => {
+                  const isSent = Boolean(sentUserIds[item.id]);
+                  const isSending = sendingToUserId === item.id;
+                  const avUrl = getFullAvatarUrl(item.avatar_url);
+                  return (
+                    <View style={styles.shareUserRow}>
+                      <View style={styles.commentAvatar}>
+                        {avUrl ? (
+                          <Image source={{ uri: avUrl }} style={styles.commentAvatarImg} />
+                        ) : (
+                          <Text style={styles.commentAvatarText}>
+                            {(item.name || 'U')[0].toUpperCase()}
+                          </Text>
+                        )}
+                      </View>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={styles.commentAuthor} numberOfLines={1}>
+                          {item.name}
+                        </Text>
+                        <Text style={styles.shareUserSub} numberOfLines={1}>
+                          {item.designation || 'Leader'}
+                        </Text>
+                      </View>
+                      <TouchableOpacity
+                        style={[styles.shareSendBtn, isSent && styles.shareSentBtn]}
+                        disabled={isSent || isSending}
+                        onPress={() => handleSendToFortaaUser(item)}
+                        activeOpacity={0.85}
+                      >
+                        {isSending ? (
+                          <ActivityIndicator size="small" color="#FFFFFF" />
+                        ) : (
+                          <Text style={[styles.shareSendText, isSent && styles.shareSentText]}>
+                            {isSent ? 'Sent ✓' : 'Send'}
+                          </Text>
+                        )}
+                      </TouchableOpacity>
+                    </View>
+                  );
+                }}
+              />
+            )}
+
+            {/* Bottom External Share Strip (Instagram-style) */}
+            <View style={styles.shareBottomStrip}>
+              <Text style={styles.shareBottomLabel}>Share via</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.shareBottomIconsRow}
+              >
+                <TouchableOpacity
+                  style={styles.shareExtItem}
+                  onPress={() => handleExternalShare('whatsapp')}
+                  activeOpacity={0.85}
+                >
+                  <View style={[styles.shareExtCircle, { backgroundColor: '#25D366' }]}>
+                    <Ionicons name="logo-whatsapp" size={22} color="#FFFFFF" />
+                  </View>
+                  <Text style={styles.shareExtLabel}>WhatsApp</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.shareExtItem}
+                  onPress={() => handleExternalShare('copy')}
+                  activeOpacity={0.85}
+                >
+                  <View style={[styles.shareExtCircle, { backgroundColor: '#6220FE' }]}>
+                    <Feather name="link" size={19} color="#FFFFFF" />
+                  </View>
+                  <Text style={styles.shareExtLabel}>Copy link</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.shareExtItem}
+                  onPress={() => handleExternalShare('facebook')}
+                  activeOpacity={0.85}
+                >
+                  <View style={[styles.shareExtCircle, { backgroundColor: '#1877F2' }]}>
+                    <Ionicons name="logo-facebook" size={21} color="#FFFFFF" />
+                  </View>
+                  <Text style={styles.shareExtLabel}>Facebook</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.shareExtItem}
+                  onPress={() => handleExternalShare('twitter')}
+                  activeOpacity={0.85}
+                >
+                  <View style={[styles.shareExtCircle, { backgroundColor: '#000000' }]}>
+                    <Text style={{ color: '#FFFFFF', fontSize: 18, fontWeight: '800' }}>𝕏</Text>
+                  </View>
+                  <Text style={styles.shareExtLabel}>X</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.shareExtItem}
+                  onPress={() => handleExternalShare('linkedin')}
+                  activeOpacity={0.85}
+                >
+                  <View style={[styles.shareExtCircle, { backgroundColor: '#0A66C2' }]}>
+                    <Ionicons name="logo-linkedin" size={20} color="#FFFFFF" />
+                  </View>
+                  <Text style={styles.shareExtLabel}>LinkedIn</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.shareExtItem}
+                  onPress={() => handleExternalShare('download')}
+                  activeOpacity={0.85}
+                >
+                  <View style={[styles.shareExtCircle, { backgroundColor: '#0F172A' }]}>
+                    <Feather name="download" size={19} color="#FFFFFF" />
+                  </View>
+                  <Text style={styles.shareExtLabel}>Download</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.shareExtItem}
+                  onPress={() => handleExternalShare('system')}
+                  activeOpacity={0.85}
+                >
+                  <View style={[styles.shareExtCircle, { backgroundColor: '#3B82F6' }]}>
+                    <Feather name="share-2" size={19} color="#FFFFFF" />
+                  </View>
+                  <Text style={styles.shareExtLabel}>More</Text>
+                </TouchableOpacity>
+              </ScrollView>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
+
+      {!!toastMsg && (
+        <View style={[styles.toastPill, { bottom: 24 }]} pointerEvents="none">
+          <Text style={styles.toastText}>{toastMsg}</Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -1802,5 +2232,117 @@ const styles = StyleSheet.create({
     backgroundColor: '#6220FE',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  shareSheetBox: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    maxHeight: '82%',
+    gap: 10,
+  },
+  shareSearchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#F1F5F9',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    height: 40,
+  },
+  shareSearchInput: {
+    flex: 1,
+    fontSize: 13.5,
+    color: '#1E1B4B',
+  },
+  shareNoteInput: {
+    height: 38,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 12,
+    fontSize: 13,
+    color: '#1E1B4B',
+  },
+  shareUserRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 8,
+  },
+  shareUserSub: {
+    fontSize: 11.5,
+    color: '#64748B',
+  },
+  shareSendBtn: {
+    minWidth: 70,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: '#6220FE',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+  },
+  shareSentBtn: {
+    backgroundColor: '#EDE9FE',
+  },
+  shareSendText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '700',
+  },
+  shareSentText: {
+    color: '#5B21B6',
+  },
+  shareBottomStrip: {
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+    paddingTop: 10,
+    gap: 10,
+  },
+  shareBottomLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#64748B',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  shareBottomIconsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 18,
+    paddingBottom: 4,
+  },
+  shareExtItem: {
+    alignItems: 'center',
+    gap: 6,
+    minWidth: 56,
+  },
+  shareExtCircle: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  shareExtLabel: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#334155',
+  },
+  toastPill: {
+    position: 'absolute',
+    alignSelf: 'center',
+    backgroundColor: 'rgba(15, 23, 42, 0.9)',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 20,
+    zIndex: 50,
+  },
+  toastText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontWeight: '700',
   },
 });

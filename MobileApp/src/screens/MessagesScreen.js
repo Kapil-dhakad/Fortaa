@@ -20,6 +20,7 @@ import {
 } from 'react-native';
 import { Feather, MaterialCommunityIcons, Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useVideoPlayer, VideoView } from 'expo-video';
 import * as ImagePicker from 'expo-image-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getSafeTopPadding, getSafeBottomPadding } from '../utils/safeArea';
@@ -55,12 +56,120 @@ const safeBottomInset = Platform.select({
 const QUICK_EMOJIS = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 const EXTENDED_EMOJIS = ['🎉', '🔥', '👏', '🥳', '💯', '✨', '🤝', '💪', '😍', '🤩', '🎯', '🚀'];
 
+function NativeReelVideoThumb({ mediaUrl }) {
+  const player = useVideoPlayer(mediaUrl || null, (p) => {
+    if (p) {
+      p.muted = true;
+      p.pause();
+    }
+  });
+  return (
+    <VideoView
+      player={player}
+      style={StyleSheet.absoluteFillObject}
+      contentFit="cover"
+      nativeControls={false}
+      allowsPictureInPicture={false}
+      useTextureView={Platform.OS === 'android'}
+    />
+  );
+}
+
+function SharedReelBubbleCard({ attachment, onPress }) {
+  const mediaUrl = getFullAvatarUrl(attachment?.mediaUrl) || attachment?.mediaUrl || null;
+  const authorAvatar = getFullAvatarUrl(attachment?.authorAvatar);
+  const authorName = attachment?.authorName || 'Fortaa Leader';
+  const isVideo = attachment?.mediaType === 'video' || !attachment?.mediaType;
+
+  return (
+    <TouchableOpacity
+      style={styles.instaReelCard}
+      activeOpacity={0.9}
+      onPress={onPress}
+    >
+      {isVideo && mediaUrl ? (
+        Platform.OS === 'web' ? (
+          <video
+            src={mediaUrl}
+            muted
+            playsInline
+            preload="metadata"
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              display: 'block',
+              pointerEvents: 'none',
+            }}
+          />
+        ) : (
+          <NativeReelVideoThumb mediaUrl={mediaUrl} />
+        )
+      ) : mediaUrl ? (
+        <Image source={{ uri: mediaUrl }} style={StyleSheet.absoluteFillObject} resizeMode="cover" />
+      ) : (
+        <LinearGradient
+          colors={['#1E0B4B', '#4C1D95', '#090514']}
+          style={StyleSheet.absoluteFillObject}
+        />
+      )}
+
+      <LinearGradient
+        colors={['rgba(0,0,0,0.68)', 'rgba(0,0,0,0.18)', 'transparent']}
+        style={styles.instaReelTopGrad}
+        pointerEvents="none"
+      />
+      <LinearGradient
+        colors={['transparent', 'rgba(0,0,0,0.25)', 'rgba(0,0,0,0.72)']}
+        style={styles.instaReelBottomGrad}
+        pointerEvents="none"
+      />
+
+      {/* Top-Left Creator Overlay (Instagram style) */}
+      <View style={styles.instaReelTopRow} pointerEvents="none">
+        {authorAvatar ? (
+          <Image source={{ uri: authorAvatar }} style={styles.instaReelAvatar} />
+        ) : (
+          <LinearGradient colors={['#6220FE', '#9333EA']} style={styles.instaReelAvatarFallback}>
+            <Text style={styles.instaReelAvatarText}>
+              {(authorName || 'F')[0].toUpperCase()}
+            </Text>
+          </LinearGradient>
+        )}
+        <Text style={styles.instaReelAuthor} numberOfLines={1}>
+          {authorName}
+        </Text>
+      </View>
+
+      {/* Center Play Icon */}
+      <View style={styles.instaReelCenterPlay} pointerEvents="none">
+        <View style={styles.instaReelPlayCircle}>
+          <Ionicons name="play" size={28} color="#FFFFFF" style={{ marginLeft: 3 }} />
+        </View>
+      </View>
+
+      {/* Bottom-Left Reels Badge */}
+      <View style={styles.instaReelBottomRow} pointerEvents="none">
+        <View style={styles.instaReelBadgeBox}>
+          <MaterialCommunityIcons name="movie-open-play" size={14} color="#0F172A" />
+        </View>
+        {!!attachment?.caption && (
+          <Text style={styles.instaReelCaption} numberOfLines={1}>
+            {attachment.caption}
+          </Text>
+        )}
+      </View>
+    </TouchableOpacity>
+  );
+}
+
 export default function MessagesScreen({
   currentUser,
   activeChatPartner,
   onBackToConversations,
   onChatPartnerOpen,
   onOpenGroupInvite,
+  onOpenSharedReel,
 }) {
   const [selectedPartner, setSelectedPartner] = useState(activeChatPartner || null);
   const insets = useSafeAreaInsets();
@@ -282,6 +391,8 @@ export default function MessagesScreen({
     if (!previewText && parsedAttachment) {
       if (parsedAttachment.type === 'story_reply' || parsedAttachment.type === 'story_share') {
         previewText = '📷 Replied to story';
+      } else if (parsedAttachment.type === 'post_share') {
+        previewText = parsedAttachment.mediaType === 'video' ? '🎬 Shared a Reel' : '📰 Shared a Post';
       } else if (parsedAttachment.type === 'image') {
         previewText = '📷 Photo';
       } else if (parsedAttachment.type === 'video') {
@@ -1000,6 +1111,16 @@ export default function MessagesScreen({
             const isMe = Number(item.sender_id) === Number(currentUser?.id || currentUser?._id || 999);
             const msgReactions = getMsgReactionList(item);
 
+            const isSharedReelCard = item.attachment?.type === 'post_share' && !item.is_deleted;
+            const cleanedText = (item.text || '')
+              .replace(/^\[Story Reply\]\s*/i, '')
+              .replace(/^Replied to story:\s*"?/i, '')
+              .replace(/"?$/, '')
+              .trim();
+            const showBubbleText =
+              Boolean(cleanedText) &&
+              !(isSharedReelCard && /^Shared .+ (reel|post) on Fortaa$/i.test(cleanedText));
+
             return (
               <View
                 style={[
@@ -1024,10 +1145,17 @@ export default function MessagesScreen({
                 >
                   {isMe ? (
                     <LinearGradient
-                      colors={['#BE84FC', '#6420D6']}
+                      colors={
+                        isSharedReelCard
+                          ? ['transparent', 'transparent']
+                          : ['#BE84FC', '#6420D6']
+                      }
                       start={{ x: 0, y: 0 }}
                       end={{ x: 1, y: 1 }}
-                      style={styles.bubbleMe}
+                      style={[
+                        styles.bubbleMe,
+                        isSharedReelCard && styles.instaReelBubbleReset,
+                      ]}
                     >
                       {/* Quoted Reply Preview */}
                       {item.replyTo && !item.is_deleted ? (
@@ -1101,6 +1229,11 @@ export default function MessagesScreen({
                                 <Text style={styles.groupInviteBtnText}>View Group & Posts →</Text>
                               </View>
                             </TouchableOpacity>
+                          ) : item.attachment.type === 'post_share' ? (
+                            <SharedReelBubbleCard
+                              attachment={item.attachment}
+                              onPress={() => onOpenSharedReel && onOpenSharedReel(item.attachment.postId)}
+                            />
                           ) : (
                             <View style={styles.attachmentDocBox}>
                               <Feather name="file-text" size={24} color="#FFFFFF" />
@@ -1118,23 +1251,31 @@ export default function MessagesScreen({
                       ) : null}
 
                       {/* Text */}
-                      {item.text ? (
-                        <Text
-                          style={[
-                            styles.bubbleMeText,
-                            item.is_deleted && styles.deletedTextMe,
-                          ]}
-                        >
-                          {(item.text || '')
-                            .replace(/^\[Story Reply\]\s*/i, '')
-                            .replace(/^Replied to story:\s*"?/i, '')
-                            .replace(/"?$/, '')}
-                        </Text>
+                      {showBubbleText ? (
+                        isSharedReelCard ? (
+                          <View style={styles.instaReelNotePillMe}>
+                            <Text style={styles.bubbleMeText}>{cleanedText}</Text>
+                          </View>
+                        ) : (
+                          <Text
+                            style={[
+                              styles.bubbleMeText,
+                              item.is_deleted && styles.deletedTextMe,
+                            ]}
+                          >
+                            {cleanedText}
+                          </Text>
+                        )
                       ) : null}
 
                       {/* Bubble Time Row & Real WhatsApp-Style Ticks */}
                       <View style={styles.bubbleTimeRow}>
-                        <Text style={styles.bubbleTimeMe}>
+                        <Text
+                          style={[
+                            styles.bubbleTimeMe,
+                            isSharedReelCard && { color: '#64748B' },
+                          ]}
+                        >
                           {item.created_at
                             ? new Date(item.created_at).toLocaleTimeString([], {
                                 hour: '2-digit',
@@ -1155,7 +1296,7 @@ export default function MessagesScreen({
                           <Ionicons
                             name="checkmark-done"
                             size={16}
-                            color="rgba(255, 255, 255, 0.75)"
+                            color={isSharedReelCard ? '#64748B' : 'rgba(255, 255, 255, 0.75)'}
                             style={styles.msgTickIcon}
                           />
                         ) : (
@@ -1163,14 +1304,20 @@ export default function MessagesScreen({
                           <Ionicons
                             name="checkmark"
                             size={15}
-                            color="rgba(255, 255, 255, 0.65)"
+                            color={isSharedReelCard ? '#64748B' : 'rgba(255, 255, 255, 0.65)'}
                             style={styles.msgTickIcon}
                           />
                         )}
                       </View>
                     </LinearGradient>
                   ) : (
-                    <View style={styles.bubblePartner}>
+                    <View
+                      style={[
+                        styles.bubblePartner,
+                        isSharedReelCard && styles.instaReelBubbleReset,
+                        isSharedReelCard && { alignItems: 'flex-start' },
+                      ]}
+                    >
                       {/* Quoted Reply Preview */}
                       {item.replyTo && !item.is_deleted ? (
                         <View style={styles.quotedMsgBoxPartner}>
@@ -1245,6 +1392,11 @@ export default function MessagesScreen({
                                 <Text style={styles.groupInviteBtnText}>View Group & Posts →</Text>
                               </View>
                             </TouchableOpacity>
+                          ) : item.attachment.type === 'post_share' ? (
+                            <SharedReelBubbleCard
+                              attachment={item.attachment}
+                              onPress={() => onOpenSharedReel && onOpenSharedReel(item.attachment.postId)}
+                            />
                           ) : (
                             <View style={[styles.attachmentDocBox, { backgroundColor: '#F1F5F9' }]}>
                               <Feather name="file-text" size={24} color="#EF4444" />
@@ -1265,18 +1417,21 @@ export default function MessagesScreen({
                       ) : null}
 
                       {/* Text */}
-                      {item.text ? (
-                        <Text
-                          style={[
-                            styles.bubblePartnerText,
-                            item.is_deleted && styles.deletedTextPartner,
-                          ]}
-                        >
-                          {(item.text || '')
-                            .replace(/^\[Story Reply\]\s*/i, '')
-                            .replace(/^Replied to story:\s*"?/i, '')
-                            .replace(/"?$/, '')}
-                        </Text>
+                      {showBubbleText ? (
+                        isSharedReelCard ? (
+                          <View style={styles.instaReelNotePillPartner}>
+                            <Text style={styles.bubblePartnerText}>{cleanedText}</Text>
+                          </View>
+                        ) : (
+                          <Text
+                            style={[
+                              styles.bubblePartnerText,
+                              item.is_deleted && styles.deletedTextPartner,
+                            ]}
+                          >
+                            {cleanedText}
+                          </Text>
+                        )
                       ) : null}
 
                       <Text style={styles.bubbleTimePartner}>
@@ -3042,5 +3197,126 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     fontWeight: '700',
     color: '#6B11D7',
+  },
+  instaReelBubbleReset: {
+    backgroundColor: 'transparent',
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+    borderWidth: 0,
+    elevation: 0,
+    shadowOpacity: 0,
+    alignItems: 'flex-end',
+  },
+  instaReelCard: {
+    width: 192,
+    height: 300,
+    borderRadius: 18,
+    overflow: 'hidden',
+    backgroundColor: '#090514',
+    position: 'relative',
+    borderWidth: 1,
+    borderColor: 'rgba(15, 23, 42, 0.14)',
+  },
+  instaReelTopGrad: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    height: 76,
+  },
+  instaReelBottomGrad: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    height: 84,
+  },
+  instaReelTopRow: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
+    right: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  instaReelAvatar: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+  },
+  instaReelAvatarFallback: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+  },
+  instaReelAvatarText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  instaReelAuthor: {
+    flex: 1,
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  instaReelCenterPlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  instaReelPlayCircle: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: 'rgba(15, 10, 35, 0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  instaReelBottomRow: {
+    position: 'absolute',
+    bottom: 10,
+    left: 10,
+    right: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  instaReelBadgeBox: {
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.94)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  instaReelCaption: {
+    flex: 1,
+    color: '#FFFFFF',
+    fontSize: 11.5,
+    fontWeight: '600',
+  },
+  instaReelNotePillMe: {
+    marginTop: 5,
+    backgroundColor: '#6B30FD',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 16,
+    maxWidth: 220,
+  },
+  instaReelNotePillPartner: {
+    marginTop: 5,
+    backgroundColor: '#F1F5F9',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 16,
+    maxWidth: 220,
   },
 });
