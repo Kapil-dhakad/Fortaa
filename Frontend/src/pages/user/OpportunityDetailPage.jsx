@@ -39,6 +39,15 @@ import {
 } from '../../services/dashboard.service';
 import { uploadDocument, uploadSingleImage } from '../../services/upload.service';
 import { processWebPayment, fetchPaymentCheckoutEnabled } from '../../services/payment.service';
+import {
+  COUNTRY_OPTIONS,
+  getDistrictOptions,
+  getCityOptions,
+  toDateInputValue,
+  formatDisplayDate,
+  parseLocationFields,
+  composeLocationValue,
+} from '../../utils/locationOptions';
 import oppDetailThumbDefault from '../../assets/dashboard/opp_detail_thumb_default.png';
 import userAvatarImg from '../../assets/dashboard/user_avatar_rahul.png';
 import './OpportunityDetailPage.css';
@@ -87,6 +96,12 @@ export default function OpportunityDetailPage() {
     category: 'Business',
     badge: 'New',
     location: '',
+    country: '',
+    customCountry: '',
+    district: '',
+    customDistrict: '',
+    city: '',
+    customCity: '',
     startDate: '',
     eventDate: '',
     minInvestment: '',
@@ -278,13 +293,15 @@ export default function OpportunityDetailPage() {
 
   const openEditModal = () => {
     if (!opportunity) return;
+    const parsedLocation = parseLocationFields(opportunity.location);
     setEditForm({
       title: opportunity.title || '',
       category: opportunity.category || 'Business',
       badge: opportunity.badge || 'New',
       location: opportunity.location || '',
-      startDate: opportunity.start_date || '',
-      eventDate: opportunity.event_date || '',
+      ...parsedLocation,
+      startDate: toDateInputValue(opportunity.start_date),
+      eventDate: toDateInputValue(opportunity.event_date),
       minInvestment:
         opportunity.min_investment ||
         (opportunity.is_free ? '' : String(opportunity.price || '')),
@@ -312,9 +329,9 @@ export default function OpportunityDetailPage() {
         title: editForm.title.trim(),
         category: editForm.category,
         badge: editForm.badge,
-        location: editForm.location.trim() || 'Online',
-        startDate: editForm.startDate.trim(),
-        eventDate: editForm.eventDate.trim() || 'Upcoming',
+        location: composeLocationValue(editForm),
+        startDate: formatDisplayDate(editForm.startDate),
+        eventDate: formatDisplayDate(editForm.eventDate) || 'Upcoming',
         minInvestment: editForm.minInvestment.trim(),
         isFree: editForm.isFree,
         priceAmount: editForm.isFree ? 0 : Number(editForm.priceAmount) || 0,
@@ -1093,6 +1110,7 @@ export default function OpportunityDetailPage() {
                   <div className="opp-field">
                     <label>Start Date</label>
                     <input
+                      type="date"
                       value={editForm.startDate}
                       onChange={(e) => setEditForm((p) => ({ ...p, startDate: e.target.value }))}
                     />
@@ -1100,6 +1118,7 @@ export default function OpportunityDetailPage() {
                   <div className="opp-field">
                     <label>Upcoming Date</label>
                     <input
+                      type="date"
                       value={editForm.eventDate}
                       onChange={(e) => setEditForm((p) => ({ ...p, eventDate: e.target.value }))}
                     />
@@ -1107,11 +1126,28 @@ export default function OpportunityDetailPage() {
                 </div>
                 <div className="opp-form-row-2">
                   <div className="opp-field">
-                    <label>Location</label>
-                    <input
-                      value={editForm.location}
-                      onChange={(e) => setEditForm((p) => ({ ...p, location: e.target.value }))}
-                    />
+                    <label>Location (Online / Country)</label>
+                    <select
+                      value={editForm.country}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setEditForm((p) => ({
+                          ...p,
+                          country: val,
+                          customCountry: val === 'Other' ? p.customCountry : '',
+                          district: '',
+                          customDistrict: '',
+                          city: '',
+                          customCity: '',
+                        }));
+                      }}
+                    >
+                      <option value="">Select Country or Online</option>
+                      <option value="Online">Online</option>
+                      {COUNTRY_OPTIONS.map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
                   </div>
                   <div className="opp-field">
                     <label>Mini Investment</label>
@@ -1121,6 +1157,95 @@ export default function OpportunityDetailPage() {
                     />
                   </div>
                 </div>
+                {Boolean(editForm.country && editForm.country !== 'Online') && (
+                  <>
+                    {editForm.country === 'Other' && (
+                      <div className="opp-field">
+                        <label>Country Name</label>
+                        <input
+                          type="text"
+                          placeholder="Enter country name"
+                          value={editForm.customCountry}
+                          onChange={(e) =>
+                            setEditForm((p) => ({ ...p, customCountry: e.target.value }))
+                          }
+                        />
+                      </div>
+                    )}
+                    <div className="opp-form-row-2">
+                      <div className="opp-field">
+                        <label>District</label>
+                        <select
+                          value={editForm.district}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setEditForm((p) => ({
+                              ...p,
+                              district: val,
+                              customDistrict: val === 'Other' ? p.customDistrict : '',
+                              city: '',
+                              customCity: '',
+                            }));
+                          }}
+                        >
+                          <option value="">Select District</option>
+                          {getDistrictOptions(editForm.country).map((d) => (
+                            <option key={d} value={d}>{d}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="opp-field">
+                        <label>City</label>
+                        <select
+                          value={editForm.city}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setEditForm((p) => ({
+                              ...p,
+                              city: val,
+                              customCity: val === 'Other' ? p.customCity : '',
+                            }));
+                          }}
+                        >
+                          <option value="">Select City</option>
+                          {getCityOptions(editForm.country, editForm.district).map((c) => (
+                            <option key={c} value={c}>{c}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    {(editForm.district === 'Other' || editForm.city === 'Other') && (
+                      <div className="opp-form-row-2">
+                        {editForm.district === 'Other' && (
+                          <div className="opp-field">
+                            <label>Other District</label>
+                            <input
+                              type="text"
+                              placeholder="Enter district name"
+                              value={editForm.customDistrict}
+                              onChange={(e) =>
+                                setEditForm((p) => ({ ...p, customDistrict: e.target.value }))
+                              }
+                            />
+                          </div>
+                        )}
+                        {editForm.city === 'Other' && (
+                          <div className="opp-field">
+                            <label>Other City</label>
+                            <input
+                              type="text"
+                              placeholder="Enter city name"
+                              value={editForm.customCity}
+                              onChange={(e) =>
+                                setEditForm((p) => ({ ...p, customCity: e.target.value }))
+                              }
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
                 <div className="opp-field">
                   <label>WhatsApp Group Link</label>
                   <input

@@ -224,7 +224,13 @@ export default function ReelsPage() {
   const [expandedMap, setExpandedMap] = useState({});
   const [dragY, setDragY] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
-  const wheelLockRef = useRef(0);
+  const wheelGestureRef = useRef({
+    lastEventAt: 0,
+    accumDelta: 0,
+    triggered: false,
+    prevAbsDelta: 0,
+    lockedUntil: 0,
+  });
   const suppressTapUntilRef = useRef(0);
   const pointerDragRef = useRef({
     active: false,
@@ -803,12 +809,57 @@ export default function ReelsPage() {
               }
             }}
             onWheel={(e) => {
-              if (displayedReels.length <= 1) return;
-              if (Math.abs(e.deltaY) < 15) return;
+              if (
+                displayedReels.length <= 1 ||
+                commentsPostId ||
+                sharePost ||
+                createOpen ||
+                actionMenuPost ||
+                aboutPost ||
+                likersPostId
+              ) {
+                return;
+              }
+              const unitScale = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1;
+              const rawDy = e.deltaY * unitScale;
+              const rawDx = e.deltaX * unitScale;
+              if (Math.abs(rawDx) > Math.abs(rawDy)) return;
+
+              const absDy = Math.abs(rawDy);
               const now = Date.now();
-              if (now - wheelLockRef.current < 160) return;
-              wheelLockRef.current = now;
-              jumpSlide(e.deltaY > 0 ? 1 : -1);
+              const st = wheelGestureRef.current;
+
+              // Reset gesture state after >140ms pause between physical scroll strokes
+              if (now - st.lastEventAt > 140) {
+                st.accumDelta = 0;
+                st.triggered = false;
+                st.prevAbsDelta = 0;
+              }
+
+              if (st.triggered) {
+                // Only allow another reel jump during continuous inertia if a sharp new spike happens after lock
+                const isSharpNewFlick =
+                  now >= st.lockedUntil && absDy >= 45 && absDy > st.prevAbsDelta * 2.2;
+                if (!isSharpNewFlick) {
+                  st.lastEventAt = now;
+                  st.prevAbsDelta = absDy;
+                  return;
+                }
+                st.accumDelta = 0;
+                st.triggered = false;
+              }
+
+              st.lastEventAt = now;
+              st.prevAbsDelta = absDy;
+              st.accumDelta += rawDy;
+
+              if (Math.abs(st.accumDelta) >= 32) {
+                const dir = st.accumDelta > 0 ? 1 : -1;
+                st.triggered = true;
+                st.accumDelta = 0;
+                st.lockedUntil = now + 480;
+                jumpSlide(dir);
+              }
             }}
           >
             {loading ? (

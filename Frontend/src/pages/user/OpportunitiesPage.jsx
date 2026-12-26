@@ -20,8 +20,6 @@ import {
   FiTrendingUp,
   FiStar,
   FiAward,
-  FiEdit2,
-  FiTrash2,
   FiUpload,
   FiFileText,
 } from 'react-icons/fi';
@@ -32,9 +30,14 @@ import AuthGateModal from '../../components/auth/AuthGateModal';
 import {
   fetchOpportunitiesOverview,
   createOpportunityApi,
-  updateOpportunityApi,
-  deleteOpportunityApi,
 } from '../../services/dashboard.service';
+import {
+  COUNTRY_OPTIONS,
+  getDistrictOptions,
+  getCityOptions,
+  formatDisplayDate,
+  composeLocationValue,
+} from '../../utils/locationOptions';
 import { uploadDocument, uploadSingleImage } from '../../services/upload.service';
 import oppPromoBannerImg from '../../assets/dashboard/opp_promo_banner.png';
 import userAvatarImg from '../../assets/dashboard/user_avatar_rahul.png';
@@ -87,6 +90,12 @@ const DEFAULT_CREATE_FORM = {
   category: 'Business',
   badge: 'New',
   location: '',
+  country: '',
+  customCountry: '',
+  district: '',
+  customDistrict: '',
+  city: '',
+  customCity: '',
   startDate: '',
   eventDate: '',
   minInvestment: '',
@@ -131,7 +140,6 @@ export default function OpportunitiesPage() {
 
   // Modals State
   const [createModalOpen, setCreateModalOpen] = useState(false);
-  const [editingOppId, setEditingOppId] = useState(null);
   const [createForm, setCreateForm] = useState(DEFAULT_CREATE_FORM);
   const [creating, setCreating] = useState(false);
   const [uploadingDoc, setUploadingDoc] = useState(false);
@@ -282,44 +290,8 @@ export default function OpportunitiesPage() {
   };
 
   const openCreateModal = () => {
-    setEditingOppId(null);
     setCreateForm(DEFAULT_CREATE_FORM);
     setCreateModalOpen(true);
-  };
-
-  const openEditModal = (e, opp) => {
-    e.stopPropagation();
-    setEditingOppId(opp.id);
-    setCreateForm({
-      title: opp.title || '',
-      category: opp.category || 'Business',
-      badge: opp.badge || 'New',
-      location: opp.location || '',
-      startDate: opp.start_date || '',
-      eventDate: opp.event_date || '',
-      minInvestment: opp.min_investment || (opp.is_free ? '' : String(opp.price || '')),
-      isFree: Boolean(opp.is_free),
-      priceAmount: opp.price_amount ? String(opp.price_amount) : '',
-      whatsappGroupUrl: opp.whatsapp_group_url || '',
-      documentUrl: opp.document_url || '',
-      documentName: opp.document_name || '',
-      description: opp.description || '',
-      highlights: Array.isArray(opp.highlights) ? opp.highlights.join('\n') : '',
-      imageUrl: opp.image_url || '',
-    });
-    setCreateModalOpen(true);
-  };
-
-  const handleDeleteOpportunity = async (e, opp) => {
-    e.stopPropagation();
-    if (typeof window !== 'undefined' && !window.confirm(`Delete "${opp.title}"?`)) return;
-    try {
-      await deleteOpportunityApi(opp.id, currentUserId);
-      setOpportunities((prev) => prev.filter((it) => it.id !== opp.id));
-      toast.success(`"${opp.title}" deleted`);
-    } catch (err) {
-      toast.error(err.message || 'Failed to delete opportunity');
-    }
   };
 
   const handleCreateSubmit = async (e) => {
@@ -334,9 +306,9 @@ export default function OpportunitiesPage() {
         title: createForm.title.trim(),
         category: createForm.category,
         badge: createForm.badge,
-        location: createForm.location || 'Online',
-        startDate: createForm.startDate.trim(),
-        eventDate: createForm.eventDate.trim() || 'Upcoming',
+        location: composeLocationValue(createForm),
+        startDate: formatDisplayDate(createForm.startDate),
+        eventDate: formatDisplayDate(createForm.eventDate) || 'Upcoming',
         minInvestment: createForm.minInvestment.trim(),
         isFree: createForm.isFree,
         priceAmount: createForm.isFree ? 0 : Number(createForm.priceAmount) || 0,
@@ -355,17 +327,10 @@ export default function OpportunitiesPage() {
         hostHandle: storedUser.designation || storedUser.email?.split('@')[0] || 'partner',
         hostAvatar: storedUser.avatarUrl || undefined,
       };
-      if (editingOppId) {
-        const updated = await updateOpportunityApi(editingOppId, payload);
-        setOpportunities((prev) => prev.map((it) => (it.id === editingOppId ? updated : it)));
-        toast.success('Opportunity updated!');
-      } else {
-        const created = await createOpportunityApi(payload);
-        setOpportunities((prev) => [created, ...prev]);
-        toast.success('Opportunity published successfully!');
-      }
+      const created = await createOpportunityApi(payload);
+      setOpportunities((prev) => [created, ...prev]);
+      toast.success('Opportunity published successfully!');
       setCreateModalOpen(false);
-      setEditingOppId(null);
       setCreateForm(DEFAULT_CREATE_FORM);
       setActiveCategory('All');
       setCurrentPage(1);
@@ -644,64 +609,17 @@ export default function OpportunitiesPage() {
                                   </div>
                                 </div>
 
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                                  {Boolean(
-                                    isUserAuthenticated &&
-                                      (!item.host_id || Number(item.host_id) === Number(currentUserId))
-                                  ) && (
-                                    <>
-                                      <button
-                                        type="button"
-                                        title="Edit Opportunity"
-                                        onClick={(e) => openEditModal(e, item)}
-                                        style={{
-                                          width: 28,
-                                          height: 28,
-                                          borderRadius: 6,
-                                          border: '1px solid #D5D9E8',
-                                          background: '#FFFFFF',
-                                          color: '#232356',
-                                          display: 'inline-flex',
-                                          alignItems: 'center',
-                                          justifyContent: 'center',
-                                          cursor: 'pointer',
-                                        }}
-                                      >
-                                        <FiEdit2 size={12} />
-                                      </button>
-                                      <button
-                                        type="button"
-                                        title="Delete Opportunity"
-                                        onClick={(e) => handleDeleteOpportunity(e, item)}
-                                        style={{
-                                          width: 28,
-                                          height: 28,
-                                          borderRadius: 6,
-                                          border: '1px solid #FECACA',
-                                          background: '#FEF2F2',
-                                          color: '#DC2626',
-                                          display: 'inline-flex',
-                                          alignItems: 'center',
-                                          justifyContent: 'center',
-                                          cursor: 'pointer',
-                                        }}
-                                      >
-                                        <FiTrash2 size={12} />
-                                      </button>
-                                    </>
-                                  )}
-                                  <button
-                                    type="button"
-                                    className="opp-view-details-btn"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleOpenOpportunity(item);
-                                    }}
-                                  >
-                                    <span>View Details</span>
-                                    <FiArrowRight size={12} />
-                                  </button>
-                                </div>
+                                <button
+                                  type="button"
+                                  className="opp-view-details-btn"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleOpenOpportunity(item);
+                                  }}
+                                >
+                                  <span>View Details</span>
+                                  <FiArrowRight size={12} />
+                                </button>
                               </div>
                             </div>
                           </article>
@@ -957,7 +875,7 @@ export default function OpportunitiesPage() {
           <div className="opp-modal-backdrop" onClick={() => setCreateModalOpen(false)}>
             <div className="opp-modal-dialog" onClick={(e) => e.stopPropagation()}>
               <div className="opp-form-header">
-                <h3>{editingOppId ? 'Edit Opportunity' : 'Post New Opportunity'}</h3>
+                <h3>Post New Opportunity</h3>
                 <button
                   type="button"
                   className="opp-form-close"
@@ -1012,8 +930,7 @@ export default function OpportunitiesPage() {
                     <label htmlFor="opp-create-start">Start Date</label>
                     <input
                       id="opp-create-start"
-                      type="text"
-                      placeholder="e.g. 01 Nov 2026"
+                      type="date"
                       value={createForm.startDate}
                       onChange={(e) => setCreateForm((p) => ({ ...p, startDate: e.target.value }))}
                     />
@@ -1022,8 +939,7 @@ export default function OpportunitiesPage() {
                     <label htmlFor="opp-create-date">Upcoming Date</label>
                     <input
                       id="opp-create-date"
-                      type="text"
-                      placeholder="25 Oct 2026"
+                      type="date"
                       value={createForm.eventDate}
                       onChange={(e) => setCreateForm((p) => ({ ...p, eventDate: e.target.value }))}
                     />
@@ -1032,14 +948,29 @@ export default function OpportunitiesPage() {
 
                 <div className="opp-form-row-2">
                   <div className="opp-field">
-                    <label htmlFor="opp-create-location">Location</label>
-                    <input
-                      id="opp-create-location"
-                      type="text"
-                      placeholder="Online, Mumbai, Delhi..."
-                      value={createForm.location}
-                      onChange={(e) => setCreateForm((p) => ({ ...p, location: e.target.value }))}
-                    />
+                    <label htmlFor="opp-create-country">Location (Online / Country)</label>
+                    <select
+                      id="opp-create-country"
+                      value={createForm.country}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setCreateForm((p) => ({
+                          ...p,
+                          country: val,
+                          customCountry: val === 'Other' ? p.customCountry : '',
+                          district: '',
+                          customDistrict: '',
+                          city: '',
+                          customCity: '',
+                        }));
+                      }}
+                    >
+                      <option value="">Select Country or Online</option>
+                      <option value="Online">Online</option>
+                      {COUNTRY_OPTIONS.map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
                   </div>
                   <div className="opp-field">
                     <label htmlFor="opp-create-min-inv">Mini Investment</label>
@@ -1052,6 +983,101 @@ export default function OpportunitiesPage() {
                     />
                   </div>
                 </div>
+
+                {Boolean(createForm.country && createForm.country !== 'Online') && (
+                  <>
+                    {createForm.country === 'Other' && (
+                      <div className="opp-field">
+                        <label htmlFor="opp-create-custom-country">Country Name</label>
+                        <input
+                          id="opp-create-custom-country"
+                          type="text"
+                          placeholder="Enter country name"
+                          value={createForm.customCountry}
+                          onChange={(e) =>
+                            setCreateForm((p) => ({ ...p, customCountry: e.target.value }))
+                          }
+                        />
+                      </div>
+                    )}
+                    <div className="opp-form-row-2">
+                      <div className="opp-field">
+                        <label htmlFor="opp-create-district">District</label>
+                        <select
+                          id="opp-create-district"
+                          value={createForm.district}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setCreateForm((p) => ({
+                              ...p,
+                              district: val,
+                              customDistrict: val === 'Other' ? p.customDistrict : '',
+                              city: '',
+                              customCity: '',
+                            }));
+                          }}
+                        >
+                          <option value="">Select District</option>
+                          {getDistrictOptions(createForm.country).map((d) => (
+                            <option key={d} value={d}>{d}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="opp-field">
+                        <label htmlFor="opp-create-city">City</label>
+                        <select
+                          id="opp-create-city"
+                          value={createForm.city}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setCreateForm((p) => ({
+                              ...p,
+                              city: val,
+                              customCity: val === 'Other' ? p.customCity : '',
+                            }));
+                          }}
+                        >
+                          <option value="">Select City</option>
+                          {getCityOptions(createForm.country, createForm.district).map((c) => (
+                            <option key={c} value={c}>{c}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    {(createForm.district === 'Other' || createForm.city === 'Other') && (
+                      <div className="opp-form-row-2">
+                        {createForm.district === 'Other' && (
+                          <div className="opp-field">
+                            <label htmlFor="opp-create-custom-district">Other District</label>
+                            <input
+                              id="opp-create-custom-district"
+                              type="text"
+                              placeholder="Enter district name"
+                              value={createForm.customDistrict}
+                              onChange={(e) =>
+                                setCreateForm((p) => ({ ...p, customDistrict: e.target.value }))
+                              }
+                            />
+                          </div>
+                        )}
+                        {createForm.city === 'Other' && (
+                          <div className="opp-field">
+                            <label htmlFor="opp-create-custom-city">Other City</label>
+                            <input
+                              id="opp-create-custom-city"
+                              type="text"
+                              placeholder="Enter city name"
+                              value={createForm.customCity}
+                              onChange={(e) =>
+                                setCreateForm((p) => ({ ...p, customCity: e.target.value }))
+                              }
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </>
+                )}
 
                 <div className="opp-form-row-2">
                   <div className="opp-field">
@@ -1231,11 +1257,7 @@ export default function OpportunitiesPage() {
                     className="opp-modal-primary-btn"
                     disabled={creating}
                   >
-                    {creating
-                      ? 'Saving...'
-                      : editingOppId
-                      ? 'Save Changes'
-                      : 'Publish Opportunity'}
+                    {creating ? 'Saving...' : 'Publish Opportunity'}
                   </button>
                 </div>
               </form>

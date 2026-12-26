@@ -206,6 +206,8 @@ export default function NotificationsPage() {
     const actorId = item.actor_id || item.ref_id;
     if (item.type === 'message' && actorId) {
       navigate(`/messages?userId=${actorId}`);
+    } else if (item.type === 'service_review' && item.ref_id) {
+      navigate(`/services/provider/${item.ref_id}?tab=Reviews`);
     } else if (item.type === 'post_like' || item.type === 'post_comment') {
       navigate('/dashboard');
     } else if (actorId) {
@@ -267,6 +269,8 @@ export default function NotificationsPage() {
         return { icon: '❤️', label: 'Like', badgeClass: 'np-badge-like' };
       case 'post_comment':
         return { icon: '💬', label: 'Comment', badgeClass: 'np-badge-comment' };
+      case 'service_review':
+        return { icon: '⭐', label: 'Review', badgeClass: 'np-badge-default' };
       case 'message':
         return { icon: '✉️', label: 'Message', badgeClass: 'np-badge-message' };
       default:
@@ -487,6 +491,8 @@ export default function NotificationsPage() {
                               ? 'Reply'
                               : item.type === 'profile_view'
                               ? 'View Profile'
+                              : item.type === 'service_review'
+                              ? 'View Review'
                               : 'View'}
                           </button>
                         )}

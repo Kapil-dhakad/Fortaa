@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useLocation, useNavigate } from 'react-router-dom';
+import { useParams, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   FiHome,
@@ -53,6 +53,7 @@ import {
   bookServiceOfferingApi,
   addServiceReviewApi,
   updateServiceReviewApi,
+  deleteServiceReviewApi,
   createServiceOfferingApi,
   updateServiceProviderApi,
   updateServiceOfferingApi,
@@ -76,6 +77,12 @@ const PORTFOLIO_CATEGORIES = [
   'Events',
   'Certifications',
 ];
+
+const CURRENT_YEAR = new Date().getFullYear();
+const WORKING_SINCE_YEARS = Array.from(
+  { length: CURRENT_YEAR - 1969 },
+  (_, idx) => String(CURRENT_YEAR - idx)
+);
 
 function getYouTubeEmbedUrl(rawUrl) {
   const s = String(rawUrl || '').trim();
@@ -112,10 +119,17 @@ function formatReviewTime(dateValue) {
   return new Date(ts).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+function cleanPriceDisplay(rawPrice) {
+  return String(rawPrice || '')
+    .trim()
+    .replace(/^[A-Za-z]+\s*(?=[₹$€£])/, '');
+}
+
 export default function ServiceProviderProfilePage() {
   const { id } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   let storedUser = {};
   try {
@@ -138,7 +152,18 @@ export default function ServiceProviderProfilePage() {
   const [portfolioItems, setPortfolioItems] = useState([]);
   const [visitors, setVisitors] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('About');
+  const requestedTab = searchParams.get('tab');
+  const [activeTab, setActiveTab] = useState(() =>
+    ['About', 'Services', 'Portfolio', 'Reviews', 'Visitors', 'Chat'].includes(requestedTab)
+      ? requestedTab
+      : 'About'
+  );
+
+  useEffect(() => {
+    if (['About', 'Services', 'Portfolio', 'Reviews', 'Visitors', 'Chat'].includes(requestedTab)) {
+      setActiveTab(requestedTab);
+    }
+  }, [requestedTab]);
   const [shareModalOpen, setShareModalOpen] = useState(false);
 
   // Booking Modal State
@@ -161,6 +186,7 @@ export default function ServiceProviderProfilePage() {
   const [editReviewRating, setEditReviewRating] = useState(5);
   const [editReviewComment, setEditReviewComment] = useState('');
   const [savingReviewEdit, setSavingReviewEdit] = useState(false);
+  const [deletingReviewId, setDeletingReviewId] = useState(null);
   const [likingReviewId, setLikingReviewId] = useState(null);
   const [previewItem, setPreviewItem] = useState(null);
 
@@ -408,6 +434,41 @@ export default function ServiceProviderProfilePage() {
       toast.error(msg);
     } finally {
       setSavingReviewEdit(false);
+    }
+  };
+
+  const handleDeleteReview = async (reviewId) => {
+    if (!reviewId || deletingReviewId) return;
+    if (!window.confirm('Delete your review? This will remove your rating and comment.')) {
+      return;
+    }
+    setReviewFeedback({ type: '', message: '' });
+    setDeletingReviewId(reviewId);
+    try {
+      const res = await deleteServiceReviewApi(reviewId, {
+        userId: currentUserId,
+        reviewerEmail: storedUser.email || null,
+      });
+      setReviews((prev) => prev.filter((r) => r.id !== reviewId));
+      if (editingReviewId === reviewId) cancelEditReview();
+      setProvider((prev) =>
+        prev
+          ? {
+              ...prev,
+              rating: res.rating ?? 0,
+              reviews_count: res.reviews_count ?? Math.max(0, Number(prev.reviews_count || 1) - 1),
+            }
+          : prev
+      );
+      const okMsg = 'Your review has been deleted.';
+      setReviewFeedback({ type: 'success', message: okMsg });
+      toast.success(okMsg);
+    } catch (err) {
+      const msg = err.message || 'Failed to delete review';
+      setReviewFeedback({ type: 'error', message: msg });
+      toast.error(msg);
+    } finally {
+      setDeletingReviewId(null);
     }
   };
 
@@ -820,28 +881,6 @@ export default function ServiceProviderProfilePage() {
 
               {/* 3. MAIN CONTENT AREA */}
               {(() => {
-                const aboutCard = (
-                  <div className="spp-panel-card">
-                    <div className="spp-panel-title-wrap">
-                      <div className="spp-panel-icon-badge">
-                        <FiUser size={16} />
-                      </div>
-                      <h3 className="spp-panel-title">About {provider?.name || 'Provider'}</h3>
-                    </div>
-                    <p className="spp-sidebar-about-text">
-                      {provider?.bio || 'No bio added yet.'}
-                    </p>
-                    <button
-                      type="button"
-                      className="spp-link-btn"
-                      style={{ alignSelf: 'flex-start' }}
-                      onClick={() => setActiveTab('About')}
-                    >
-                      Read More →
-                    </button>
-                  </div>
-                );
-
                 const contactCard = (
                   <div className="spp-panel-card">
                     <div className="spp-panel-title-wrap">
@@ -1166,93 +1205,86 @@ export default function ServiceProviderProfilePage() {
                   </section>
                 );
 
-                if (activeTab === 'Services') {
-                  return (
-                    <>
-                      <div className="spp-content-split">
-                        <div className="spp-left-col">
-                          <section className="spp-panel-card spp-services-panel">
-                            <div className="spp-panel-head">
-                              <div className="spp-panel-title-wrap">
-                                <div className="spp-panel-icon-badge">
-                                  <FiBriefcase size={17} />
-                                </div>
-                                <div>
-                                  <h2 className="spp-panel-title">Our Services</h2>
-                                  <p className="spp-panel-sub">
-                                    Professional Services to Grow Your Business
-                                  </p>
-                                </div>
+                return (
+                  <div className="spp-content-split">
+                    <div className="spp-left-col">
+                      {activeTab === 'Services' && (
+                        <section className="spp-panel-card spp-services-panel">
+                          <div className="spp-panel-head">
+                            <div className="spp-panel-title-wrap">
+                              <div className="spp-panel-icon-badge">
+                                <FiBriefcase size={17} />
                               </div>
-                              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                                {canManageProvider && (
-                                  <button
-                                    type="button"
-                                    className="spp-book-btn"
-                                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '7px 12px', marginTop: 0 }}
-                                    onClick={openAddServiceModal}
-                                  >
-                                    <FiPlus size={14} />
-                                    <span>Add Service</span>
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  className="spp-link-btn"
-                                  onClick={() => setActiveTab('Services')}
-                                >
-                                  View All Services →
-                                </button>
+                              <div>
+                                <h2 className="spp-panel-title">Our Services</h2>
+                                <p className="spp-panel-sub">
+                                  Professional Services to Grow Your Business
+                                </p>
                               </div>
                             </div>
+                            {canManageProvider && (
+                              <button
+                                type="button"
+                                className="spp-book-btn"
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '7px 12px', marginTop: 0 }}
+                                onClick={openAddServiceModal}
+                              >
+                                <FiPlus size={14} />
+                                <span>Add Service</span>
+                              </button>
+                            )}
+                          </div>
 
-                            <div className="spp-offerings-grid">
-                              {services.length === 0 ? (
-                                <p style={{ gridColumn: '1/-1', color: '#64748B', fontSize: 13 }}>
-                                  Contact {provider?.name || 'provider'} directly for custom service packages.
-                                </p>
-                              ) : (
-                                services.map((srv) => (
-                                  <div
-                                    key={srv.id}
-                                    className="spp-offering-card"
-                                    role="button"
-                                    tabIndex={0}
-                                    onClick={() =>
+                          <div className="spp-offerings-grid">
+                            {services.length === 0 ? (
+                              <p style={{ gridColumn: '1/-1', color: '#64748B', fontSize: 13 }}>
+                                Contact {provider?.name || 'provider'} directly for custom service packages.
+                              </p>
+                            ) : (
+                              services.map((srv) => (
+                                <div
+                                  key={srv.id}
+                                  className="spp-offering-card"
+                                  role="button"
+                                  tabIndex={0}
+                                  onClick={() =>
+                                    navigate(`/services/offering/${provider?.id || id}/${srv.id}`, {
+                                      state: { provider, service: srv, allServices: services },
+                                    })
+                                  }
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      e.preventDefault();
                                       navigate(`/services/offering/${provider?.id || id}/${srv.id}`, {
                                         state: { provider, service: srv, allServices: services },
-                                      })
+                                      });
                                     }
-                                    onKeyDown={(e) => {
-                                      if (e.key === 'Enter' || e.key === ' ') {
-                                        e.preventDefault();
-                                        navigate(`/services/offering/${provider?.id || id}/${srv.id}`, {
-                                          state: { provider, service: srv, allServices: services },
-                                        });
-                                      }
-                                    }}
-                                  >
-                                    <div className="spp-offering-icon">
-                                      <OfferingGraphic iconKey={srv.icon_key} title={srv.title} />
+                                  }}
+                                >
+                                  <div className="spp-offering-icon">
+                                    <OfferingGraphic iconKey={srv.icon_key} title={srv.title} />
+                                  </div>
+                                  <div className="spp-offering-body">
+                                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                                      <h3 className="spp-offering-title">{srv.title}</h3>
+                                      {srv.is_active === false && (
+                                        <span className="spp-hidden-pill">
+                                          <FiEyeOff size={10} />
+                                          <span>Hidden</span>
+                                        </span>
+                                      )}
                                     </div>
-                                    <div className="spp-offering-body">
-                                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                                        <h3 className="spp-offering-title">{srv.title}</h3>
-                                        {srv.is_active === false && (
-                                          <span className="spp-hidden-pill">
-                                            <FiEyeOff size={10} />
-                                            <span>Hidden</span>
-                                          </span>
-                                        )}
-                                      </div>
+                                    {!!srv.description && (
                                       <p className="spp-offering-desc">{srv.description}</p>
+                                    )}
+                                    <div className="spp-offering-footer">
                                       <div className="spp-offering-price">
                                         {srv.price_min && srv.price_max
-                                          ? `${srv.price_min} – ${srv.price_max}`
-                                          : srv.price}{' '}
+                                          ? `${cleanPriceDisplay(srv.price_min)} – ${cleanPriceDisplay(srv.price_max)}`
+                                          : cleanPriceDisplay(srv.price_min || srv.price)}
                                         <span>{srv.price_unit || '/Project'}</span>
                                       </div>
-                                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 'auto' }}>
+                                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
                                         <button
                                           type="button"
                                           className="spp-book-btn"
@@ -1274,8 +1306,8 @@ export default function ServiceProviderProfilePage() {
                                               display: 'inline-flex',
                                               alignItems: 'center',
                                               gap: 4,
-                                              padding: '7px 10px',
-                                              borderRadius: 7,
+                                              padding: '6px 10px',
+                                              borderRadius: 8,
                                               border: '1px solid #C4B5FD',
                                               background: '#F5F0FF',
                                               color: '#6220FE',
@@ -1319,30 +1351,13 @@ export default function ServiceProviderProfilePage() {
                                       )}
                                     </div>
                                   </div>
-                                ))
-                              )}
-                            </div>
-                          </section>
-                        </div>
+                                </div>
+                              ))
+                            )}
+                          </div>
+                        </section>
+                      )}
 
-                        <aside className="spp-right-col">
-                          {aboutCard}
-                          {contactCard}
-                        </aside>
-                      </div>
-
-                      {/* Balanced Bottom Row: Portfolio Gallery + Trusted Reviews */}
-                      <div className="spp-bottom-split">
-                        {portfolioCard}
-                        {trustedCard}
-                      </div>
-                    </>
-                  );
-                }
-
-                return (
-                  <div className="spp-content-split">
-                    <div className="spp-left-col">
                       {activeTab === 'About' && (
                         <section className="spp-panel-card">
                           <div className="spp-panel-title-wrap">
@@ -1359,7 +1374,7 @@ export default function ServiceProviderProfilePage() {
                               </p>
                             </div>
                           </div>
-                          <p style={{ margin: 0, fontSize: 13.5, lineHeight: 21, color: '#334155' }}>
+                          <p style={{ margin: 0, fontSize: 13.5, lineHeight: '22px', color: '#334155', wordBreak: 'break-word' }}>
                             {provider?.bio || 'No bio added yet.'}
                           </p>
                           <div className="spp-about-highlights">
@@ -1418,7 +1433,7 @@ export default function ServiceProviderProfilePage() {
                                 <h2 className="spp-panel-title">Client Reviews &amp; Ratings ({reviews.length})</h2>
                                 <p className="spp-panel-sub" style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
                                   <FiLock size={11} />
-                                  <span>Verified client reviews cannot be deleted by providers</span>
+                                  <span>Only the reviewer can edit or delete their review — providers cannot delete reviews</span>
                                 </p>
                               </div>
                             </div>
@@ -1436,18 +1451,8 @@ export default function ServiceProviderProfilePage() {
                           {myExistingReview ? (
                             <div className="spp-already-reviewed-box">
                               <span>
-                                You have already submitted a review for this provider (1 review per email).
+                                You have already submitted a review for this provider (1 review per user). You can edit or delete your review below.
                               </span>
-                              {editingReviewId !== myExistingReview.id && (
-                                <button
-                                  type="button"
-                                  className="spp-review-edit-btn"
-                                  onClick={() => startEditReview(myExistingReview)}
-                                >
-                                  <FiEdit2 size={12} />
-                                  <span>Edit My Review</span>
-                                </button>
-                              )}
                             </div>
                           ) : (
                             <form onSubmit={handleReviewSubmit} className="spp-review-form">
@@ -1516,14 +1521,25 @@ export default function ServiceProviderProfilePage() {
                                           {isEdited && <span className="spp-review-edited-tag">(Edited)</span>}
                                         </div>
                                         {canEditThis && !isEditingThis && (
-                                          <button
-                                            type="button"
-                                            className="spp-review-edit-btn"
-                                            onClick={() => startEditReview(rev)}
-                                          >
-                                            <FiEdit2 size={11} />
-                                            <span>Edit</span>
-                                          </button>
+                                          <div className="spp-review-actions-row">
+                                            <button
+                                              type="button"
+                                              className="spp-review-edit-btn"
+                                              onClick={() => startEditReview(rev)}
+                                            >
+                                              <FiEdit2 size={11} />
+                                              <span>Edit</span>
+                                            </button>
+                                            <button
+                                              type="button"
+                                              className="spp-review-delete-btn"
+                                              disabled={deletingReviewId === rev.id}
+                                              onClick={() => handleDeleteReview(rev.id)}
+                                            >
+                                              <FiTrash2 size={11} />
+                                              <span>{deletingReviewId === rev.id ? '...' : 'Delete'}</span>
+                                            </button>
+                                          </div>
                                         )}
                                       </div>
 
@@ -1999,11 +2015,24 @@ export default function ServiceProviderProfilePage() {
                 <div className="srv-form-2col">
                   <div className="srv-field">
                     <label>Working Since</label>
-                    <input
+                    <select
                       value={editProfileForm.workingSince}
                       onChange={(e) => setEditProfileForm((p) => ({ ...p, workingSince: e.target.value }))}
-                      placeholder="e.g. 2020"
-                    />
+                    >
+                      <option value="">Select Year</option>
+                      {(() => {
+                        const curVal = String(editProfileForm.workingSince || '').trim();
+                        const yrs =
+                          curVal && !WORKING_SINCE_YEARS.includes(curVal)
+                            ? [curVal, ...WORKING_SINCE_YEARS]
+                            : WORKING_SINCE_YEARS;
+                        return yrs.map((yr) => (
+                          <option key={yr} value={yr}>
+                            {yr}
+                          </option>
+                        ));
+                      })()}
+                    </select>
                   </div>
                   <div className="srv-field">
                     <label>Company Website</label>

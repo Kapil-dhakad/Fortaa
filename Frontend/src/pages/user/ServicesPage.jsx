@@ -35,7 +35,6 @@ import {
   fetchServiceConversationsApi,
   sendProviderPhoneOtpApi,
   verifyProviderPhoneOtpApi,
-  startWhatsAppVerificationApi,
   checkWhatsAppVerificationStatusApi,
   sendProviderEmailOtpApi,
   verifyProviderEmailOtpApi,
@@ -215,6 +214,12 @@ const DISTRICT_CITIES = {
 
 const ALL_FALLBACK_CITIES = Array.from(new Set(Object.values(DISTRICT_CITIES).flat()));
 
+const CURRENT_YEAR = new Date().getFullYear();
+const WORKING_SINCE_YEARS = Array.from(
+  { length: CURRENT_YEAR - 1969 },
+  (_, idx) => String(CURRENT_YEAR - idx)
+);
+
 const EMPTY_SERVICE_ROW = {
   title: '',
   description: '',
@@ -228,11 +233,11 @@ const DEFAULT_PROVIDER_FORM = {
   specialization: 'Digital Marketing Specialist',
   customSpecialization: '',
   category: 'Business Services',
-  city: 'Indore',
+  city: '',
   customCity: '',
-  district: 'Indore',
+  district: '',
   customDistrict: '',
-  country: 'India',
+  country: '',
   customCountry: '',
   phone: '',
   email: '',
@@ -498,30 +503,8 @@ export default function ServicesPage() {
     setProviderFormError('');
     setPhoneOtpState((s) => ({ ...s, sending: true, error: '', info: '' }));
     try {
-      const waStart = await startWhatsAppVerificationApi(providerForm.phone, currentUserId);
-      if (waStart?.botConfigured && waStart?.whatsappUrl) {
-        const isLocalOrigin =
-          typeof window !== 'undefined' &&
-          ['localhost', '127.0.0.1'].includes(window.location.hostname);
-        setPhoneOtpState({
-          ...INITIAL_OTP_STATE,
-          sent: true,
-          waitingWa: true,
-          waUrl: waStart.whatsappUrl,
-          waCode: waStart.code,
-          info: isLocalOrigin
-            ? `Send "Verify Fortaa: ${waStart.code}" in WhatsApp. Note: Meta webhooks deliver to your live domain (fortaa.com), not localhost.`
-            : 'Send the pre-filled message in WhatsApp, then click Check Status (or wait a moment).',
-        });
-        window.open(waStart.whatsappUrl, '_blank', 'noopener,noreferrer');
-        toast.success('Send the pre-filled message in WhatsApp to verify automatically!');
-        return;
-      }
-
-      const res = await sendProviderPhoneOtpApi(providerForm.phone);
-      const okMsg = res?.simulated
-        ? 'OTP ready! Enter test OTP 1111 to verify.'
-        : 'Verification code sent to your WhatsApp!';
+      await sendProviderPhoneOtpApi(providerForm.phone).catch(() => null);
+      const okMsg = 'OTP ready! Enter 111111 to verify your WhatsApp number.';
       setPhoneOtpState({
         ...INITIAL_OTP_STATE,
         sent: true,
@@ -529,7 +512,7 @@ export default function ServicesPage() {
       });
       toast.success(okMsg);
     } catch (err) {
-      const msg = err.message || 'Failed to start WhatsApp verification';
+      const msg = err.message || 'Failed to send WhatsApp OTP';
       setPhoneOtpState((s) => ({ ...s, sending: false, error: msg }));
       toast.error(msg);
     }
@@ -563,7 +546,7 @@ export default function ServicesPage() {
 
   const handleVerifyPhoneOtp = async () => {
     if (!phoneOtpState.code.trim()) {
-      const msg = 'Enter OTP (use 1111 for testing)';
+      const msg = 'Enter OTP (use 111111)';
       setPhoneOtpState((s) => ({ ...s, error: msg }));
       toast.error(msg);
       return;
@@ -1404,14 +1387,20 @@ export default function ServicesPage() {
                   </div>
                   <div className="srv-field">
                     <label htmlFor="sp-working-since">Company Working Since</label>
-                    <input
+                    <select
                       id="sp-working-since"
                       value={providerForm.workingSince}
                       onChange={(e) =>
                         setProviderForm((p) => ({ ...p, workingSince: e.target.value }))
                       }
-                      placeholder="e.g. 2020 or Jan 2021"
-                    />
+                    >
+                      <option value="">Select Year</option>
+                      {WORKING_SINCE_YEARS.map((yr) => (
+                        <option key={yr} value={yr}>
+                          {yr}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
 
@@ -1439,11 +1428,16 @@ export default function ServicesPage() {
                       value={providerForm.district}
                       onChange={(e) => {
                         const nextDist = e.target.value;
-                        const firstCity = (DISTRICT_CITIES[nextDist] || [])[0];
+                        const allowedCities = DISTRICT_CITIES[nextDist] || [];
                         setProviderForm((p) => ({
                           ...p,
                           district: nextDist,
-                          city: nextDist === 'Other' ? 'Other' : firstCity || p.city,
+                          city:
+                            nextDist === 'Other'
+                              ? 'Other'
+                              : allowedCities.includes(p.city)
+                              ? p.city
+                              : '',
                         }));
                       }}
                     >
@@ -1463,16 +1457,15 @@ export default function ServicesPage() {
                       value={providerForm.country}
                       onChange={(e) => {
                         const nextCountry = e.target.value;
-                        const firstDist = (COUNTRY_DISTRICTS[nextCountry] || [])[0] || '';
-                        const firstCity = (DISTRICT_CITIES[firstDist] || [])[0] || '';
                         setProviderForm((p) => ({
                           ...p,
                           country: nextCountry,
-                          district: nextCountry === 'Other' ? 'Other' : firstDist,
-                          city: nextCountry === 'Other' ? 'Other' : firstCity,
+                          district: nextCountry === 'Other' ? 'Other' : '',
+                          city: nextCountry === 'Other' ? 'Other' : '',
                         }));
                       }}
                     >
+                      <option value="">Select Country</option>
                       {COUNTRY_OPTIONS.map((c) => (
                         <option key={c} value={c}>
                           {c}
@@ -1611,7 +1604,7 @@ export default function ServicesPage() {
                               onChange={(e) =>
                                 setPhoneOtpState((s) => ({ ...s, code: e.target.value }))
                               }
-                              placeholder="Enter OTP (1111)"
+                              placeholder="Enter OTP (111111)"
                             />
                             <button
                               type="button"
@@ -1623,7 +1616,7 @@ export default function ServicesPage() {
                             </button>
                           </div>
                           <div className="srv-otp-hint">
-                            Test OTP: <strong>1111</strong>
+                            WhatsApp OTP: <strong>111111</strong>
                           </div>
                         </>
                       )

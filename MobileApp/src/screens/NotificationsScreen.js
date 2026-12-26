@@ -229,6 +229,8 @@ export default function NotificationsScreen({
       case 'follow':
       case 'connect':
         return { icon: 'star', color: '#FFFFFF', bgColor: '#10B981' };
+      case 'service_review':
+        return { icon: 'star', color: '#FFFFFF', bgColor: '#F59E0B' };
       default:
         return { icon: 'notifications', color: '#FFFFFF', bgColor: '#3B82F6' };
     }

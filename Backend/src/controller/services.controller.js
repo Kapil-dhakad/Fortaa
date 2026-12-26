@@ -1,4 +1,5 @@
 const db = require('../db/db');
+const { getIO } = require('../socket/chat.socket');
 const {
   parsePositiveInt,
   resolveActorUserId,
@@ -238,31 +239,49 @@ async function getServiceProviderById(req, res) {
 
     if (activeUserId && !isOwner) {
       try {
-        const recentVisit = await db.query(
+        const visitorRes = await db.query('SELECT name, avatar_url FROM users WHERE id = $1', [activeUserId]);
+        const vUser = visitorRes.rows[0] || {};
+        const vName = vUser.name || 'Fortaa Member';
+        const vAvatar = vUser.avatar_url || null;
+
+        const existingVisit = await db.query(
           `SELECT id FROM service_provider_visits
            WHERE provider_id = $1 AND visitor_user_id = $2
-             AND visited_at > NOW() - INTERVAL '5 minutes'
+           ORDER BY visited_at DESC, id DESC
            LIMIT 1`,
           [providerId, activeUserId]
         );
-        if (recentVisit.rows.length === 0) {
-          const visitorRes = await db.query('SELECT name, avatar_url FROM users WHERE id = $1', [activeUserId]);
-          const vUser = visitorRes.rows[0] || {};
+
+        if (existingVisit.rows.length > 0) {
+          await db.query(
+            `UPDATE service_provider_visits
+             SET visited_at = CURRENT_TIMESTAMP,
+                 visitor_name = $2,
+                 visitor_avatar = $3
+             WHERE id = $1`,
+            [existingVisit.rows[0].id, vName, vAvatar]
+          );
+        } else {
           await db.query(
             `INSERT INTO service_provider_visits (provider_id, visitor_user_id, visitor_name, visitor_avatar)
              VALUES ($1,$2,$3,$4)`,
-            [providerId, activeUserId, vUser.name || 'Fortaa Member', vUser.avatar_url || null]
+            [providerId, activeUserId, vName, vAvatar]
           );
-          const vUpd = await db.query(
-            `UPDATE service_providers
-             SET visits_count = COALESCE(visits_count, 0) + 1
-             WHERE id = $1
-             RETURNING visits_count`,
-            [providerId]
-          );
-          if (vUpd.rows[0]) {
-            providerRow = { ...providerRow, visits_count: vUpd.rows[0].visits_count };
-          }
+        }
+
+        const vUpd = await db.query(
+          `UPDATE service_providers
+           SET visits_count = (
+             SELECT COUNT(DISTINCT COALESCE(visitor_user_id::text, LOWER(visitor_name)))::int
+             FROM service_provider_visits
+             WHERE provider_id = $1
+           )
+           WHERE id = $1
+           RETURNING visits_count`,
+          [providerId]
+        );
+        if (vUpd.rows[0]) {
+          providerRow = { ...providerRow, visits_count: vUpd.rows[0].visits_count };
         }
       } catch (visitErr) {
         console.warn('record visit warning:', visitErr.message);
@@ -307,7 +326,14 @@ async function getServiceProviderById(req, res) {
         [providerId]
       ),
       db.query(
-        'SELECT * FROM service_provider_visits WHERE provider_id = $1 ORDER BY visited_at DESC LIMIT 50',
+        `SELECT * FROM (
+           SELECT DISTINCT ON (COALESCE(visitor_user_id::text, LOWER(visitor_name))) *
+           FROM service_provider_visits
+           WHERE provider_id = $1
+           ORDER BY COALESCE(visitor_user_id::text, LOWER(visitor_name)), visited_at DESC, id DESC
+         ) dedup_visits
+         ORDER BY visited_at DESC
+         LIMIT 50`,
         [providerId]
       ),
     ]);
@@ -329,6 +355,11 @@ async function getServiceProviderById(req, res) {
         is_legacy: true,
       }));
 
+    const dedupVisitors = visitorsRes.rows || [];
+    if (dedupVisitors.length > 0 && Number(providerRow.visits_count || 0) !== dedupVisitors.length && dedupVisitors.length < 50) {
+      providerRow = { ...providerRow, visits_count: dedupVisitors.length };
+    }
+
     return res.status(200).json({
       success: true,
       provider: providerRow,
@@ -336,7 +367,7 @@ async function getServiceProviderById(req, res) {
       reviews: reviewsRes.rows || [],
       ratingBreakdown: breakdownRes.rows || [],
       portfolioItems: [...dbPortfolio, ...legacyItems],
-      visitors: visitorsRes.rows || [],
+      visitors: dedupVisitors,
     });
   } catch (error) {
     console.error('getServiceProviderById error:', error);
@@ -1094,10 +1125,14 @@ async function addServiceReview(req, res) {
     }
     await ensureServiceExtendedSchema();
 
-    const provRes = await db.query('SELECT id, user_id, rating, reviews_count FROM service_providers WHERE id = $1', [providerId]);
+    const provRes = await db.query(
+      'SELECT id, user_id, name, email, rating, reviews_count FROM service_providers WHERE id = $1',
+      [providerId]
+    );
     if (provRes.rows.length === 0) {
       return res.status(404).json({ success: false, message: 'Service provider not found' });
     }
+    const provRow = provRes.rows[0];
 
     const activeUserId = parsePositiveInt(req.userId) || parsePositiveInt(userId) || null;
     let resolvedUser = null;
@@ -1169,15 +1204,41 @@ async function addServiceReview(req, res) {
 
     const stats = await syncProviderRatingStats(providerId);
 
-    if (provRes.rows[0].user_id) {
+    let targetOwnerUserId = parsePositiveInt(provRow.user_id);
+    if (!targetOwnerUserId && provRow.email) {
+      const ownerLookup = await db.query(
+        'SELECT id FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1',
+        [String(provRow.email).trim()]
+      );
+      targetOwnerUserId = parsePositiveInt(ownerLookup.rows[0]?.id);
+    }
+
+    if (targetOwnerUserId && (!activeUserId || targetOwnerUserId !== activeUserId)) {
+      const reviewNotifMessage = `left a ${numRating}-star review on your ${provRow.name || 'service'} profile`;
       await createUserNotification({
-        userId: provRes.rows[0].user_id,
+        userId: targetOwnerUserId,
         actorId: activeUserId,
         actorName: finalReviewerName,
+        actorAvatar: finalReviewerAvatar,
         type: 'service_review',
-        message: `left a ${numRating}-star review on your provider profile`,
+        message: reviewNotifMessage,
         refId: providerId,
       });
+      try {
+        const io = req.app?.get('io') || getIO();
+        if (io) {
+          io.to(`room_${targetOwnerUserId}`).emit('new_notification', {
+            type: 'service_review',
+            actorId: activeUserId,
+            actorName: finalReviewerName,
+            actorAvatar: finalReviewerAvatar,
+            message: reviewNotifMessage,
+            refId: providerId,
+          });
+        }
+      } catch (sockErr) {
+        console.warn('service review socket notification warning:', sockErr.message);
+      }
     }
 
     return res.status(201).json({
@@ -1330,13 +1391,18 @@ async function toggleLikeServiceReview(req, res) {
   }
 }
 
-// 13. Review Deletion Guard (Service Provider Owner CANNOT delete reviews)
+// 13. Delete Service Provider Review (Only the original reviewer can delete their own review; provider owners CANNOT delete client reviews)
 async function deleteServiceReview(req, res) {
   try {
     const reviewId = parsePositiveInt(req.params.reviewId);
     const activeUserId = resolveActorUserId(req);
+    const { reviewerEmail = null } = req.body || {};
+
     if (!reviewId) {
       return res.status(400).json({ success: false, message: 'Invalid review ID' });
+    }
+    if (!activeUserId) {
+      return res.status(401).json({ success: false, message: 'Please sign in to delete your review' });
     }
     if (!db.isDBConnected()) {
       return res.status(503).json({ success: false, message: 'Database unavailable' });
@@ -1344,29 +1410,61 @@ async function deleteServiceReview(req, res) {
     await ensureServiceExtendedSchema();
 
     const revRes = await db.query(
-      `SELECT sr.id, sr.user_id AS reviewer_user_id, sp.user_id AS provider_owner_id
+      `SELECT sr.id,
+              sr.provider_id,
+              sr.user_id AS reviewer_user_id,
+              COALESCE(NULLIF(sr.reviewer_email, ''), u.email) AS effective_email,
+              sp.user_id AS provider_owner_id
        FROM service_reviews sr
        JOIN service_providers sp ON sp.id = sr.provider_id
+       LEFT JOIN users u ON u.id = sr.user_id
        WHERE sr.id = $1`,
       [reviewId]
     );
     if (revRes.rows.length === 0) {
       return res.status(404).json({ success: false, message: 'Review not found' });
     }
-    const row = revRes.rows[0];
-    if (activeUserId && row.provider_owner_id && Number(row.provider_owner_id) === Number(activeUserId)) {
+    const existing = revRes.rows[0];
+
+    let callerEmail = String(reviewerEmail || req.query?.reviewerEmail || '').trim().toLowerCase() || null;
+    const callerRes = await db.query('SELECT id, email FROM users WHERE id = $1', [activeUserId]);
+    if (callerRes.rows.length > 0 && callerRes.rows[0].email) {
+      callerEmail = String(callerRes.rows[0].email).trim().toLowerCase();
+    }
+
+    const isAuthorById = Boolean(
+      existing.reviewer_user_id && Number(existing.reviewer_user_id) === Number(activeUserId)
+    );
+    const isAuthorByEmail = Boolean(
+      callerEmail &&
+      existing.effective_email &&
+      callerEmail === String(existing.effective_email).trim().toLowerCase()
+    );
+
+    if (!isAuthorById && !isAuthorByEmail) {
+      const isProviderOwner = Boolean(
+        existing.provider_owner_id && Number(existing.provider_owner_id) === Number(activeUserId)
+      );
       return res.status(403).json({
         success: false,
-        message: 'Service provider owner cannot delete client reviews.',
+        message: isProviderOwner
+          ? 'Service provider owner cannot delete client reviews.'
+          : 'Only the user who wrote this review can delete it.',
       });
     }
-    return res.status(403).json({
-      success: false,
-      message: 'Verified client reviews are locked and cannot be deleted.',
+
+    await db.query('DELETE FROM service_reviews WHERE id = $1', [reviewId]);
+    const stats = await syncProviderRatingStats(existing.provider_id);
+
+    return res.status(200).json({
+      success: true,
+      deletedId: reviewId,
+      rating: stats.rating,
+      reviews_count: stats.reviews_count,
     });
   } catch (error) {
     console.error('deleteServiceReview error:', error);
-    return res.status(500).json({ success: false, message: 'Failed to process review request' });
+    return res.status(500).json({ success: false, message: 'Failed to delete review' });
   }
 }
 

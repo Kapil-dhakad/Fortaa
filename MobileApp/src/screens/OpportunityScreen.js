@@ -35,6 +35,18 @@ import {
   uploadMediaApi,
 } from '../services/api';
 import { processMobilePayment, fetchMobileCheckoutEnabled } from '../services/payment';
+import {
+  COUNTRY_OPTIONS,
+  MONTH_NAMES,
+  DATE_YEAR_OPTIONS,
+  getDistrictOptions,
+  getCityOptions,
+  parseDateParts,
+  formatDateParts,
+  formatDisplayDate,
+  parseLocationFields,
+  composeLocationValue,
+} from '../utils/locationOptions';
 
 function showNotice(title, message) {
   if (Platform.OS === 'web' && typeof window !== 'undefined' && typeof window.alert === 'function') {
@@ -46,6 +58,30 @@ function showNotice(title, message) {
 
 const { width } = Dimensions.get('window');
 const CARD_WIDTH = (width - 24 - 10) / 2;
+
+const DEFAULT_MOBILE_OPP_FORM = {
+  title: '',
+  category: 'Business',
+  badge: 'New',
+  location: '',
+  country: '',
+  customCountry: '',
+  district: '',
+  customDistrict: '',
+  city: '',
+  customCity: '',
+  startDate: '',
+  eventDate: '',
+  minInvestment: '',
+  isFree: true,
+  priceAmount: '',
+  whatsappGroupUrl: '',
+  documentUrl: '',
+  documentName: '',
+  imageUrl: '',
+  description: '',
+  highlights: '',
+};
 
 const CATEGORY_TABS = [
   { id: 'All', label: 'All', icon: 'grid' },
@@ -138,23 +174,10 @@ export default function OpportunityScreen({
   const [creating, setCreating] = useState(false);
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
-  const [createForm, setCreateForm] = useState({
-    title: '',
-    category: 'Business',
-    badge: 'New',
-    location: '',
-    startDate: '',
-    eventDate: '',
-    minInvestment: '',
-    isFree: true,
-    priceAmount: '',
-    whatsappGroupUrl: '',
-    documentUrl: '',
-    documentName: '',
-    imageUrl: '',
-    description: '',
-    highlights: '',
-  });
+  const [createForm, setCreateForm] = useState(DEFAULT_MOBILE_OPP_FORM);
+  const [datePickerTarget, setDatePickerTarget] = useState(null);
+  const [dateDraft, setDateDraft] = useState(() => parseDateParts(''));
+  const [locPickerTarget, setLocPickerTarget] = useState(null);
 
   const loadOpportunities = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -361,35 +384,25 @@ export default function OpportunityScreen({
 
   const openMobileCreateModal = () => {
     setEditingOppId(null);
-    setCreateForm({
-      title: '',
-      category: 'Business',
-      badge: 'New',
-      location: '',
-      startDate: '',
-      eventDate: '',
-      minInvestment: '',
-      isFree: true,
-      priceAmount: '',
-      whatsappGroupUrl: '',
-      documentUrl: '',
-      documentName: '',
-      imageUrl: '',
-      description: '',
-      highlights: '',
-    });
+    setDatePickerTarget(null);
+    setLocPickerTarget(null);
+    setCreateForm({ ...DEFAULT_MOBILE_OPP_FORM });
     setCreateOpen(true);
   };
 
   const openMobileEditModal = (opp) => {
+    const parsedLocation = parseLocationFields(opp.location);
     setEditingOppId(opp.id);
+    setDatePickerTarget(null);
+    setLocPickerTarget(null);
     setCreateForm({
       title: opp.title || '',
       category: opp.category || 'Business',
       badge: opp.badge || 'New',
       location: opp.location || '',
-      startDate: opp.start_date || '',
-      eventDate: opp.event_date || '',
+      ...parsedLocation,
+      startDate: formatDisplayDate(opp.start_date),
+      eventDate: formatDisplayDate(opp.event_date),
       minInvestment: opp.min_investment || (isItemFree(opp) ? '' : String(opp.price || '')),
       isFree: isItemFree(opp),
       priceAmount: opp.price_amount ? String(opp.price_amount) : '',
@@ -481,9 +494,9 @@ export default function OpportunityScreen({
         title: createForm.title.trim(),
         category: createForm.category,
         badge: createForm.badge,
-        location: createForm.location || 'Online',
-        startDate: createForm.startDate.trim(),
-        eventDate: createForm.eventDate.trim() || 'Upcoming',
+        location: composeLocationValue(createForm),
+        startDate: formatDisplayDate(createForm.startDate),
+        eventDate: formatDisplayDate(createForm.eventDate) || 'Upcoming',
         minInvestment: createForm.minInvestment.trim(),
         isFree: createForm.isFree,
         priceAmount: createForm.isFree ? 0 : Number(createForm.priceAmount) || 0,
@@ -514,23 +527,9 @@ export default function OpportunityScreen({
       }
       setCreateOpen(false);
       setEditingOppId(null);
-      setCreateForm({
-        title: '',
-        category: 'Business',
-        badge: 'New',
-        location: '',
-        startDate: '',
-        eventDate: '',
-        minInvestment: '',
-        isFree: true,
-        priceAmount: '',
-        whatsappGroupUrl: '',
-        documentUrl: '',
-        documentName: '',
-        imageUrl: '',
-        description: '',
-        highlights: '',
-      });
+      setDatePickerTarget(null);
+      setLocPickerTarget(null);
+      setCreateForm({ ...DEFAULT_MOBILE_OPP_FORM });
     } catch (err) {
       showNotice('Error', err.message || 'Could not save opportunity.');
     } finally {
@@ -1379,33 +1378,67 @@ export default function OpportunityScreen({
               <View style={styles.twoColInputs}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.filterLabel}>Start Date</Text>
-                  <TextInput
-                    style={styles.inputField}
-                    placeholder="e.g. 01 Nov 2026"
-                    value={createForm.startDate}
-                    onChangeText={(t) => setCreateForm((p) => ({ ...p, startDate: t }))}
-                  />
+                  <TouchableOpacity
+                    style={styles.pickerTriggerBtn}
+                    activeOpacity={0.8}
+                    onPress={() => {
+                      setDateDraft(parseDateParts(createForm.startDate));
+                      setDatePickerTarget('startDate');
+                    }}
+                  >
+                    <Feather name="calendar" size={14} color="#6220FE" />
+                    <Text
+                      style={
+                        createForm.startDate ? styles.pickerTriggerText : styles.pickerPlaceholderText
+                      }
+                      numberOfLines={1}
+                    >
+                      {createForm.startDate || 'Select Start Date'}
+                    </Text>
+                  </TouchableOpacity>
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.filterLabel}>Upcoming Date</Text>
-                  <TextInput
-                    style={styles.inputField}
-                    placeholder="25 Oct 2026"
-                    value={createForm.eventDate}
-                    onChangeText={(t) => setCreateForm((p) => ({ ...p, eventDate: t }))}
-                  />
+                  <TouchableOpacity
+                    style={styles.pickerTriggerBtn}
+                    activeOpacity={0.8}
+                    onPress={() => {
+                      setDateDraft(parseDateParts(createForm.eventDate));
+                      setDatePickerTarget('eventDate');
+                    }}
+                  >
+                    <Feather name="calendar" size={14} color="#6220FE" />
+                    <Text
+                      style={
+                        createForm.eventDate ? styles.pickerTriggerText : styles.pickerPlaceholderText
+                      }
+                      numberOfLines={1}
+                    >
+                      {createForm.eventDate || 'Select Date'}
+                    </Text>
+                  </TouchableOpacity>
                 </View>
               </View>
 
               <View style={styles.twoColInputs}>
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.filterLabel}>Location</Text>
-                  <TextInput
-                    style={styles.inputField}
-                    placeholder="Online / City"
-                    value={createForm.location}
-                    onChangeText={(t) => setCreateForm((p) => ({ ...p, location: t }))}
-                  />
+                  <Text style={styles.filterLabel}>Location (Online / Country)</Text>
+                  <TouchableOpacity
+                    style={styles.pickerTriggerBtn}
+                    activeOpacity={0.8}
+                    onPress={() => setLocPickerTarget('country')}
+                  >
+                    <Feather name="map-pin" size={14} color="#6220FE" />
+                    <Text
+                      style={
+                        createForm.country ? styles.pickerTriggerText : styles.pickerPlaceholderText
+                      }
+                      numberOfLines={1}
+                    >
+                      {createForm.country || 'Select Country'}
+                    </Text>
+                    <Feather name="chevron-down" size={14} color="#64748B" />
+                  </TouchableOpacity>
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.filterLabel}>Mini Investment</Text>
@@ -1417,6 +1450,92 @@ export default function OpportunityScreen({
                   />
                 </View>
               </View>
+
+              {Boolean(createForm.country && createForm.country !== 'Online') && (
+                <>
+                  {createForm.country === 'Other' && (
+                    <View>
+                      <Text style={styles.filterLabel}>Country Name</Text>
+                      <TextInput
+                        style={styles.inputField}
+                        placeholder="Enter country name"
+                        value={createForm.customCountry}
+                        onChangeText={(t) =>
+                          setCreateForm((p) => ({ ...p, customCountry: t }))
+                        }
+                      />
+                    </View>
+                  )}
+                  <View style={styles.twoColInputs}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.filterLabel}>District</Text>
+                      <TouchableOpacity
+                        style={styles.pickerTriggerBtn}
+                        activeOpacity={0.8}
+                        onPress={() => setLocPickerTarget('district')}
+                      >
+                        <Text
+                          style={
+                            createForm.district
+                              ? styles.pickerTriggerText
+                              : styles.pickerPlaceholderText
+                          }
+                          numberOfLines={1}
+                        >
+                          {createForm.district || 'Select District'}
+                        </Text>
+                        <Feather name="chevron-down" size={14} color="#64748B" />
+                      </TouchableOpacity>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.filterLabel}>City</Text>
+                      <TouchableOpacity
+                        style={styles.pickerTriggerBtn}
+                        activeOpacity={0.8}
+                        onPress={() => setLocPickerTarget('city')}
+                      >
+                        <Text
+                          style={
+                            createForm.city
+                              ? styles.pickerTriggerText
+                              : styles.pickerPlaceholderText
+                          }
+                          numberOfLines={1}
+                        >
+                          {createForm.city || 'Select City'}
+                        </Text>
+                        <Feather name="chevron-down" size={14} color="#64748B" />
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                  {createForm.district === 'Other' && (
+                    <View>
+                      <Text style={styles.filterLabel}>Other District</Text>
+                      <TextInput
+                        style={styles.inputField}
+                        placeholder="Enter district name"
+                        value={createForm.customDistrict}
+                        onChangeText={(t) =>
+                          setCreateForm((p) => ({ ...p, customDistrict: t }))
+                        }
+                      />
+                    </View>
+                  )}
+                  {createForm.city === 'Other' && (
+                    <View>
+                      <Text style={styles.filterLabel}>Other City</Text>
+                      <TextInput
+                        style={styles.inputField}
+                        placeholder="Enter city name"
+                        value={createForm.customCity}
+                        onChangeText={(t) =>
+                          setCreateForm((p) => ({ ...p, customCity: t }))
+                        }
+                      />
+                    </View>
+                  )}
+                </>
+              )}
 
               <View style={styles.twoColInputs}>
                 <View style={{ flex: 1 }}>
@@ -1518,6 +1637,187 @@ export default function OpportunityScreen({
                 {creating ? 'Saving...' : editingOppId ? 'Save Changes' : 'Publish Opportunity'}
               </Text>
             </TouchableOpacity>
+
+            {Boolean(datePickerTarget) && (
+              <View style={styles.subPickerOverlay}>
+                <View style={styles.subPickerCard}>
+                  <View style={styles.subPickerHead}>
+                    <Text style={styles.sheetHeading}>
+                      {datePickerTarget === 'startDate' ? 'Select Start Date' : 'Select Upcoming Date'}
+                    </Text>
+                    <TouchableOpacity onPress={() => setDatePickerTarget(null)}>
+                      <Feather name="x" size={20} color="#232356" />
+                    </TouchableOpacity>
+                  </View>
+
+                  <Text style={styles.filterLabel}>Year</Text>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={{ gap: 6, paddingBottom: 6 }}
+                  >
+                    {DATE_YEAR_OPTIONS.map((yr) => {
+                      const active = dateDraft.year === yr;
+                      return (
+                        <TouchableOpacity
+                          key={yr}
+                          style={[styles.choiceChip, active && styles.choiceChipActive]}
+                          onPress={() => setDateDraft((d) => ({ ...d, year: yr }))}
+                        >
+                          <Text style={[styles.choiceText, active && styles.choiceTextActive]}>{yr}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+
+                  <Text style={styles.filterLabel}>Month</Text>
+                  <View style={styles.pillWrap}>
+                    {MONTH_NAMES.map((mon, idx) => {
+                      const active = dateDraft.monthIdx === idx;
+                      return (
+                        <TouchableOpacity
+                          key={mon}
+                          style={[styles.choiceChip, active && styles.choiceChipActive]}
+                          onPress={() => setDateDraft((d) => ({ ...d, monthIdx: idx }))}
+                        >
+                          <Text style={[styles.choiceText, active && styles.choiceTextActive]}>{mon}</Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+
+                  <Text style={styles.filterLabel}>Day</Text>
+                  <ScrollView style={{ maxHeight: 165 }} showsVerticalScrollIndicator={false}>
+                    <View style={styles.dayGrid}>
+                      {Array.from(
+                        {
+                          length: new Date(
+                            Number(dateDraft.year),
+                            dateDraft.monthIdx + 1,
+                            0
+                          ).getDate(),
+                        },
+                        (_, i) => i + 1
+                      ).map((dayNum) => {
+                        const active = dateDraft.day === dayNum;
+                        return (
+                          <TouchableOpacity
+                            key={dayNum}
+                            style={[styles.dayChip, active && styles.dayChipActive]}
+                            onPress={() => setDateDraft((d) => ({ ...d, day: dayNum }))}
+                          >
+                            <Text style={[styles.choiceText, active && styles.choiceTextActive]}>
+                              {dayNum}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </ScrollView>
+
+                  <View style={[styles.twoColInputs, { marginTop: 8 }]}>
+                    <TouchableOpacity
+                      style={[styles.choiceChip, { flex: 1, alignItems: 'center', paddingVertical: 10 }]}
+                      onPress={() => {
+                        setCreateForm((p) => ({ ...p, [datePickerTarget]: '' }));
+                        setDatePickerTarget(null);
+                      }}
+                    >
+                      <Text style={styles.choiceText}>Clear</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.applySheetBtn, { flex: 1.6, marginTop: 0 }]}
+                      onPress={() => {
+                        const formatted = formatDateParts(
+                          dateDraft.day,
+                          dateDraft.monthIdx,
+                          dateDraft.year
+                        );
+                        setCreateForm((p) => ({ ...p, [datePickerTarget]: formatted }));
+                        setDatePickerTarget(null);
+                      }}
+                    >
+                      <Text style={styles.applySheetBtnText}>
+                        Set {formatDateParts(dateDraft.day, dateDraft.monthIdx, dateDraft.year)}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </View>
+            )}
+
+            {Boolean(locPickerTarget) && (
+              <View style={styles.subPickerOverlay}>
+                <View style={styles.subPickerCard}>
+                  <View style={styles.subPickerHead}>
+                    <Text style={styles.sheetHeading}>
+                      {locPickerTarget === 'country'
+                        ? 'Select Country or Online'
+                        : locPickerTarget === 'district'
+                        ? 'Select District'
+                        : 'Select City'}
+                    </Text>
+                    <TouchableOpacity onPress={() => setLocPickerTarget(null)}>
+                      <Feather name="x" size={20} color="#232356" />
+                    </TouchableOpacity>
+                  </View>
+                  <ScrollView style={{ maxHeight: 300 }} showsVerticalScrollIndicator={false}>
+                    {(locPickerTarget === 'country'
+                      ? ['Online', ...COUNTRY_OPTIONS]
+                      : locPickerTarget === 'district'
+                      ? getDistrictOptions(createForm.country)
+                      : getCityOptions(createForm.country, createForm.district)
+                    ).map((opt) => {
+                      const active = createForm[locPickerTarget] === opt;
+                      return (
+                        <TouchableOpacity
+                          key={opt}
+                          style={[styles.subPickerItem, active && styles.subPickerItemActive]}
+                          onPress={() => {
+                            if (locPickerTarget === 'country') {
+                              setCreateForm((p) => ({
+                                ...p,
+                                country: opt,
+                                customCountry: opt === 'Other' ? p.customCountry : '',
+                                district: '',
+                                customDistrict: '',
+                                city: '',
+                                customCity: '',
+                              }));
+                            } else if (locPickerTarget === 'district') {
+                              setCreateForm((p) => ({
+                                ...p,
+                                district: opt,
+                                customDistrict: opt === 'Other' ? p.customDistrict : '',
+                                city: '',
+                                customCity: '',
+                              }));
+                            } else {
+                              setCreateForm((p) => ({
+                                ...p,
+                                city: opt,
+                                customCity: opt === 'Other' ? p.customCity : '',
+                              }));
+                            }
+                            setLocPickerTarget(null);
+                          }}
+                        >
+                          <Text
+                            style={[
+                              styles.subPickerItemText,
+                              active && styles.subPickerItemTextActive,
+                            ]}
+                          >
+                            {opt}
+                          </Text>
+                          {active && <Feather name="check" size={16} color="#6220FE" />}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+              </View>
+            )}
           </View>
         </View>
       </Modal>
@@ -2357,5 +2657,95 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
     fontWeight: '600',
     color: '#232356',
+  },
+  pickerTriggerBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderColor: '#D5D9E8',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    backgroundColor: '#FFFFFF',
+  },
+  pickerTriggerText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#232356',
+  },
+  pickerPlaceholderText: {
+    flex: 1,
+    fontSize: 13,
+    color: '#94A3B8',
+  },
+  subPickerOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(15, 10, 42, 0.55)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16,
+    zIndex: 50,
+  },
+  subPickerCard: {
+    width: '100%',
+    maxHeight: '90%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 14,
+    padding: 14,
+    gap: 8,
+  },
+  subPickerHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 4,
+  },
+  subPickerItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 11,
+    paddingHorizontal: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+    borderRadius: 6,
+  },
+  subPickerItemActive: {
+    backgroundColor: '#F5F3FF',
+  },
+  subPickerItemText: {
+    fontSize: 14,
+    color: '#232356',
+    fontWeight: '500',
+  },
+  subPickerItemTextActive: {
+    color: '#6220FE',
+    fontWeight: '700',
+  },
+  dayGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    paddingVertical: 4,
+  },
+  dayChip: {
+    width: 38,
+    height: 34,
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: '#D5D9E8',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dayChipActive: {
+    backgroundColor: '#6220FE',
+    borderColor: '#6220FE',
   },
 });

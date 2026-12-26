@@ -1815,6 +1815,32 @@ export async function addServiceReviewApi(providerId, payload) {
   return data;
 }
 
+export async function updateServiceReviewApi(reviewId, payload) {
+  const res = await fetch(`${BASE_URL}/api/dashboard/services/reviews/${reviewId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to update review (HTTP ${res.status})`);
+  }
+  return data;
+}
+
+export async function deleteServiceReviewApi(reviewId, payload = {}) {
+  const res = await fetch(`${BASE_URL}/api/dashboard/services/reviews/${reviewId}`, {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to delete review (HTTP ${res.status})`);
+  }
+  return data;
+}
+
 export async function toggleLikeServiceReviewApi(reviewId, userId) {
   const res = await fetch(`${BASE_URL}/api/dashboard/services/reviews/${reviewId}/like`, {
     method: 'POST',

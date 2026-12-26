@@ -630,6 +630,19 @@ export async function updateServiceReviewApi(reviewId, payload) {
   return data;
 }
 
+export async function deleteServiceReviewApi(reviewId, payload = {}) {
+  const res = await fetch(`${BASE_URL}/services/reviews/${reviewId}`, {
+    method: 'DELETE',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || `Failed to delete review (HTTP ${res.status})`);
+  }
+  return data;
+}
+
 export async function fetchPostComments(postId, userId) {
   try {
     let activeUserId = userId;

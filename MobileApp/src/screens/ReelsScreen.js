@@ -378,7 +378,13 @@ export default function ReelsScreen({
   }, [autoplayBlocked]);
   const [playbackProgress, setPlaybackProgress] = useState(0);
   const [expandedCaptions, setExpandedCaptions] = useState({});
-  const wheelLockRef = useRef(0);
+  const wheelGestureRef = useRef({
+    lastEventAt: 0,
+    accumDelta: 0,
+    triggered: false,
+    prevAbsDelta: 0,
+    lockedUntil: 0,
+  });
 
   // Follow maps
   const [followingIds, setFollowingIds] = useState(new Set());
@@ -466,7 +472,7 @@ export default function ReelsScreen({
       } else {
         Animated.timing(trackY, {
           toValue: targetY,
-          duration: 215,
+          duration: 260,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: Platform.OS !== 'web',
         }).start();
@@ -952,18 +958,51 @@ export default function ReelsScreen({
       onWheel={
         Platform.OS === 'web'
           ? (e) => {
-              if (displayedReels.length <= 1) return;
-              const dy = e?.nativeEvent?.deltaY ?? e?.deltaY ?? 0;
-              if (Math.abs(dy) < 15) return;
+              if (displayedReels.length <= 1 || modalsOpenRef.current) return;
+              const deltaMode = e?.nativeEvent?.deltaMode ?? e?.deltaMode ?? 0;
+              const unitScale = deltaMode === 1 ? 40 : deltaMode === 2 ? 400 : 1;
+              const rawDy = (e?.nativeEvent?.deltaY ?? e?.deltaY ?? 0) * unitScale;
+              const rawDx = (e?.nativeEvent?.deltaX ?? e?.deltaX ?? 0) * unitScale;
+              if (Math.abs(rawDx) > Math.abs(rawDy)) return;
+
+              const absDy = Math.abs(rawDy);
               const now = Date.now();
-              if (now - wheelLockRef.current < 160) return;
-              wheelLockRef.current = now;
-              const nextIdx = Math.max(
-                0,
-                Math.min(displayedReels.length - 1, targetIndexRef.current + (dy > 0 ? 1 : -1))
-              );
-              if (nextIdx !== targetIndexRef.current) {
-                snapToIndex(nextIdx);
+              const st = wheelGestureRef.current;
+
+              if (now - st.lastEventAt > 140) {
+                st.accumDelta = 0;
+                st.triggered = false;
+                st.prevAbsDelta = 0;
+              }
+
+              if (st.triggered) {
+                const isSharpNewFlick =
+                  now >= st.lockedUntil && absDy >= 45 && absDy > st.prevAbsDelta * 2.2;
+                if (!isSharpNewFlick) {
+                  st.lastEventAt = now;
+                  st.prevAbsDelta = absDy;
+                  return;
+                }
+                st.accumDelta = 0;
+                st.triggered = false;
+              }
+
+              st.lastEventAt = now;
+              st.prevAbsDelta = absDy;
+              st.accumDelta += rawDy;
+
+              if (Math.abs(st.accumDelta) >= 32) {
+                const dir = st.accumDelta > 0 ? 1 : -1;
+                st.triggered = true;
+                st.accumDelta = 0;
+                st.lockedUntil = now + 480;
+                const nextIdx = Math.max(
+                  0,
+                  Math.min(displayedReels.length - 1, targetIndexRef.current + dir)
+                );
+                if (nextIdx !== targetIndexRef.current) {
+                  snapToIndex(nextIdx);
+                }
               }
             }
           : undefined

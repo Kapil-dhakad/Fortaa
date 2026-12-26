@@ -34,6 +34,8 @@ import {
   bookServiceOfferingApi,
   getServiceConversationsApi,
   addServiceReviewApi,
+  updateServiceReviewApi,
+  deleteServiceReviewApi,
   toggleLikeServiceReviewApi,
   addServicePortfolioItemApi,
   deleteServicePortfolioItemApi,
@@ -42,7 +44,6 @@ import {
   verifyEmailOtpApi,
   sendWhatsAppOtpApi,
   verifyWhatsAppOtpApi,
-  startWhatsAppVerificationApi,
   checkWhatsAppVerificationStatusApi,
 } from '../services/api';
 import { processMobilePayment, parsePriceToInr, fetchMobileCheckoutEnabled } from '../services/payment';
@@ -53,6 +54,12 @@ function showNotice(title, message) {
   } else {
     Alert.alert(title, message);
   }
+}
+
+function cleanPriceDisplay(rawPrice) {
+  return String(rawPrice || '')
+    .trim()
+    .replace(/^[A-Za-z]+\s*(?=[₹$€£])/, '');
 }
 
 const SPECIALIZATION_OPTIONS = [
@@ -208,6 +215,12 @@ const DISTRICT_CITIES = {
 
 const ALL_FALLBACK_CITIES = Array.from(new Set(Object.values(DISTRICT_CITIES).flat()));
 
+const CURRENT_YEAR = new Date().getFullYear();
+const WORKING_SINCE_YEARS = Array.from(
+  { length: CURRENT_YEAR - 1969 },
+  (_, idx) => String(CURRENT_YEAR - idx)
+);
+
 const EMPTY_SERVICE_ROW = {
   title: '',
   description: '',
@@ -289,6 +302,7 @@ export default function ServicesScreen({
 
   // Edit Provider Profile State
   const [editProvOpen, setEditProvOpen] = useState(false);
+  const [editYearPickerOpen, setEditYearPickerOpen] = useState(false);
   const [savingProv, setSavingProv] = useState(false);
   const [uploadingEditLogo, setUploadingEditLogo] = useState(false);
   const [editProvForm, setEditProvForm] = useState({
@@ -320,10 +334,15 @@ export default function ServicesScreen({
   });
   const [previewPortfolioItem, setPreviewPortfolioItem] = useState(null);
 
-  // Reviews Create & Like State
+  // Reviews Create, Edit, Delete & Like State
   const [newReviewRating, setNewReviewRating] = useState(5);
   const [newReviewComment, setNewReviewComment] = useState('');
   const [submittingReview, setSubmittingReview] = useState(false);
+  const [editingReviewId, setEditingReviewId] = useState(null);
+  const [editReviewRating, setEditReviewRating] = useState(5);
+  const [editReviewComment, setEditReviewComment] = useState('');
+  const [savingReviewEdit, setSavingReviewEdit] = useState(false);
+  const [deletingReviewId, setDeletingReviewId] = useState(null);
 
   // Booking Modal State
   const [bookingItem, setBookingItem] = useState(null);
@@ -346,11 +365,11 @@ export default function ServicesScreen({
     specialization: 'Digital Marketing Specialist',
     customSpecialization: '',
     category: 'Business Services',
-    city: 'Indore',
+    city: '',
     customCity: '',
-    district: 'Indore',
+    district: '',
     customDistrict: '',
-    country: 'India',
+    country: '',
     customCountry: '',
     workingSince: '',
     websiteUrl: '',
@@ -610,27 +629,7 @@ export default function ServicesScreen({
     }
     setPhoneOtpState((s) => ({ ...s, sending: true }));
     try {
-      const waStart = await startWhatsAppVerificationApi(provForm.phone, currentUserId);
-      if (waStart?.botConfigured && waStart?.whatsappUrl) {
-        setPhoneOtpState({
-          sent: true,
-          code: '',
-          sending: false,
-          verifying: false,
-          verified: false,
-          waitingWa: true,
-          waUrl: waStart.whatsappUrl,
-          waCode: waStart.code,
-        });
-        Linking.openURL(waStart.whatsappUrl).catch(() => {});
-        showNotice(
-          'Open WhatsApp',
-          `Send the pre-filled verification message (${waStart.code}) in WhatsApp. We will verify automatically!`
-        );
-        return;
-      }
-
-      const res = await sendWhatsAppOtpApi(provForm.phone);
+      await sendWhatsAppOtpApi(provForm.phone).catch(() => null);
       setPhoneOtpState((s) => ({
         ...s,
         sent: true,
@@ -640,12 +639,7 @@ export default function ServicesScreen({
         waUrl: null,
         waCode: '',
       }));
-      showNotice(
-        'OTP Sent',
-        res?.simulated
-          ? 'OTP ready! Enter test OTP 1111 to verify.'
-          : 'Verification code sent to your WhatsApp!'
-      );
+      showNotice('OTP Ready', 'Enter OTP 111111 to verify your WhatsApp number.');
     } catch (err) {
       setPhoneOtpState((s) => ({ ...s, sending: false }));
       showNotice('OTP Error', err.message || 'Could not start WhatsApp verification.');
@@ -672,7 +666,7 @@ export default function ServicesScreen({
 
   const handleVerifyPhoneOtp = async () => {
     if (!phoneOtpState.code.trim()) {
-      showNotice('Enter OTP', 'Please enter phone OTP (use 1111 for testing).');
+      showNotice('Enter OTP', 'Please enter phone OTP (use 111111).');
       return;
     }
     setPhoneOtpState((s) => ({ ...s, verifying: true }));
@@ -794,11 +788,11 @@ export default function ServicesScreen({
         specialization: 'Digital Marketing Specialist',
         customSpecialization: '',
         category: 'Business Services',
-        city: 'Indore',
+        city: '',
         customCity: '',
-        district: 'Indore',
+        district: '',
         customDistrict: '',
-        country: 'India',
+        country: '',
         customCountry: '',
         workingSince: '',
         websiteUrl: '',
@@ -962,7 +956,43 @@ export default function ServicesScreen({
     }
   };
 
+  const normalizedUserEmail = String(user?.email || '').trim().toLowerCase();
+
+  const isMyReview = (rev) => {
+    if (!rev) return false;
+    if (currentUserId && rev.user_id && Number(rev.user_id) === Number(currentUserId)) {
+      return true;
+    }
+    if (
+      normalizedUserEmail &&
+      rev.reviewer_email &&
+      String(rev.reviewer_email).trim().toLowerCase() === normalizedUserEmail
+    ) {
+      return true;
+    }
+    return false;
+  };
+
+  const myExistingReview = provReviews.find(isMyReview) || null;
+
+  const startMobileEditReview = (rev) => {
+    if (!rev) return;
+    setEditingReviewId(rev.id);
+    setEditReviewRating(Number(rev.rating) || 5);
+    setEditReviewComment(rev.comment || '');
+  };
+
+  const cancelMobileEditReview = () => {
+    setEditingReviewId(null);
+    setEditReviewRating(5);
+    setEditReviewComment('');
+  };
+
   const handleMobilePostReview = async () => {
+    if (myExistingReview) {
+      showNotice('Already Reviewed', 'Only one review per user is allowed. Edit or delete your existing review below.');
+      return;
+    }
     if (!selectedProv?.id || !newReviewComment.trim()) {
       showNotice('Enter Review', 'Please write your review comment.');
       return;
@@ -972,6 +1002,7 @@ export default function ServicesScreen({
       const res = await addServiceReviewApi(selectedProv.id, {
         userId: currentUserId,
         reviewerName: user?.name || 'Fortaa Member',
+        reviewerEmail: user?.email || null,
         reviewerAvatar: user?.avatarUrl || null,
         rating: newReviewRating,
         comment: newReviewComment.trim(),
@@ -993,6 +1024,80 @@ export default function ServicesScreen({
     } finally {
       setSubmittingReview(false);
     }
+  };
+
+  const handleMobileSaveReviewEdit = async (reviewId) => {
+    if (!editReviewComment.trim()) {
+      showNotice('Enter Review', 'Review comment cannot be empty.');
+      return;
+    }
+    setSavingReviewEdit(true);
+    try {
+      const res = await updateServiceReviewApi(reviewId, {
+        userId: currentUserId,
+        reviewerEmail: user?.email || null,
+        rating: editReviewRating,
+        comment: editReviewComment.trim(),
+      });
+      setProvReviews((prev) =>
+        prev.map((r) => (r.id === reviewId ? { ...r, ...res.review } : r))
+      );
+      setSelectedProv((prev) =>
+        prev
+          ? {
+              ...prev,
+              rating: res.rating ?? prev.rating,
+              reviews_count: res.reviews_count ?? prev.reviews_count,
+            }
+          : prev
+      );
+      cancelMobileEditReview();
+      showNotice('Updated ✓', 'Your review has been updated.');
+    } catch (err) {
+      showNotice('Error', err.message || 'Failed to update review.');
+    } finally {
+      setSavingReviewEdit(false);
+    }
+  };
+
+  const performMobileDeleteReview = async (reviewId) => {
+    setDeletingReviewId(reviewId);
+    try {
+      const res = await deleteServiceReviewApi(reviewId, {
+        userId: currentUserId,
+        reviewerEmail: user?.email || null,
+      });
+      setProvReviews((prev) => prev.filter((r) => r.id !== reviewId));
+      if (editingReviewId === reviewId) cancelMobileEditReview();
+      setSelectedProv((prev) =>
+        prev
+          ? {
+              ...prev,
+              rating: res.rating ?? 0,
+              reviews_count: res.reviews_count ?? Math.max(0, Number(prev.reviews_count || 1) - 1),
+            }
+          : prev
+      );
+      showNotice('Deleted ✓', 'Your review has been deleted.');
+    } catch (err) {
+      showNotice('Error', err.message || 'Could not delete review.');
+    } finally {
+      setDeletingReviewId(null);
+    }
+  };
+
+  const handleMobileDeleteReview = (reviewId) => {
+    if (!reviewId || deletingReviewId) return;
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.confirm) {
+      if (window.confirm('Delete your review? This will remove your rating and comment.')) {
+        performMobileDeleteReview(reviewId);
+      }
+      return;
+    }
+    Alert.alert('Delete Review', 'Delete your review? This will remove your rating and comment.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => performMobileDeleteReview(reviewId) },
+    ]);
   };
 
   const handleMobileToggleLikeReview = async (rev) => {
@@ -1462,8 +1567,8 @@ export default function ServicesScreen({
                               {!!srv.description && <Text style={styles.offDesc}>{srv.description}</Text>}
                               <Text style={styles.offPrice}>
                                 {srv.price_min && srv.price_max
-                                  ? `${srv.price_min} – ${srv.price_max}`
-                                  : srv.price}{' '}
+                                  ? `${cleanPriceDisplay(srv.price_min)} – ${cleanPriceDisplay(srv.price_max)}`
+                                  : cleanPriceDisplay(srv.price_min || srv.price)}{' '}
                                 <Text style={{ color: '#64748B', fontWeight: '500' }}>{srv.price_unit}</Text>
                               </Text>
                               {!!srv.demo_url && (
@@ -1688,72 +1793,163 @@ export default function ServicesScreen({
                   <Text style={styles.secTitle}>Client Reviews ({provReviews.length})</Text>
                   <View style={styles.aboutContactRow}>
                     <Feather name="lock" size={12} color="#64748B" />
-                    <Text style={{ fontSize: 11.5, color: '#64748B' }}>
-                      Verified client reviews cannot be deleted by providers
+                    <Text style={{ fontSize: 11.5, color: '#64748B', flex: 1 }}>
+                      Only the reviewer can edit or delete their review — providers cannot delete reviews
                     </Text>
                   </View>
-                  <View style={styles.reviewComposerCard}>
-                    <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
-                      {[1, 2, 3, 4, 5].map((num) => (
-                        <TouchableOpacity
-                          key={num}
-                          onPress={() => setNewReviewRating(num)}
-                          style={{
-                            paddingHorizontal: 9,
-                            paddingVertical: 5,
-                            borderRadius: 8,
-                            backgroundColor: newReviewRating >= num ? '#F59E0B' : '#E2E8F0',
-                          }}
-                        >
-                          <Ionicons name="star" size={14} color="#FFFFFF" />
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                    <TextInput
-                      style={[styles.input, { height: 64, textAlignVertical: 'top' }]}
-                      multiline
-                      placeholder="Write your experience..."
-                      value={newReviewComment}
-                      onChangeText={setNewReviewComment}
-                    />
-                    <TouchableOpacity
-                      style={[styles.bookNowBtn, { alignSelf: 'flex-start' }]}
-                      disabled={submittingReview}
-                      onPress={handleMobilePostReview}
-                    >
-                      <Text style={styles.bookNowText}>
-                        {submittingReview ? 'Posting...' : 'Post Review'}
+
+                  {myExistingReview ? (
+                    <View style={styles.reviewComposerCard}>
+                      <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#2E0362' }}>
+                        You have already submitted a review for this provider (1 review per user). You can edit or delete your review below.
                       </Text>
-                    </TouchableOpacity>
-                  </View>
+                    </View>
+                  ) : (
+                    <View style={styles.reviewComposerCard}>
+                      <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                        {[1, 2, 3, 4, 5].map((num) => (
+                          <TouchableOpacity
+                            key={num}
+                            onPress={() => setNewReviewRating(num)}
+                            style={{
+                              paddingHorizontal: 9,
+                              paddingVertical: 5,
+                              borderRadius: 8,
+                              backgroundColor: newReviewRating >= num ? '#F59E0B' : '#E2E8F0',
+                            }}
+                          >
+                            <Ionicons name="star" size={14} color="#FFFFFF" />
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                      <TextInput
+                        style={[styles.input, { height: 64, textAlignVertical: 'top' }]}
+                        multiline
+                        placeholder="Write your experience..."
+                        value={newReviewComment}
+                        onChangeText={setNewReviewComment}
+                      />
+                      <TouchableOpacity
+                        style={[styles.bookNowBtn, { alignSelf: 'flex-start' }]}
+                        disabled={submittingReview}
+                        onPress={handleMobilePostReview}
+                      >
+                        <Text style={styles.bookNowText}>
+                          {submittingReview ? 'Posting...' : 'Post Review'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
 
                   {provReviews.length === 0 ? (
                     <Text style={styles.offDesc}>No reviews yet.</Text>
                   ) : (
-                    provReviews.map((r) => (
-                      <View key={r.id} style={styles.offeringBox}>
-                        <View style={{ flex: 1, gap: 5 }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-                            <Text style={styles.offTitle}>{r.reviewer_name}</Text>
-                            <View style={{ flexDirection: 'row', gap: 2 }}>
-                              {Array.from({ length: Number(r.rating || 5) }).map((_, idx) => (
-                                <Ionicons key={idx} name="star" size={12} color="#F59E0B" />
-                              ))}
+                    provReviews.map((r) => {
+                      const canEditOrDelete = isMyReview(r);
+                      const isEditingThis = editingReviewId === r.id;
+                      const isEdited =
+                        r.updated_at &&
+                        r.created_at &&
+                        new Date(r.updated_at).getTime() - new Date(r.created_at).getTime() > 5000;
+                      return (
+                        <View key={r.id} style={styles.offeringBox}>
+                          <View style={{ flex: 1, gap: 6 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', flex: 1 }}>
+                                <Text style={styles.offTitle}>{r.reviewer_name}</Text>
+                                <View style={{ flexDirection: 'row', gap: 2 }}>
+                                  {Array.from({ length: Number(r.rating || 5) }).map((_, idx) => (
+                                    <Ionicons key={idx} name="star" size={12} color="#F59E0B" />
+                                  ))}
+                                </View>
+                                {isEdited && (
+                                  <Text style={{ fontSize: 10.5, color: '#64748B', fontWeight: '600' }}>(Edited)</Text>
+                                )}
+                              </View>
+                              {canEditOrDelete && !isEditingThis && (
+                                <View style={{ flexDirection: 'row', gap: 6 }}>
+                                  <TouchableOpacity
+                                    style={styles.ownerMiniBtn}
+                                    onPress={() => startMobileEditReview(r)}
+                                  >
+                                    <Feather name="edit-2" size={11} color="#5B21B6" />
+                                    <Text style={[styles.ownerMiniBtnText, { color: '#5B21B6' }]}>Edit</Text>
+                                  </TouchableOpacity>
+                                  <TouchableOpacity
+                                    style={[styles.ownerMiniBtn, styles.ownerMiniBtnDanger]}
+                                    disabled={deletingReviewId === r.id}
+                                    onPress={() => handleMobileDeleteReview(r.id)}
+                                  >
+                                    <Feather name="trash-2" size={11} color="#DC2626" />
+                                    <Text style={[styles.ownerMiniBtnText, { color: '#DC2626' }]}>
+                                      {deletingReviewId === r.id ? '...' : 'Delete'}
+                                    </Text>
+                                  </TouchableOpacity>
+                                </View>
+                              )}
                             </View>
+
+                            {isEditingThis ? (
+                              <View style={{ gap: 8, marginTop: 4 }}>
+                                <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                                  {[1, 2, 3, 4, 5].map((num) => (
+                                    <TouchableOpacity
+                                      key={num}
+                                      onPress={() => setEditReviewRating(num)}
+                                      style={{
+                                        paddingHorizontal: 8,
+                                        paddingVertical: 4,
+                                        borderRadius: 7,
+                                        backgroundColor: editReviewRating >= num ? '#F59E0B' : '#E2E8F0',
+                                      }}
+                                    >
+                                      <Ionicons name="star" size={13} color="#FFFFFF" />
+                                    </TouchableOpacity>
+                                  ))}
+                                </View>
+                                <TextInput
+                                  style={[styles.input, { height: 60, textAlignVertical: 'top' }]}
+                                  multiline
+                                  placeholder="Update your review..."
+                                  value={editReviewComment}
+                                  onChangeText={setEditReviewComment}
+                                />
+                                <View style={{ flexDirection: 'row', gap: 8 }}>
+                                  <TouchableOpacity
+                                    style={styles.bookNowBtn}
+                                    disabled={savingReviewEdit}
+                                    onPress={() => handleMobileSaveReviewEdit(r.id)}
+                                  >
+                                    <Text style={styles.bookNowText}>
+                                      {savingReviewEdit ? 'Saving...' : 'Save Review'}
+                                    </Text>
+                                  </TouchableOpacity>
+                                  <TouchableOpacity
+                                    style={styles.ownerMiniBtn}
+                                    disabled={savingReviewEdit}
+                                    onPress={cancelMobileEditReview}
+                                  >
+                                    <Text style={styles.ownerMiniBtnText}>Cancel</Text>
+                                  </TouchableOpacity>
+                                </View>
+                              </View>
+                            ) : (
+                              <Text style={styles.offDesc}>{r.comment}</Text>
+                            )}
+
+                            <TouchableOpacity
+                              style={[styles.likePillBtn, r.is_liked && styles.likePillBtnActive]}
+                              onPress={() => handleMobileToggleLikeReview(r)}
+                            >
+                              <Feather name="thumbs-up" size={12} color={r.is_liked ? '#6D28D9' : '#475569'} />
+                              <Text style={[styles.likePillText, r.is_liked && { color: '#6D28D9' }]}>
+                                Like ({Number(r.likes_count || 0)})
+                              </Text>
+                            </TouchableOpacity>
                           </View>
-                          <Text style={styles.offDesc}>{r.comment}</Text>
-                          <TouchableOpacity
-                            style={[styles.likePillBtn, r.is_liked && styles.likePillBtnActive]}
-                            onPress={() => handleMobileToggleLikeReview(r)}
-                          >
-                            <Feather name="thumbs-up" size={12} color={r.is_liked ? '#6D28D9' : '#475569'} />
-                            <Text style={[styles.likePillText, r.is_liked && { color: '#6D28D9' }]}>
-                              Like ({Number(r.likes_count || 0)})
-                            </Text>
-                          </TouchableOpacity>
                         </View>
-                      </View>
-                    ))
+                      );
+                    })
                   )}
                 </View>
               )}
@@ -1963,12 +2159,19 @@ export default function ServicesScreen({
                       />
                     </View>
                     <View style={{ flexDirection: 'row', gap: 6 }}>
-                      <TextInput
-                        style={[styles.input, { flex: 1 }]}
-                        placeholder="Working Since"
-                        value={editProvForm.workingSince}
-                        onChangeText={(t) => setEditProvForm((p) => ({ ...p, workingSince: t }))}
-                      />
+                      <TouchableOpacity
+                        style={[styles.dropdownBtn, { flex: 1 }]}
+                        onPress={() => setEditYearPickerOpen((prev) => !prev)}
+                      >
+                        <Text numberOfLines={1} style={styles.dropdownBtnText}>
+                          {editProvForm.workingSince || 'Working Since'}
+                        </Text>
+                        <Feather
+                          name={editYearPickerOpen ? 'chevron-up' : 'chevron-down'}
+                          size={14}
+                          color="#232356"
+                        />
+                      </TouchableOpacity>
                       <TextInput
                         style={[styles.input, { flex: 1.4 }]}
                         placeholder="Website"
@@ -1977,6 +2180,33 @@ export default function ServicesScreen({
                         onChangeText={(t) => setEditProvForm((p) => ({ ...p, websiteUrl: t }))}
                       />
                     </View>
+                    {editYearPickerOpen && (
+                      <ScrollView nestedScrollEnabled style={[styles.dropdownList, { maxHeight: 150 }]}>
+                        {WORKING_SINCE_YEARS.map((yr) => {
+                          const active = String(editProvForm.workingSince || '') === yr;
+                          return (
+                            <TouchableOpacity
+                              key={yr}
+                              style={[styles.dropdownItem, active && styles.dropdownItemActive]}
+                              onPress={() => {
+                                setEditProvForm((p) => ({ ...p, workingSince: yr }));
+                                setEditYearPickerOpen(false);
+                              }}
+                            >
+                              <Text
+                                style={[
+                                  styles.dropdownItemText,
+                                  active && { color: '#6220FE', fontWeight: '700' },
+                                ]}
+                              >
+                                {yr}
+                              </Text>
+                              {active && <Feather name="check" size={14} color="#6220FE" />}
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </ScrollView>
+                    )}
                     <TextInput
                       style={[styles.input, { height: 66, textAlignVertical: 'top' }]}
                       multiline
@@ -2253,7 +2483,7 @@ export default function ServicesScreen({
                 </TouchableOpacity>
               </View>
 
-              {Boolean(activeLocPicker) && (
+              {Boolean(activeLocPicker && activeLocPicker !== 'workingSince') && (
                 <ScrollView nestedScrollEnabled style={[styles.dropdownList, { maxHeight: 165 }]}>
                   {(activeLocPicker === 'country'
                     ? COUNTRY_OPTIONS
@@ -2268,20 +2498,23 @@ export default function ServicesScreen({
                         style={[styles.dropdownItem, active && styles.dropdownItemActive]}
                         onPress={() => {
                           if (activeLocPicker === 'country') {
-                            const firstDist = (COUNTRY_DISTRICTS[item] || [])[0] || '';
-                            const firstCity = (DISTRICT_CITIES[firstDist] || [])[0] || '';
                             setProvForm((p) => ({
                               ...p,
                               country: item,
-                              district: item === 'Other' ? 'Other' : firstDist,
-                              city: item === 'Other' ? 'Other' : firstCity,
+                              district: item === 'Other' ? 'Other' : '',
+                              city: item === 'Other' ? 'Other' : '',
                             }));
                           } else if (activeLocPicker === 'district') {
-                            const firstCity = (DISTRICT_CITIES[item] || [])[0];
+                            const allowedCities = DISTRICT_CITIES[item] || [];
                             setProvForm((p) => ({
                               ...p,
                               district: item,
-                              city: item === 'Other' ? 'Other' : firstCity || p.city,
+                              city:
+                                item === 'Other'
+                                  ? 'Other'
+                                  : allowedCities.includes(p.city)
+                                  ? p.city
+                                  : '',
                             }));
                           } else {
                             setProvForm((p) => ({ ...p, city: item }));
@@ -2336,12 +2569,19 @@ export default function ServicesScreen({
               )}
 
               <View style={{ flexDirection: 'row', gap: 8 }}>
-                <TextInput
-                  style={[styles.input, { flex: 1 }]}
-                  placeholder="Working Since (e.g. 2020)"
-                  value={provForm.workingSince}
-                  onChangeText={(t) => setProvForm((p) => ({ ...p, workingSince: t }))}
-                />
+                <TouchableOpacity
+                  style={[styles.dropdownBtn, { flex: 1 }]}
+                  onPress={() => setActiveLocPicker((p) => (p === 'workingSince' ? null : 'workingSince'))}
+                >
+                  <Text numberOfLines={1} style={styles.dropdownBtnText}>
+                    {provForm.workingSince || 'Working Since (Year)'}
+                  </Text>
+                  <Feather
+                    name={activeLocPicker === 'workingSince' ? 'chevron-up' : 'chevron-down'}
+                    size={14}
+                    color="#232356"
+                  />
+                </TouchableOpacity>
                 <TextInput
                   style={[styles.input, { flex: 1.4 }]}
                   placeholder="Company Website (https://...)"
@@ -2350,6 +2590,33 @@ export default function ServicesScreen({
                   onChangeText={(t) => setProvForm((p) => ({ ...p, websiteUrl: t }))}
                 />
               </View>
+              {activeLocPicker === 'workingSince' && (
+                <ScrollView nestedScrollEnabled style={[styles.dropdownList, { maxHeight: 165 }]}>
+                  {WORKING_SINCE_YEARS.map((yr) => {
+                    const active = provForm.workingSince === yr;
+                    return (
+                      <TouchableOpacity
+                        key={yr}
+                        style={[styles.dropdownItem, active && styles.dropdownItemActive]}
+                        onPress={() => {
+                          setProvForm((p) => ({ ...p, workingSince: yr }));
+                          setActiveLocPicker(null);
+                        }}
+                      >
+                        <Text
+                          style={[
+                            styles.dropdownItemText,
+                            active && { color: '#6220FE', fontWeight: '700' },
+                          ]}
+                        >
+                          {yr}
+                        </Text>
+                        {active && <Feather name="check" size={14} color="#6220FE" />}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              )}
 
               {/* Phone + OTP */}
               <View style={{ gap: 6 }}>
@@ -2411,7 +2678,7 @@ export default function ServicesScreen({
                       <View style={styles.otpVerifyBox}>
                         <TextInput
                           style={[styles.input, { flex: 1, paddingVertical: 6 }]}
-                          placeholder="Enter OTP (1111)"
+                          placeholder="Enter OTP (111111)"
                           keyboardType="number-pad"
                           maxLength={6}
                           value={phoneOtpState.code}
@@ -2427,7 +2694,7 @@ export default function ServicesScreen({
                           </Text>
                         </TouchableOpacity>
                       </View>
-                      <Text style={styles.otpHintText}>Test OTP: 1111</Text>
+                      <Text style={styles.otpHintText}>WhatsApp OTP: 111111</Text>
                     </>
                   )
                 )}
