@@ -468,14 +468,19 @@ export default function ReelsScreen({
       const targetY = -clamped * h;
       trackY.stopAnimation();
       if (immediate) {
+        currentTrackYRef.current = targetY;
         trackY.setValue(targetY);
       } else {
         Animated.timing(trackY, {
           toValue: targetY,
-          duration: 260,
+          duration: 240,
           easing: Easing.out(Easing.cubic),
           useNativeDriver: Platform.OS !== 'web',
-        }).start();
+        }).start(({ finished }) => {
+          if (finished) {
+            currentTrackYRef.current = targetY;
+          }
+        });
       }
     },
     [trackY]
@@ -490,21 +495,31 @@ export default function ReelsScreen({
         if (modalsOpenRef.current || reelsCountRef.current <= 0) return false;
         return Math.abs(gs.dy) > 7 && Math.abs(gs.dy) > Math.abs(gs.dx) * 1.1;
       },
+      onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => {
         isDraggingRef.current = true;
-        trackY.stopAnimation();
-        const curY = currentTrackYRef.current;
-        dragStartTrackYRef.current = curY;
         const h = Math.max(1, containerHeightRef.current);
         const count = Math.max(1, reelsCountRef.current);
-        dragStartIndexRef.current = Math.max(0, Math.min(count - 1, Math.round(-curY / h)));
+        const baseIdx = Math.max(0, Math.min(count - 1, targetIndexRef.current));
+        dragStartIndexRef.current = baseIdx;
+        const settledY = -baseIdx * h;
+        dragStartTrackYRef.current = settledY;
+        currentTrackYRef.current = settledY;
+        trackY.stopAnimation();
+        trackY.setValue(settledY);
       },
       onPanResponderMove: (_, gs) => {
         const h = Math.max(1, containerHeightRef.current);
-        const maxOffset = -(Math.max(0, reelsCountRef.current - 1) * h);
+        const count = Math.max(1, reelsCountRef.current);
+        const baseIdx = dragStartIndexRef.current;
+        const maxOffset = -(Math.max(0, count - 1) * h);
+        // Restrict live drag to at most 1 adjacent reel so a swipe never skips multiple reels
+        const minSlideY = baseIdx >= count - 1 ? -baseIdx * h : -(baseIdx + 1) * h;
+        const maxSlideY = baseIdx <= 0 ? 0 : -(baseIdx - 1) * h;
         let nextY = dragStartTrackYRef.current + gs.dy;
         if (nextY > 0) nextY *= 0.28;
         else if (nextY < maxOffset) nextY = maxOffset + (nextY - maxOffset) * 0.28;
+        else nextY = Math.max(minSlideY, Math.min(maxSlideY, nextY));
         trackY.setValue(nextY);
       },
       onPanResponderRelease: (_, gs) => {

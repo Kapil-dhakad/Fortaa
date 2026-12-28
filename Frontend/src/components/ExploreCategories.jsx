@@ -1,184 +1,172 @@
 import { useNavigate } from 'react-router-dom';
-import iconNetwork from '../assets/figma/icon_network.png';
-import iconCompanies from '../assets/figma/icon_companies.png';
-import iconLeaders from '../assets/figma/icon_leaders.png';
-import iconProducts from '../assets/figma/icon_products.png';
+import {
+  FaBuilding,
+  FaStar,
+  FaBriefcase,
+  FaCog,
+  FaBullhorn,
+  FaCalendarAlt,
+  FaTrophy,
+  FaComments,
+} from 'react-icons/fa';
+import { FiArrowRight } from 'react-icons/fi';
 import './ExploreCategories.css';
 
-const categories = [
+const FEATURES = [
   {
     id: 'companies',
     title: 'Companies',
-    subtitle: 'Discover Direct Selling Companies',
-    description:
-      'Explore company profiles, business information, products and industry presence.',
-    cta: 'Explore Companies',
-    cardClass: 'cat-card-companies',
-    iconClass: 'cat-icon-companies',
-    icon: iconCompanies,
-    lightTheme: false,
-    ctaColor: '#EBDEFF',
-  },
-  {
-    id: 'opportunities',
-    title: 'Opportunities',
-    subtitle: 'Find New Opportunities',
-    description:
-      'Discover business and distribution opportunities shared by participating organisations.',
-    cta: 'Explore Opportunities',
-    cardClass: 'cat-card-opportunities',
-    iconClass: 'cat-icon-opportunities',
-    icon: iconCompanies,
-    lightTheme: false,
-    ctaColor: '#EBDEFF',
+    desc: 'Discover top direct selling companies',
+    cta: 'Explore',
+    Icon: FaBuilding,
+    tint: '#4F46E5',
+    bg: 'linear-gradient(180deg, #F5F4FF 0%, #FFFFFF 100%)',
+    iconBg: '#EDE9FE',
+    targetId: 'companies',
+    route: '/services',
   },
   {
     id: 'leaders',
     title: 'Leaders',
-    subtitle: 'Meet Industry Professionals',
-    description:
-      'Discover leaders, entrepreneurs and professionals shaping the direct-selling industry.',
+    desc: 'Connect with industry leaders',
     cta: 'View Leaders',
-    cardClass: 'cat-card-leaders',
-    iconClass: 'cat-icon-leaders',
-    icon: iconLeaders,
-    lightTheme: false,
-    ctaColor: '#EBDEFF',
+    Icon: FaStar,
+    tint: '#16A34A',
+    bg: 'linear-gradient(180deg, #F0FDF4 0%, #FFFFFF 100%)',
+    iconBg: '#DCFCE7',
+    targetId: 'leaders',
+    route: '/leaders',
+  },
+  {
+    id: 'opportunities',
+    title: 'Opportunities',
+    desc: 'Find business opportunities',
+    cta: 'Explore',
+    Icon: FaBriefcase,
+    tint: '#EA580C',
+    bg: 'linear-gradient(180deg, #FFF7ED 0%, #FFFFFF 100%)',
+    iconBg: '#FFEDD5',
+    targetId: 'opportunities',
+    route: '/opportunities',
   },
   {
     id: 'services',
     title: 'Services',
-    subtitle: 'Explore Featured Services',
-    description:
-      'Discover services, tools and solutions across multiple categories.',
-    cta: 'Browse Services',
-    cardClass: 'cat-card-products',
-    iconClass: 'cat-icon-products',
-    icon: iconProducts,
-    lightTheme: true,
-    ctaColor: '#B42855',
+    desc: 'Explore business services',
+    cta: 'Discover',
+    Icon: FaCog,
+    tint: '#2563EB',
+    bg: 'linear-gradient(180deg, #EFF6FF 0%, #FFFFFF 100%)',
+    iconBg: '#DBEAFE',
+    route: '/services',
   },
   {
     id: 'promotions',
     title: 'Promotions',
-    subtitle: 'Promote Your Business',
-    description:
-      'Increase your brand visibility with featured listings and promotional campaigns.',
-    cta: 'Explore Promotions',
-    cardClass: 'cat-card-promotions',
-    iconClass: 'cat-icon-promotions',
-    icon: iconProducts,
-    lightTheme: true,
-    ctaColor: '#F0815F',
+    desc: 'Promote your business for free',
+    cta: 'Promote',
+    Icon: FaBullhorn,
+    tint: '#9333EA',
+    bg: 'linear-gradient(180deg, #FAF5FF 0%, #FFFFFF 100%)',
+    iconBg: '#F3E8FF',
+    targetId: 'promotions',
+    route: '/promotions',
   },
   {
-    id: 'news',
-    title: 'Industry News',
-    subtitle: 'Stay Ahead of the Industry',
-    description:
-      'Get the latest news, trends, launches and business insights.',
-    cta: 'Read News',
-    cardClass: 'cat-card-news',
-    iconClass: 'cat-icon-news',
-    icon: iconProducts,
-    lightTheme: true,
-    ctaColor: '#3B52C4',
+    id: 'events',
+    title: 'News & Events',
+    desc: 'Stay updated with latest news',
+    cta: 'Read More',
+    Icon: FaCalendarAlt,
+    tint: '#16A34A',
+    bg: 'linear-gradient(180deg, #F0FDF4 0%, #FFFFFF 100%)',
+    iconBg: '#DCFCE7',
+    targetId: 'events',
+    route: '/articles',
+  },
+  {
+    id: 'stories',
+    title: 'Success Stories',
+    desc: 'Get inspired by real stories',
+    cta: 'Read Stories',
+    Icon: FaTrophy,
+    tint: '#DB2777',
+    bg: 'linear-gradient(180deg, #FDF2F8 0%, #FFFFFF 100%)',
+    iconBg: '#FCE7F3',
+    targetId: 'stories',
+    route: '/success-stories',
+  },
+  {
+    id: 'networking',
+    title: 'Networking',
+    desc: 'Follow & message professionals',
+    cta: 'Connect',
+    Icon: FaComments,
+    tint: '#2563EB',
+    bg: 'linear-gradient(180deg, #EFF6FF 0%, #FFFFFF 100%)',
+    iconBg: '#DBEAFE',
+    route: '/leaders',
   },
 ];
 
 export default function ExploreCategories() {
   const navigate = useNavigate();
 
-  const handleCategoryNav = (e, targetId) => {
-    e.preventDefault();
-    const elem = document.getElementById(targetId);
-    if (elem) {
-      elem.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      window.history.pushState(null, '', `#${targetId}`);
+  const handleFeatureClick = (item) => {
+    if (item.targetId) {
+      const el = document.getElementById(item.targetId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
     }
+    navigate(item.route || '/opportunities');
   };
 
   return (
-    <section className="figma-explore-section" id="explore">
-      <div className="figma-explore-container">
-        {/* Top Header Row */}
-        <div className="figma-explore-header">
-          <div className="figma-explore-header-left">
-            <div className="figma-explore-tag">
-              <img src={iconNetwork} alt="" className="figma-explore-tag-icon" />
-              <span>EXPLORE FORTAA</span>
-            </div>
-            <h2 className="figma-explore-heading">
-              Everything You Need to Explore &amp; Grow
-            </h2>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => navigate('/login')}
-            className="figma-explore-view-all"
-            style={{ background: 'transparent', border: 'none', cursor: 'pointer' }}
-          >
-            <span>View All Categories</span>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3B52C4" strokeWidth="2.2">
-              <path d="M5 12h14M13 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </button>
+    <section className="fl-features-section" id="explore">
+      <div className="fl-features-container">
+        <div className="fl-features-header">
+          <h2 className="fl-features-title">Explore Fortaa&apos;s Powerful Features</h2>
+          <p className="fl-features-subtitle">
+            Everything you need to grow your business and network effectively
+          </p>
         </div>
 
-        {/* 6 Category Cards Grid (each 223 × 280px) */}
-        <div className="figma-categories-row">
-          {categories.map((cat) => (
-            <div
-              key={cat.id}
-              className={`figma-cat-card ${cat.cardClass} ${
-                cat.lightTheme ? 'light-card' : 'dark-card'
-              }`}
-            >
-              {/* Decorative corner & glow shapes matching Figma */}
-              <div className="figma-cat-corner-wedge" />
-              <div className="figma-cat-glow-1" />
-              <div className="figma-cat-glow-2" />
-
-              {/* Top Icon + Title */}
-              <div className="figma-cat-top">
-                <div className={`figma-cat-icon-box ${cat.iconClass}`}>
-                  <img src={cat.icon} alt={cat.title} />
-                </div>
-                <h3 className="figma-cat-title">{cat.title}</h3>
-              </div>
-
-              {/* Body Copy */}
-              <div className="figma-cat-body">
-                <h4 className="figma-cat-subtitle">{cat.subtitle}</h4>
-                <p className="figma-cat-desc">{cat.description}</p>
-              </div>
-
-              {/* Bottom CTA Link */}
-              <a
-                href={`#${cat.id}`}
-                onClick={(e) => handleCategoryNav(e, cat.id)}
-                className="figma-cat-cta"
-                style={{ color: cat.ctaColor }}
+        <div className="fl-features-grid">
+          {FEATURES.map((item) => {
+            const IconComp = item.Icon;
+            return (
+              <div
+                key={item.id}
+                className="fl-feature-card"
+                style={{ background: item.bg }}
+                onClick={() => handleFeatureClick(item)}
               >
-                <span>{cat.cta}</span>
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke={cat.ctaColor}
-                  strokeWidth="2.2"
+                <div
+                  className="fl-feature-icon-wrap"
+                  style={{ background: item.iconBg, color: item.tint }}
                 >
-                  <path
-                    d="M5 12h14M13 6l6 6-6 6"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </a>
-            </div>
-          ))}
+                  <IconComp size={24} />
+                </div>
+
+                <h3 className="fl-feature-name">{item.title}</h3>
+                <p className="fl-feature-desc">{item.desc}</p>
+
+                <button
+                  type="button"
+                  className="fl-feature-cta"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    navigate(item.route);
+                  }}
+                >
+                  <span>{item.cta}</span>
+                  <FiArrowRight size={13} />
+                </button>
+              </div>
+            );
+          })}
         </div>
       </div>
     </section>

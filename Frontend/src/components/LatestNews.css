@@ -1,873 +1,477 @@
-/* =========================================================
-   FIGMA EXACT THREE BLOCKS SINGLE ROW LAYOUT (Image 1 match)
-   Column 1 (Left - ~50%): Latest News & Updates (3 cards inside)
-   Column 2 (Middle - ~25%): Stories of Growth (Priya Sharma testimonial)
-   Column 3 (Right - ~25%): Upcoming Events (3 event cards + divider line)
-   All 3 stay in one single horizontal row on desktop!
-   ========================================================= */
-
-.figma-three-block-section {
-  width: 100%;
-  background: #ffffff;
-  padding: 14px 0 28px;
+.fl-triple-section {
+  background: #F6F4FF;
+  padding: 0 0 36px;
 }
 
-.figma-three-block-container {
-  max-width: 1440px;
-  width: 100%;
+.fl-triple-container {
+  max-width: 1320px;
   margin: 0 auto;
-  padding: 0 32px;
-  box-sizing: border-box;
+  padding: 0 28px;
   display: grid;
-  grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr) minmax(0, 1.15fr);
-  gap: 16px;
+  grid-template-columns: 1fr 1.15fr 1fr;
+  gap: 18px;
   align-items: stretch;
 }
 
-
-/* =========================================================
-   COLUMN 1: LATEST NEWS & UPDATES (~50% width)
-   ========================================================= */
-.figma-col-news {
-  background: #ffffff;
-  border: 1px solid rgba(0, 0, 0, 0.05);
-  border-radius: 10px;
-  padding: 12px 18px 14px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+.fl-triple-col {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  box-sizing: border-box;
-}
-
-.figma-news-header {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  margin-bottom: 8px;
-}
-
-.figma-news-tag {
-  font-family: 'Inter', sans-serif;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 100%;
-  letter-spacing: 0.02em;
-  color: #D31BFF;
-  text-transform: uppercase;
-}
-
-.figma-news-title {
-  font-family: 'Inter', sans-serif;
-  font-size: 22px;
-  font-weight: 700;
-  line-height: 1.15;
-  letter-spacing: 0.01em;
-  color: #2B0184;
-  margin: 2px 0 0 0;
-}
-
-.figma-news-subtitle {
-  font-family: 'Inter', sans-serif;
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.35;
-  letter-spacing: 0.01em;
-  color: #0F123F;
-  margin: 0;
-}
-
-/* 3 Cards inside Column 1 */
-.figma-news-cards-row {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
   gap: 10px;
-  width: 100%;
-  box-sizing: border-box;
 }
 
-.figma-article-card {
-  width: 100%;
-  min-height: 204px;
-  background: #E8E9FE;
-  border-radius: 10px;
-  padding: 6px;
+.fl-triple-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fl-triple-title {
+  margin: 0 0 2px;
+  font-size: 20px;
+  font-weight: 800;
+  color: #16113A;
+}
+
+.fl-triple-sub {
+  margin: 0;
+  font-size: 12.5px;
+  color: #5E5687;
+  font-weight: 500;
+}
+
+.fl-triple-link {
+  border: none;
+  background: transparent;
+  color: #3B28CC;
+  font-size: 12.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  padding: 2px 0;
+}
+
+.fl-triple-link:hover {
+  color: #6D28D9;
+}
+
+/* Story Card */
+.fl-story-card {
+  position: relative;
+  flex: 1;
+  background: #FFFFFF;
+  border: 1px solid #EAE5FA;
+  border-radius: 16px;
+  padding: 18px 34px 28px;
+  box-shadow: 0 6px 22px rgba(32, 17, 74, 0.05);
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  box-sizing: border-box;
-  overflow: hidden;
-  transition: transform 0.18s ease, box-shadow 0.18s ease;
+  justify-content: center;
 }
 
-.figma-article-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 14px rgba(43, 1, 132, 0.12);
+.fl-story-loading {
+  text-align: center;
+  font-size: 13px;
+  color: #645B8C;
+  font-weight: 600;
+  padding: 24px 8px;
 }
 
-.figma-article-thumb-box {
-  width: 100%;
-  height: 90px;
-  border-radius: 8px;
+.fl-story-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid #ECE8FA;
+  background: #FAF8FF;
+  color: #4C1D95;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.fl-story-arrow.left {
+  left: 8px;
+}
+
+.fl-story-arrow.right {
+  right: 8px;
+}
+
+.fl-story-arrow:hover {
+  background: #6D28D9;
+  border-color: #6D28D9;
+  color: #FFFFFF;
+}
+
+.fl-story-body {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.fl-story-avatar-box {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  border: 2.5px solid #DDD6FE;
   overflow: hidden;
   flex-shrink: 0;
+  background: #F5F3FF;
 }
 
-.figma-article-img {
+.fl-story-avatar-box img {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.figma-article-body {
+.fl-story-content {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.fl-story-stars {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.fl-story-quote {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #2B244D;
+  font-style: italic;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.fl-story-author-line {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+  color: #16113A;
+}
+
+.fl-story-author-line span {
+  font-size: 11px;
+  color: #645B8C;
+}
+
+.fl-story-dots {
+  position: absolute;
+  bottom: 10px;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+
+.fl-story-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: none;
+  background: #DDD6FE;
+  padding: 0;
+  cursor: pointer;
+}
+
+.fl-story-dot.active {
+  width: 18px;
+  border-radius: 999px;
+  background: #5B21B6;
+}
+
+/* Event Card */
+.fl-event-card {
+  flex: 1;
+  background: #FFFFFF;
+  border: 1px solid #EAE5FA;
+  border-radius: 16px;
+  padding: 18px;
+  box-shadow: 0 6px 22px rgba(32, 17, 74, 0.05);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  gap: 14px;
+}
+
+.fl-event-empty {
   flex: 1;
-  padding: 4px 4px 2px;
-}
-
-.figma-article-badge {
-  align-self: flex-start;
-  background: linear-gradient(90deg, #8B17F8 0%, #A938E1 100%);
-  color: #ffffff;
-  font-family: 'Inter', sans-serif;
-  font-size: 8.5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-align: center;
+  color: #645B8C;
+  font-size: 13px;
   font-weight: 600;
-  padding: 2px 7px;
-  border-radius: 4px;
-  white-space: nowrap;
-  margin-bottom: 2px;
 }
 
-.figma-article-title {
-  font-family: 'Inter', sans-serif;
+.fl-event-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.fl-event-date-box {
+  width: 78px;
+  min-height: 92px;
+  border-radius: 14px;
+  background: #F4F0FE;
+  border: 1px solid #DDD6FE;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 8px 6px;
+}
+
+.fl-event-month {
   font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #5B21B6;
+  letter-spacing: 0.06em;
+}
+
+.fl-event-day {
+  font-size: 28px;
+  line-height: 1.05;
+  font-weight: 800;
+  color: #16113A;
+}
+
+.fl-event-year {
+  font-size: 11.5px;
   font-weight: 600;
-  line-height: 1.25;
-  letter-spacing: 0.01em;
-  color: #0F123F;
+  color: #5E5687;
+}
+
+.fl-event-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.fl-event-title {
   margin: 0;
+  font-size: 16px;
+  line-height: 1.25;
+  font-weight: 800;
+  color: #16113A;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
-.figma-article-date {
-  font-family: 'Inter', sans-serif;
-  font-size: 9px;
-  font-weight: 400;
-  color: #0F123F;
-  margin-top: 1px;
-}
-
-.figma-article-read-btn {
+.fl-event-meta-row {
   display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  padding: 0;
-  font-family: 'Inter', sans-serif;
-  font-size: 10.5px;
-  font-weight: 600;
-  color: #750192;
-  text-decoration: none;
-  margin-top: 2px;
-  transition: all 0.2s ease;
-}
-
-.figma-article-read-btn:hover {
-  color: #5A2CE4;
-  transform: translateX(3px);
-}
-
-.figma-article-read-btn img {
-  width: 10px;
-  height: 10px;
-  object-fit: contain;
-}
-
-/* =========================================================
-   COLUMN 2: SUCCESS STORIES (~25% width)
-   ========================================================= */
-.figma-col-success {
-  background: #ffffff;
-  border: 1px solid rgba(0, 0, 0, 0.05);
-  border-radius: 10px;
-  padding: 12px 16px 14px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  box-sizing: border-box;
-}
-
-/* =========================================================
-   COLUMN 3: UPCOMING EVENTS (~25-28% width)
-   Has left vertical border line matching Image 1
-   ========================================================= */
-.figma-col-events {
-  background: #ffffff;
-  border: 1px solid rgba(0, 0, 0, 0.05);
-  border-left: 1.5px solid rgba(226, 107, 254, 0.6);
-  border-radius: 10px;
-  padding: 12px 14px 14px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  box-sizing: border-box;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.figma-subcol-header {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  margin-bottom: 8px;
-}
-
-.figma-subcol-tag {
-  display: flex;
   align-items: center;
   gap: 6px;
-  font-family: 'Inter', sans-serif;
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 100%;
-  letter-spacing: 0.02em;
-  color: #D31BFF;
-  text-transform: uppercase;
-  white-space: nowrap;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #4A4270;
 }
 
-.figma-tag-network-icon {
-  width: 18px;
-  height: 18px;
-  object-fit: contain;
-  flex-shrink: 0;
-}
-
-.figma-growth-main-title {
-  font-family: 'Inter', sans-serif;
-  font-size: 21px;
-  font-weight: 700;
-  line-height: 1.15;
-  color: #2C0286;
-  margin: 2px 0 0 0;
-}
-
-.figma-growth-sub-desc {
-  font-family: 'Inter', sans-serif;
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 1.35;
-  color: #0F123F;
-  margin: 0;
-}
-
-.events-desc {
-  margin-top: 4px;
-}
-
-.figma-events-tag-row {
+.fl-event-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 10px;
 }
 
-.figma-growth-view-all {
+.fl-event-pager {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-family: 'Inter', sans-serif;
-  font-size: 12px;
-  font-weight: 600;
-  color: #750292;
-  text-decoration: none;
-  white-space: nowrap;
-  flex-shrink: 0;
+  gap: 6px;
 }
 
-.figma-growth-view-all img {
-  width: 11px;
-  height: 11px;
-  object-fit: contain;
-}
-
-/* ── Success Story Card ── */
-.figma-growth-card-container {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  flex: 1;
-}
-
-.figma-growth-testimonial-box {
-  background: #ffffff;
-  border: 1px solid #E8E9FE;
-  border-radius: 10px;
-  padding: 10px;
-  display: flex;
-  gap: 12px;
-  align-items: center;
-}
-
-.figma-growth-avatar-wrap {
-  width: 100px;
-  height: 110px;
-  border-radius: 10px;
-  overflow: hidden;
-  flex-shrink: 0;
-}
-
-.figma-growth-avatar-wrap img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.figma-growth-quote-info {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.figma-growth-quote {
-  font-family: 'Inter', sans-serif;
-  font-size: 10.5px;
-  font-style: normal;
-  line-height: 1.35;
-  color: #000000;
-  margin: 0 0 4px 0;
-}
-
-.figma-growth-author-name {
-  font-family: 'Inter', sans-serif;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: #750192;
-  margin: 0;
-}
-
-.figma-growth-author-role {
-  font-family: 'Inter', sans-serif;
-  font-size: 11px;
-  color: #000000;
-}
-
-.figma-btn-success-story {
+.fl-event-pager-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 1px solid #DDD6FE;
+  background: #FAF8FF;
+  color: #4C1D95;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  background: #6B109F;
-  border: 1px solid #ffffff;
   cursor: pointer;
-  color: #ffffff;
-  height: 32px;
-  border-radius: 8px;
-  font-family: 'Inter', sans-serif;
+}
+
+.fl-event-pager-count {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #5E5687;
+}
+
+.fl-event-register-btn {
+  height: 36px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: none;
+  background: linear-gradient(135deg, #4338CA 0%, #7C3AED 100%);
+  color: #FFFFFF;
   font-size: 13px;
-  font-weight: 500;
-  text-decoration: none;
-  margin-top: 10px;
-  width: 100%;
-  transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 2px 8px rgba(107, 16, 159, 0.25);
-}
-
-.figma-btn-success-story:hover {
-  background: #560a82;
-  transform: translateY(-2px);
-  box-shadow: 0 6px 16px rgba(107, 16, 159, 0.4);
-}
-
-.figma-btn-success-story:active {
-  transform: scale(0.98);
-}
-
-.figma-btn-success-story img {
-  width: 14px;
-  height: 14px;
-  object-fit: contain;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(91, 33, 182, 0.24);
   transition: transform 0.2s ease;
 }
 
-.figma-btn-success-story:hover img {
-  transform: translateX(3px);
+.fl-event-register-btn:hover {
+  transform: translateY(-1px);
 }
 
-/* ── Upcoming Events List ── */
-.figma-events-cards-container {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  justify-content: space-between;
-  flex: 1;
-  width: 100%;
-  box-sizing: border-box;
-}
-
-.figma-growth-event-card {
-  background: #ffffff;
-  border: 1px solid #E8E9FE;
-  border-radius: 6px;
-  padding: 5px 8px;
+/* Col 3: Promote Card */
+.fl-promote-card {
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  min-height: 230px;
+  background: linear-gradient(135deg, #4C1D95 0%, #6D28D9 60%, #3730A3 100%);
+  box-shadow: 0 10px 28px rgba(76, 29, 149, 0.22);
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
 }
 
-.figma-event-date-badge {
-  width: 36px;
-  height: 36px;
-  background: #44297E;
-  border-radius: 4px;
+.fl-promote-bg-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: right top;
+  pointer-events: none;
+}
+
+.fl-promote-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(68, 22, 152, 0.96) 0%,
+    rgba(91, 33, 182, 0.88) 48%,
+    rgba(55, 48, 163, 0.14) 85%,
+    rgba(55, 48, 163, 0.05) 100%
+  );
+  pointer-events: none;
+}
+
+.fl-promote-content {
+  position: relative;
+  z-index: 2;
+  max-width: 240px;
+  padding: 20px;
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.fl-promote-rocket-icon {
+  color: #FFFFFF;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #ffffff;
-  flex-shrink: 0;
 }
 
-.event-date-num {
-  font-family: 'Inter', sans-serif;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.event-date-month {
-  font-family: 'Inter', sans-serif;
-  font-size: 9px;
-  font-weight: 600;
-  line-height: 1;
-}
-
-.figma-event-info-col {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.figma-event-name {
-  font-family: 'Inter', sans-serif;
-  font-size: 11px;
-  font-weight: 600;
-  color: #000000;
+.fl-promote-title {
   margin: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font-size: 20px;
+  line-height: 1.15;
+  font-weight: 800;
+  color: #FFFFFF;
 }
 
-.figma-event-location {
+.fl-promote-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgba(245, 243, 255, 0.9);
+}
+
+.fl-promote-btn {
+  margin-top: 2px;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: #2E1065;
+  color: #FFFFFF;
+  font-size: 12.5px;
+  font-weight: 700;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-family: 'Inter', sans-serif;
-  font-size: 9.5px;
-  color: #555555;
-  margin-top: 1px;
-}
-
-.event-loc-circle {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: #8518F1;
-}
-
-.figma-event-action-pill {
-  border: 1px solid #8B17F8;
-  background: transparent;
+  gap: 6px;
   cursor: pointer;
-  border-radius: 5px;
-  padding: 3px 8px;
-  font-family: 'Inter', sans-serif;
-  font-size: 10px;
-  font-weight: 600;
-  color: #8518F1;
-  text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  white-space: nowrap;
-  flex-shrink: 0;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform 0.2s ease, background 0.2s ease;
 }
 
-.figma-event-action-pill:hover {
-  background: #8518F1;
-  color: #ffffff;
-  transform: translateY(-1px) scale(1.03);
-  box-shadow: 0 3px 8px rgba(133, 24, 241, 0.3);
+.fl-promote-btn:hover {
+  transform: translateY(-1px);
+  background: #FFFFFF;
+  color: #2E1065;
 }
 
-.figma-event-action-pill:active {
-  transform: scale(0.96);
-}
-
-.figma-event-action-pill img {
-  width: 9px;
-  height: 9px;
-  object-fit: contain;
-}
-
-
-/* Responsive */
-@media (max-width: 1200px) {
-  .figma-three-block-container {
+@media (max-width: 1080px) {
+  .fl-triple-container {
     grid-template-columns: 1fr;
-    padding: 0 20px;
-    gap: 18px;
   }
-  .figma-col-events {
-    border-left: 1px solid rgba(0, 0, 0, 0.05);
+
+  .fl-promote-card {
+    min-height: 220px;
   }
 }
 
-@media (max-width: 768px) {
-  .figma-three-block-section {
-    padding: 8px 0 14px !important;
-    width: 100% !important;
-    overflow: hidden !important;
+@media (max-width: 640px) {
+  .fl-triple-section {
+    padding: 0 0 26px;
   }
 
-  /* 2-column layout matching Figma: News left, Success Stories right */
-  .figma-three-block-container {
-    display: flex !important;
-    flex-direction: row !important;
-    justify-content: center !important;
-    align-items: stretch !important;
-    gap: 6px !important;
-    padding: 0 6px !important;
-    max-width: 412px !important;
-    width: 100% !important;
-    margin: 0 auto 10px auto !important;
-    box-sizing: border-box !important;
+  .fl-triple-container {
+    padding: 0 16px;
+    gap: 16px;
   }
 
-  /* Column 1 (News) & Column 2 (Success Stories): 197px x 250px */
-  .figma-col-news,
-  .figma-col-success {
-    width: 197px !important;
-    max-width: 197px !important;
-    min-width: 0 !important;
-    flex: 1 1 190px !important;
-    height: 250px !important;
-    min-height: 250px !important;
-    max-height: 250px !important;
-    border-radius: 10px !important;
-    border: 1px solid #E8E9FE !important;
-    background: #FFFFFF !important;
-    padding: 5px 6px 8px 6px !important;
-    box-sizing: border-box !important;
-    display: flex !important;
-    flex-direction: column !important;
-    justify-content: space-between !important;
-    overflow: hidden !important;
-    box-shadow: none !important;
+  .fl-triple-head {
+    flex-direction: column;
+    gap: 4px;
   }
 
-  /* Column 1 Header */
-  .figma-news-header {
-    margin-bottom: 2px !important;
-    display: flex !important;
-    flex-direction: column !important;
+  .fl-story-body {
+    flex-direction: column;
+    text-align: center;
   }
 
-  .figma-news-tag {
-    font-size: 7.5px !important;
-    font-weight: 700 !important;
-    color: #D31BFF !important;
-    letter-spacing: 0.02em !important;
-    text-transform: uppercase !important;
+  .fl-story-stars {
+    justify-content: center;
   }
 
-  .figma-news-title {
-    font-size: 9.5px !important;
-    line-height: 12px !important;
-    margin: 2px 0 0 0 !important;
-    font-weight: 700 !important;
-    color: #0F123F !important;
-  }
-
-  .figma-news-subtitle {
-    display: none !important;
-  }
-
-  /* News List Container: 186px x 194px */
-  .figma-news-cards-row {
-    width: 100% !important;
-    height: 194px !important;
-    border-radius: 10px !important;
-    background: #FFFFFF !important;
-    display: flex !important;
-    flex-direction: column !important;
-    justify-content: space-between !important;
-    gap: 4px !important;
-    padding: 0 !important;
-  }
-
-  .figma-article-card {
-    display: flex !important;
-    flex-direction: row !important;
-    align-items: center !important;
-    gap: 6px !important;
-    width: 100% !important;
-    height: 59px !important;
-    min-height: 59px !important;
-    max-height: 59px !important;
-    border-radius: 6px !important;
-    padding: 3px 0 !important;
-    box-sizing: border-box !important;
-    border: none !important;
-    background: transparent !important;
-  }
-
-  .figma-article-thumb-box {
-    width: 60px !important;
-    height: 33px !important;
-    border-radius: 2px !important;
-    flex-shrink: 0 !important;
-    overflow: hidden !important;
-  }
-
-  .figma-article-img {
-    width: 100% !important;
-    height: 100% !important;
-    object-fit: cover !important;
-  }
-
-  .figma-article-body {
-    display: flex !important;
-    flex-direction: column !important;
-    justify-content: center !important;
-    gap: 1.5px !important;
-    flex: 1 !important;
-    min-width: 0 !important;
-    padding: 0 !important;
-  }
-
-  .figma-article-title {
-    order: 1 !important;
-    font-size: 6.5px !important;
-    font-weight: 600 !important;
-    line-height: 1.2 !important;
-    color: #000000 !important;
-    margin: 0 !important;
-    display: -webkit-box !important;
-    -webkit-line-clamp: 2 !important;
-    -webkit-box-orient: vertical !important;
-    overflow: hidden !important;
-  }
-
-  .figma-article-date {
-    order: 2 !important;
-    font-size: 5.5px !important;
-    color: #666666 !important;
-    margin: 0 !important;
-    line-height: 1 !important;
-  }
-
-  .figma-article-badge {
-    order: 3 !important;
-    font-size: 5px !important;
-    padding: 1px 4px !important;
-    border-radius: 4px !important;
-    border: 1px solid #D31BFF !important;
-    background: transparent !important;
-    color: #750192 !important;
-    align-self: flex-start !important;
-    line-height: 1.1 !important;
-    margin-top: 1px !important;
-  }
-
-  .figma-article-read-btn {
-    display: none !important;
-  }
-
-  /* Column 2: Success Stories */
-  .figma-col-success {
-    position: relative !important;
-  }
-
-  .figma-subcol-header {
-    margin-bottom: 2px !important;
-    display: flex !important;
-    flex-direction: column !important;
-  }
-
-  .figma-subcol-tag {
-    display: flex !important;
-    align-items: center !important;
-    gap: 4px !important;
-  }
-
-  .figma-tag-network-icon {
-    width: 12px !important;
-    height: 12px !important;
-    object-fit: contain !important;
-  }
-
-  .figma-subcol-tag span {
-    font-size: 7.5px !important;
-    font-weight: 700 !important;
-    color: #D31BFF !important;
-    letter-spacing: 0.02em !important;
-    text-transform: uppercase !important;
-  }
-
-  .figma-growth-main-title {
-    font-size: 9.5px !important;
-    line-height: 12px !important;
-    margin: 2px 0 0 0 !important;
-    font-weight: 700 !important;
-    color: #0F123F !important;
-  }
-
-  .figma-growth-sub-desc {
-    display: none !important;
-  }
-
-  .figma-growth-card-container {
-    display: flex !important;
-    flex-direction: column !important;
-    justify-content: space-between !important;
-    flex: 1 !important;
-    padding-top: 4px !important;
-  }
-
-  .figma-growth-testimonial-box {
-    display: flex !important;
-    flex-direction: row !important;
-    align-items: flex-start !important;
-    gap: 6px !important;
-    padding: 0 !important;
-    border-radius: 0 !important;
-    background: transparent !important;
-    border: none !important;
-  }
-
-  /* Photo Rectangle 28: 100px x 108px */
-  .figma-growth-avatar-wrap {
-    width: 92px !important;
-    height: 108px !important;
-    border-radius: 12px !important;
-    overflow: hidden !important;
-    flex-shrink: 0 !important;
-  }
-
-  .figma-growth-avatar-wrap img {
-    width: 100% !important;
-    height: 100% !important;
-    object-fit: cover !important;
-  }
-
-  .figma-growth-quote-info {
-    display: flex !important;
-    flex-direction: column !important;
-    justify-content: flex-start !important;
-    gap: 3px !important;
-    flex: 1 !important;
-    min-width: 0 !important;
-  }
-
-  .figma-growth-quote {
-    font-family: 'Inter', sans-serif !important;
-    font-size: 6.5px !important;
-    line-height: 1.25 !important;
-    margin: 0 !important;
-    color: #000000 !important;
-    font-style: normal !important;
-  }
-
-  .figma-growth-author-name {
-    font-family: 'Inter', sans-serif !important;
-    font-size: 8px !important;
-    font-weight: 700 !important;
-    color: #750192 !important;
-    margin: 3px 0 0 0 !important;
-    line-height: 1.1 !important;
-  }
-
-  .figma-growth-author-role {
-    font-family: 'Inter', sans-serif !important;
-    font-size: 6px !important;
-    color: #555555 !important;
-    line-height: 1 !important;
-  }
-
-  /* Button exact Figma CSS provided by user:
-     width: 115; height: 23; border-radius: 10px; border-width: 1px; gap: 10px; padding: 10px; background: #6B109F; */
-  .figma-btn-success-story {
-    width: 115px !important;
-    height: 23px !important;
-    border-radius: 10px !important;
-    border: 1px solid #ffffff !important;
-    background: #6B109F !important;
-    color: #ffffff !important;
-    font-family: 'Inter', sans-serif !important;
-    font-size: 7.5px !important;
-    font-weight: 500 !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    gap: 5px !important;
-    padding: 0 10px !important;
-    box-sizing: border-box !important;
-    text-decoration: none !important;
-    white-space: nowrap !important;
-    align-self: flex-start !important;
-    margin-top: 6px !important;
-  }
-
-  .figma-btn-success-story img {
-    width: 7px !important;
-    height: 7px !important;
-    object-fit: contain !important;
-  }
-
-  .figma-growth-dots {
-    display: flex !important;
-    align-items: center !important;
-    justify-content: center !important;
-    gap: 4px !important;
-    width: 100% !important;
-    margin-top: 6px !important;
-  }
-
-  .growth-dot {
-    width: 5px !important;
-    height: 5px !important;
-    border-radius: 50% !important;
-    background: #D9D9D9 !important;
-  }
-
-  .growth-dot.active {
-    background: #D51CFD !important;
-    width: 12px !important;
-    border-radius: 4px !important;
-  }
-
-  /* Column 3: Upcoming Events hidden on mobile */
-  .figma-col-events {
-    display: none !important;
+  .fl-promote-content {
+    max-width: 72%;
+    padding: 18px 16px;
   }
 }

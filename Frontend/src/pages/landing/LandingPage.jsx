@@ -7,7 +7,6 @@ import FeaturedCompanies from '../../components/FeaturedCompanies';
 import BusinessOpportunity from '../../components/BusinessOpportunity';
 import LatestNews from '../../components/LatestNews';
 import CTABanner from '../../components/CTABanner';
-import Newsletter from '../../components/Newsletter';
 import Footer from '../../components/Footer';
 import { fetchLandingOverviewApi } from '../../services/dashboard.service';
 
@@ -52,7 +51,6 @@ export default function LandingPage() {
         <BusinessOpportunity
           opportunities={landingData?.opportunities}
           leaders={landingData?.leaders}
-          services={landingData?.services}
           loading={loadingLanding}
         />
         <LatestNews
@@ -61,7 +59,6 @@ export default function LandingPage() {
           loading={loadingLanding}
         />
         <CTABanner />
-        <Newsletter />
       </main>
       <Footer />
     </>

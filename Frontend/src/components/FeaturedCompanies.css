@@ -1,477 +1,185 @@
-/* =========================================================
-   FIGMA EXACT FEATURED COMPANIES SECTION (Frame 48)
-   Scrollable cards row + interactive controls + animations
-   ========================================================= */
-
-.figma-featured-companies-sec {
-  width: 100%;
-  background: #ffffff;
-  padding: 16px 0 28px;
-  position: relative;
+.fl-companies-section {
+  background: #F6F4FF;
+  padding: 12px 0 28px;
 }
 
-.figma-fc-frame48 {
-  max-width: 1440px;
-  width: 100%;
-  min-height: 311px;
+.fl-companies-container {
+  max-width: 1320px;
   margin: 0 auto;
-  padding-left: 53px;
-  padding-right: 45px;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
+  padding: 0 28px;
 }
 
-/* Header Row */
-.figma-fc-header {
+.fl-companies-header {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  margin-bottom: 20px;
+  gap: 16px;
+  margin-bottom: 16px;
 }
 
-.figma-fc-header-left {
-  display: flex;
-  flex-direction: column;
+.fl-companies-title {
+  margin: 0 0 4px;
+  font-size: clamp(20px, 2.2vw, 26px);
+  font-weight: 800;
+  color: #16113A;
+}
+
+.fl-companies-subtitle {
+  margin: 0;
+  font-size: 13.5px;
+  color: #544D7A;
+  font-weight: 500;
+}
+
+.fl-companies-view-all {
+  border: none;
+  background: transparent;
+  color: #3B28CC;
+  font-size: 13.5px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
+  cursor: pointer;
+  padding: 4px 0;
+  white-space: nowrap;
+  transition: color 0.2s ease;
 }
 
-.figma-fc-tag {
+.fl-companies-view-all:hover {
+  color: #6D28D9;
+}
+
+.fl-companies-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.fl-company-tile {
+  background: #FFFFFF;
+  border: 1px solid #EAE5FA;
+  border-radius: 14px;
+  padding: 14px 12px;
   display: flex;
   align-items: center;
   gap: 10px;
-}
-
-.figma-fc-tag-icon {
-  width: 30px;
-  height: 30px;
-  object-fit: contain;
-}
-
-.figma-fc-tag span {
-  font-family: 'Inter', sans-serif;
-  font-size: 16px;
-  font-weight: 500;
-  line-height: 100%;
-  letter-spacing: 0.02em;
-  color: #D31BFF;
-  text-transform: uppercase;
-}
-
-.figma-fc-title {
-  font-family: 'Inter', sans-serif;
-  font-size: 26px;
-  font-weight: 700;
-  line-height: 100%;
-  letter-spacing: 0.02em;
-  color: #0F123F;
-  margin: 4px 0 2px 0;
-}
-
-.figma-fc-subtitle {
-  font-family: 'Inter', sans-serif;
-  font-size: 15px;
-  font-weight: 400;
-  line-height: 100%;
-  letter-spacing: 0.02em;
-  color: #555770;
-  margin: 0;
-}
-
-.figma-fc-header-right {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-}
-
-.figma-fc-nav-controls {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.figma-fc-scroll-btn {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: #F4F1FD;
-  border: 1px solid #E5DBFF;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   cursor: pointer;
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 2px 6px rgba(90, 44, 228, 0.08);
+  text-align: left;
+  box-shadow: 0 4px 14px rgba(32, 17, 74, 0.04);
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-.figma-fc-scroll-btn:hover {
-  background: #5A2CE4;
-  border-color: #5A2CE4;
-  transform: translateY(-2px) scale(1.05);
-  box-shadow: 0 6px 14px rgba(90, 44, 228, 0.25);
+.fl-company-tile:hover {
+  transform: translateY(-3px);
+  border-color: #C4B5FD;
+  box-shadow: 0 10px 22px rgba(91, 33, 182, 0.1);
 }
 
-.figma-fc-scroll-btn:hover svg {
-  stroke: #ffffff;
-}
-
-.figma-fc-scroll-btn:active {
-  transform: scale(0.95);
-}
-
-.figma-fc-view-all {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-family: 'Inter', sans-serif;
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 100%;
-  color: #750292;
-  text-decoration: none;
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  padding: 8px 12px;
-  border-radius: 8px;
-  transition: all 0.2s ease;
-}
-
-.figma-fc-view-all:hover {
-  color: #5A2CE4;
-  background: rgba(117, 2, 146, 0.06);
-  transform: translateX(3px);
-}
-
-/* Horizontal Scrollable Row */
-.figma-fc-cards-wrapper {
-  position: relative;
-  width: 100%;
-  overflow: visible;
-}
-
-.figma-fc-cards-row {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  width: 100%;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scroll-behavior: smooth;
-  padding: 6px 4px 16px 2px;
-  scrollbar-width: thin;
-  scrollbar-color: #D5B8FF #F3EDFD;
-  -webkit-overflow-scrolling: touch;
-}
-
-.figma-fc-cards-row::-webkit-scrollbar {
-  height: 6px;
-}
-
-.figma-fc-cards-row::-webkit-scrollbar-track {
-  background: #F3EDFD;
+.fl-company-logo-box {
+  width: 44px;
+  height: 44px;
   border-radius: 10px;
-}
-
-.figma-fc-cards-row::-webkit-scrollbar-thumb {
-  background: linear-gradient(90deg, #9D55F8, #5A2CE4);
-  border-radius: 10px;
-}
-
-/* Individual Card: 334 × 192px, radius 10px, border 1px solid #E8E9FE */
-.figma-fc-card {
-  flex: 0 0 334px;
-  width: 334px;
-  height: 192px;
-  background: #ffffff;
-  border: 1px solid #E8E9FE;
-  border-radius: 12px;
-  padding: 14px 16px;
-  display: flex;
-  gap: 12px;
-  justify-content: space-between;
-  position: relative;
   overflow: hidden;
-  box-sizing: border-box;
-  transition: all 0.28s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
-}
-
-.figma-fc-card:hover {
-  transform: translateY(-5px);
-  border-color: #B48DF8;
-  box-shadow: 0 12px 28px rgba(90, 44, 228, 0.14);
-}
-
-/* Left Column inside Card */
-.figma-fc-card-left {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  align-items: flex-start;
-  width: 90px;
+  border: 1px solid #EDE9FE;
+  background: #FAF8FF;
   flex-shrink: 0;
 }
 
-.figma-fc-logo-wrap {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  min-height: 55px;
+.fl-company-logo-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
-.logo-forever img {
-  width: 50px;
-  height: 60px;
-  object-fit: contain;
-}
-
-.logo-amway img {
-  width: 65px;
-  height: 40px;
-  object-fit: contain;
-}
-
-.logo-oriflame img {
-  width: 80px;
-  height: 32px;
-  object-fit: contain;
-}
-
-.logo-herbalife img {
-  width: 80px;
-  height: 32px;
-  object-fit: contain;
-}
-
-/* Custom Brands for new added companies */
-.custom-brand-logo {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  gap: 2px;
-  padding: 4px 6px;
-  border-radius: 6px;
-}
-
-.custom-brand-logo .brand-icon {
-  font-size: 20px;
-  line-height: 1;
-}
-
-.custom-brand-logo .brand-text {
-  font-family: 'Inter', sans-serif;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
-.vestige-brand .brand-text {
-  color: #16A34A;
-}
-
-.tupperware-brand .brand-text {
-  color: #0284C7;
-  font-style: italic;
-}
-
-.modicare-brand .brand-text {
-  color: #D946EF;
-}
-
-.milifestyle-brand .brand-text {
-  color: #7C3AED;
-}
-
-/* Soft decorative shapes in bottom-left of card */
-.figma-fc-ellipse-shape {
-  width: 75px;
-  height: 28px;
-  border-radius: 50%;
-  background: linear-gradient(90deg, #F2F5FE 0%, #F5F7FE 50%, #F1F5FE 100%);
-  margin-bottom: 6px;
-}
-
-.figma-fc-polygon-shape {
-  margin-left: 2px;
-  margin-bottom: 2px;
-}
-
-.figma-fc-polygon-shape svg {
-  width: 68px;
-  height: 65px;
-}
-
-/* Right Column inside Card */
-.figma-fc-card-right {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  justify-content: space-between;
-  flex: 1;
+.fl-company-meta {
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
-.figma-fc-badge {
-  align-self: flex-end;
-  padding: 4px 14px;
-  height: 24px;
-  border-radius: 30px;
+.fl-company-name {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #16113A;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  font-family: 'Inter', sans-serif;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 100%;
-  letter-spacing: 0.02em;
-  color: #ffffff;
+  gap: 4px;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.badge-solid {
-  background: #5A2CE4;
+.fl-company-verified {
+  flex-shrink: 0;
 }
 
-.badge-grad {
-  background: linear-gradient(90deg, #8B17F8 0%, #A938E1 100%);
+.fl-company-cat {
+  font-size: 11.5px;
+  color: #645B8C;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.figma-fc-company-name {
-  width: 100%;
-  text-align: left;
-  font-family: 'Inter', sans-serif;
-  font-size: 17px;
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: 0.01em;
-  color: #0F123F;
-  margin: 4px 0 2px;
-  word-break: break-word;
-}
-
-.figma-fc-rating-row {
-  width: 100%;
+.fl-companies-empty {
+  background: #FFFFFF;
+  border: 1px solid #EAE5FA;
+  border-radius: 14px;
+  padding: 20px;
   display: flex;
   align-items: center;
-  gap: 5px;
-  margin-bottom: 4px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 13.5px;
+  color: #544D7A;
+  font-weight: 600;
 }
 
-.figma-fc-star {
-  color: #F59E0B;
-  font-size: 15px;
-  line-height: 1;
-}
-
-.figma-fc-rating-text {
-  font-family: 'Inter', sans-serif;
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 100%;
-  letter-spacing: 0.01em;
-  color: #4A4D68;
-  white-space: nowrap;
-}
-
-/* View Company Button */
-.figma-fc-btn-view {
-  width: 100%;
-  max-width: 195px;
-  height: 34px;
-  border-radius: 10px;
-  background: #5A2CE4;
+.fl-companies-register-btn {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 999px;
   border: none;
-  cursor: pointer;
+  background: linear-gradient(135deg, #4F46E5, #7C3AED);
+  color: #FFFFFF;
+  font-size: 12.5px;
+  font-weight: 700;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 0 12px;
-  font-family: 'Inter', sans-serif;
-  font-size: 14px;
-  font-weight: 500;
-  line-height: 100%;
-  letter-spacing: 0.01em;
-  color: #ffffff;
-  white-space: nowrap;
-  transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1);
-  box-sizing: border-box;
-  box-shadow: 0 2px 8px rgba(90, 44, 228, 0.2);
+  gap: 6px;
+  cursor: pointer;
 }
 
-.figma-fc-btn-view:hover {
-  background: #4719D3;
-  transform: translateY(-2px);
-  box-shadow: 0 6px 16px rgba(90, 44, 228, 0.35);
-}
-
-.figma-fc-btn-view:active {
-  transform: scale(0.97);
-}
-
-.figma-fc-btn-view img {
-  width: 16px;
-  height: 16px;
-  object-fit: contain;
-  transition: transform 0.2s ease;
-}
-
-.figma-fc-btn-view:hover img {
-  transform: translateX(3px);
-}
-
-/* Responsive */
-@media (max-width: 1024px) {
-  .figma-fc-frame48 {
-    padding-left: 24px;
-    padding-right: 24px;
+@media (max-width: 1140px) {
+  .fl-companies-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 768px) {
-  .figma-featured-companies-sec {
-    padding: 12px 0 20px;
+@media (max-width: 640px) {
+  .fl-companies-section {
+    padding: 8px 0 22px;
   }
 
-  .figma-fc-frame48 {
+  .fl-companies-container {
     padding: 0 16px;
   }
 
-  .figma-fc-header {
+  .fl-companies-header {
     flex-direction: column;
     align-items: flex-start;
+    gap: 6px;
+  }
+
+  .fl-companies-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
 
-  .figma-fc-header-right {
-    width: 100%;
-    justify-content: space-between;
-  }
-
-  .figma-fc-title {
-    font-size: 20px;
-  }
-
-  .figma-fc-subtitle {
-    font-size: 13px;
-  }
-
-  .figma-fc-card {
-    flex: 0 0 280px;
-    width: 280px;
-    height: 175px;
-    padding: 12px;
-  }
-
-  .figma-fc-company-name {
-    font-size: 15px;
-  }
-
-  .figma-fc-btn-view {
-    height: 30px;
-    font-size: 13px;
+  .fl-company-tile {
+    padding: 12px 10px;
   }
 }

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import Navbar from '../../components/Navbar';
 import Footer from '../../components/Footer';
@@ -7,6 +7,10 @@ import './LegalPage.css';
 
 export default function LegalPage({ docKey = 'privacy' }) {
   const doc = LEGAL_DOCUMENTS[docKey] || LEGAL_DOCUMENTS.privacy;
+
+  useEffect(() => {
+    document.title = `${doc.shortTitle || doc.title} | FORTAA`;
+  }, [doc.shortTitle, doc.title]);
 
   return (
     <div className="legal-page-root">

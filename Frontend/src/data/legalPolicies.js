@@ -131,6 +131,7 @@ export const LEGAL_DOCUMENTS = {
         heading: '5. Prohibited Activities',
         paragraphs: ['Users must not:'],
         bullets: [
+          'Upload, share, promote, solicit or facilitate Child Sexual Abuse and Exploitation (CSAE) or Child Sexual Abuse Material (CSAM) in any form (zero-tolerance policy — see https://fortaa.com/child-safety).',
           'Promote illegal business activities.',
           'Promote prohibited pyramid schemes or money circulation schemes.',
           'Publish fraudulent or misleading business opportunities.',
@@ -264,7 +265,7 @@ export const LEGAL_DOCUMENTS = {
     lastUpdated: 'November 26, 2026',
     intro: [
       'Ranax Private Limited, the owner and operator of Fortaa ("we", "our" or "us"), respects your privacy and is committed to protecting the personal information of our users.',
-      'This Privacy Policy explains how we collect, use, store, process and protect information when you visit or use https://fortaa.com/.',
+      'This Privacy Policy explains how we collect, use, store, process and protect information when you visit or use https://fortaa.com/ or the FORTAA mobile application.',
     ],
     sections: [
       {
@@ -687,12 +688,76 @@ export const LEGAL_DOCUMENTS = {
     ],
     closingNote: 'Transparent Payments. Secure Escrow Protection. Trusted Community.',
   },
+
+  childSafety: {
+    key: 'childSafety',
+    title: 'CHILD SAFETY STANDARDS POLICY',
+    shortTitle: 'Child Safety Standards',
+    subtitle: 'Zero Tolerance for Child Sexual Abuse and Exploitation (CSAE) on FORTAA',
+    lastUpdated: 'December 28, 2026',
+    intro: [
+      'FORTAA (operated by Ranax Private Limited) maintains an absolute, zero-tolerance stance against Child Sexual Abuse and Exploitation (CSAE) and Child Sexual Abuse Material (CSAM) across our mobile application (FORTAA on Google Play), website (https://fortaa.com/), messaging, posts, reels, and all community features.',
+      'This public Child Safety Standards policy applies to all users, creators, service providers, and leaders on FORTAA globally.',
+    ],
+    sections: [
+      {
+        heading: '1. Zero Tolerance for CSAE & CSAM',
+        paragraphs: [
+          'FORTAA strictly prohibits any content, behavior, communication, or activity that depicts, promotes, facilitates, or solicits Child Sexual Abuse and Exploitation (CSAE) or Child Sexual Abuse Material (CSAM).',
+        ],
+        bullets: [
+          'Uploading, sharing, requesting, or distributing images, videos, reels, links, or text depicting or promoting CSAE or CSAM is strictly forbidden.',
+          'Grooming, sexualization of minors, sextortion, trafficking, or inappropriate solicitation involving anyone under the age of 18 is strictly prohibited.',
+          'Using FORTAA direct messages, comments, groups, opportunities, or service listings to endanger or exploit minors results in immediate permanent account termination and legal escalation.',
+        ],
+      },
+      {
+        heading: '2. Platform Age Eligibility (18+)',
+        paragraphs: [
+          'FORTAA is a professional direct-selling and business networking platform intended strictly for adults aged 18 years and older. Minors are not permitted to create accounts or participate on the platform.',
+        ],
+      },
+      {
+        heading: '3. In-App Reporting, Blocking & Content Moderation',
+        paragraphs: [
+          'FORTAA empowers every user to report abusive content or suspicious activity directly inside the mobile app and website:',
+        ],
+        bullets: [
+          'Report Content: Tap the three-dot menu (⋮ / ⋯) on any post, reel, or comment and select Report to flag inappropriate or unsafe content.',
+          'Block Users: Users can immediately block any account via profile or messaging options to stop all contact.',
+          'Support Reporting: Users can submit urgent child safety concerns via Settings -> Help & Support Chat inside the FORTAA app or by email.',
+          'Prompt Enforcement: Reported content and accounts are reviewed on priority. Confirmed CSAE/CSAM violations result in immediate content removal and permanent ban.',
+        ],
+      },
+      {
+        heading: '4. Compliance with Child Safety Laws & Authorities',
+        paragraphs: [
+          'Ranax Private Limited complies fully with all applicable national and international child protection laws, including the Protection of Children from Sexual Offences (POCSO) Act, the Information Technology Act, and Google Play Child Safety Standards.',
+          'Upon discovering any apparent CSAM or CSAE activity, FORTAA preserves relevant evidence in accordance with law and promptly reports the incident to the National Center for Missing & Exploited Children (NCMEC), Cyber Crime reporting portals, and appropriate law enforcement authorities.',
+        ],
+      },
+      {
+        heading: '5. Child Safety Point of Contact',
+        paragraphs: [
+          'For child safety compliance inquiries, urgent CSAE/CSAM escalations, or Google Play safety communications regarding FORTAA, please contact our designated Child Safety Officer / Trust & Safety Team directly:',
+          'App Name: FORTAA',
+          'Developer / Company: Ranax Private Limited',
+          'Child Safety Contact Email: support@fortaa.com',
+          'Website: https://fortaa.com/child-safety',
+          'Registered Office: 403, 4th Floor, Shared Ji Avenue, Ratnalok Colony, Near Medanta, Vijay Nagar, Indore, Madhya Pradesh, India.',
+        ],
+      },
+    ],
+    closingNote:
+      'FORTAA (Ranax Private Limited) is committed to keeping our professional community safe and completely free from Child Sexual Abuse and Exploitation (CSAE).',
+  },
 };
 
 export const LEGAL_TABS = [
   { key: 'about', label: 'About Fortaa', path: '/about' },
   { key: 'privacy', label: 'Privacy Policy', path: '/privacy-policy' },
   { key: 'terms', label: 'Terms & Conditions', path: '/terms' },
+  { key: 'childSafety', label: 'Child Safety', path: '/child-safety' },
   { key: 'refund', label: 'Refund Policy', path: '/refund-policy' },
   { key: 'cookie', label: 'Cookie Policy', path: '/cookie-policy' },
   { key: 'disclaimer', label: 'Disclaimer', path: '/disclaimer' },

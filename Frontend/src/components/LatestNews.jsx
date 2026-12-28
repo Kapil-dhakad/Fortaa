@@ -1,124 +1,113 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import iconNetwork from '../assets/figma/icon_network.png';
-import iconRightArrow from '../assets/figma/icon_right_arrow.png';
-import newsMeeting from '../assets/figma/news_meeting.png';
-import { EDITORIAL_ARTICLES } from '../data/resourcesData';
+import { FiArrowRight, FiChevronLeft, FiChevronRight, FiClock, FiGlobe } from 'react-icons/fi';
+import { FaStar, FaRocket } from 'react-icons/fa';
+import promoteWomanBlazer from '../assets/landing/promote_woman_blazer.jpg';
 import { buildInitialsAvatarDataUri, handleAvatarImageError } from '../utils/avatarFallback';
 import './LatestNews.css';
 
 export default function LatestNews({ stories = [], events = [], loading = false }) {
   const navigate = useNavigate();
   const [activeStoryIdx, setActiveStoryIdx] = useState(0);
+  const [activeEventIdx, setActiveEventIdx] = useState(0);
 
-  const newsArticles = EDITORIAL_ARTICLES.slice(0, 3);
   const safeStoryIdx = stories.length > 0 ? activeStoryIdx % stories.length : 0;
   const currentStory = stories[safeStoryIdx] || null;
 
-  const handleOpenRoute = (route) => {
-    navigate(route);
+  const safeEventIdx = events.length > 0 ? activeEventIdx % events.length : 0;
+  const currentEvent = events[safeEventIdx] || null;
+
+  const handlePrevStory = () => {
+    if (stories.length <= 1) return;
+    setActiveStoryIdx((prev) => (prev === 0 ? stories.length - 1 : prev - 1));
+  };
+
+  const handleNextStory = () => {
+    if (stories.length <= 1) return;
+    setActiveStoryIdx((prev) => (prev + 1) % stories.length);
   };
 
   return (
-    <section className="figma-three-block-section" id="news">
-      <div className="figma-three-block-container">
-        {/* ================= COLUMN 1 (~50% width): Latest News & Updates ================= */}
-        <div className="figma-col-news">
-          <div className="figma-news-header">
-            <span className="figma-news-tag">LATEST FROM THE INDUSTRY</span>
-            <h2 className="figma-news-title">Latest News &amp; Updates</h2>
-            <p className="figma-news-subtitle">
-              Insights, trends and updates from the world of direct selling and network marketing.
-            </p>
-          </div>
-
-          <div className="figma-news-cards-row">
-            {newsArticles.map((art) => (
-              <div key={art.slug} className="figma-article-card">
-                <div className="figma-article-thumb-box">
-                  <img src={newsMeeting} alt={art.title} className="figma-article-img" />
-                </div>
-
-                <div className="figma-article-body">
-                  <span className="figma-article-badge">{art.category}</span>
-                  <h4 className="figma-article-title">{art.title}</h4>
-                  <span className="figma-article-date">{art.date}</span>
-                  <button
-                    type="button"
-                    onClick={() => handleOpenRoute(`/articles/${art.slug}`)}
-                    className="figma-article-read-btn"
-                  >
-                    <span>Read Article</span>
-                    <img src={iconRightArrow} alt="" />
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* ================= COLUMN 2 (~25% width): SUCCESS STORIES ================= */}
-        <div className="figma-col-success" id="growth">
-          <div className="figma-subcol-header">
-            <div className="figma-subcol-tag">
-              <img src={iconNetwork} alt="" className="figma-tag-network-icon" />
-              <span>SUCCESS STORIES</span>
+    <section className="fl-triple-section">
+      <div className="fl-triple-container">
+        {/* COL 1: Success Stories */}
+        <div className="fl-triple-col" id="stories">
+          <div className="fl-triple-head">
+            <div>
+              <h2 className="fl-triple-title">Success Stories</h2>
+              <p className="fl-triple-sub">Real People. Real Growth.</p>
             </div>
-            <h2 className="figma-growth-main-title">Stories of Growth</h2>
-            <p className="figma-growth-sub-desc">
-              Real experiences, reviews and member journeys from professionals on Fortaa.
-            </p>
-          </div>
-
-          <div className="figma-growth-card-container">
-            {loading && !currentStory ? (
-              <div className="figma-growth-testimonial-box" style={{ justifyContent: 'center', minHeight: 110 }}>
-                <span style={{ fontSize: 12.5, color: '#64748B', fontWeight: 600 }}>
-                  Loading member stories...
-                </span>
-              </div>
-            ) : !currentStory ? (
-              <div className="figma-growth-testimonial-box" style={{ justifyContent: 'center', minHeight: 110 }}>
-                <p className="figma-growth-quote" style={{ margin: 0 }}>
-                  No verified member stories or reviews shared yet.
-                </p>
-              </div>
-            ) : (
-              <div className="figma-growth-testimonial-box">
-                <div className="figma-growth-avatar-wrap">
-                  <img
-                    src={currentStory.avatarUrl || buildInitialsAvatarDataUri(currentStory.author)}
-                    alt={currentStory.author}
-                    referrerPolicy="no-referrer"
-                    onError={(e) => handleAvatarImageError(e, currentStory.author)}
-                  />
-                </div>
-                <div className="figma-growth-quote-info">
-                  <p className="figma-growth-quote">&ldquo;{currentStory.quote}&rdquo;</p>
-                  <h4 className="figma-growth-author-name">{currentStory.author}</h4>
-                  <span className="figma-growth-author-role">{currentStory.role}</span>
-                </div>
-              </div>
-            )}
-
             <button
               type="button"
-              onClick={() => handleOpenRoute('/success-stories')}
-              className="figma-btn-success-story"
+              className="fl-triple-link"
+              onClick={() => navigate('/success-stories')}
             >
-              <span>Read Success Stories</span>
-              <img src={iconRightArrow} alt="" />
+              <span>View All Stories</span>
+              <FiArrowRight size={13} />
             </button>
+          </div>
+
+          <div className="fl-story-card">
+            {loading && !currentStory ? (
+              <div className="fl-story-loading">Loading member stories...</div>
+            ) : !currentStory ? (
+              <div className="fl-story-loading">
+                No verified member stories yet. Share your Fortaa journey!
+              </div>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="fl-story-arrow left"
+                  onClick={handlePrevStory}
+                  aria-label="Previous story"
+                >
+                  <FiChevronLeft size={16} />
+                </button>
+
+                <div className="fl-story-body">
+                  <div className="fl-story-avatar-box">
+                    <img
+                      src={currentStory.avatarUrl || buildInitialsAvatarDataUri(currentStory.author)}
+                      alt={currentStory.author}
+                      referrerPolicy="no-referrer"
+                      onError={(e) => handleAvatarImageError(e, currentStory.author)}
+                    />
+                  </div>
+                  <div className="fl-story-content">
+                    <div className="fl-story-stars" aria-label="5 out of 5 stars">
+                      {[1, 2, 3, 4, 5].map((s) => (
+                        <FaStar key={s} size={13} color="#F59E0B" />
+                      ))}
+                    </div>
+                    <p className="fl-story-quote">&ldquo;{currentStory.quote}&rdquo;</p>
+                    <div className="fl-story-author-line">
+                      <strong>&ndash; {currentStory.author}</strong>
+                      <span>{currentStory.role || 'Fortaa Member'}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  className="fl-story-arrow right"
+                  onClick={handleNextStory}
+                  aria-label="Next story"
+                >
+                  <FiChevronRight size={16} />
+                </button>
+              </>
+            )}
 
             {stories.length > 1 && (
-              <div className="figma-growth-dots">
-                {stories.slice(0, 6).map((st, idx) => (
-                  <span
-                    key={st.id}
+              <div className="fl-story-dots">
+                {stories.slice(0, 5).map((st, idx) => (
+                  <button
+                    key={st.id || idx}
+                    type="button"
+                    aria-label={`Story ${idx + 1}`}
+                    className={`fl-story-dot ${safeStoryIdx === idx ? 'active' : ''}`}
                     onClick={() => setActiveStoryIdx(idx)}
-                    className={`growth-dot ${safeStoryIdx === idx ? 'active' : ''}`}
-                    style={{ cursor: 'pointer' }}
-                    title={st.author}
                   />
                 ))}
               </div>
@@ -126,69 +115,139 @@ export default function LatestNews({ stories = [], events = [], loading = false 
           </div>
         </div>
 
-        {/* ================= COLUMN 3 (~25% width): UPCOMING EVENTS ================= */}
-        <div className="figma-col-events" id="events">
-          <div className="figma-subcol-header">
-            <div className="figma-events-tag-row">
-              <div className="figma-subcol-tag">
-                <img src={iconNetwork} alt="" className="figma-tag-network-icon" />
-                <span>UPCOMING EVENTS</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleOpenRoute('/articles')}
-                className="figma-growth-view-all"
-                style={{ background: 'transparent', border: 'none', cursor: 'pointer' }}
-              >
-                <span>View All Articles</span>
-                <img src={iconRightArrow} alt="" />
-              </button>
+        {/* COL 2: Upcoming Events */}
+        <div className="fl-triple-col" id="events">
+          <div className="fl-triple-head">
+            <div>
+              <h2 className="fl-triple-title">Upcoming Events</h2>
+              <p className="fl-triple-sub">Be a part of our exclusive events &amp; workshops.</p>
             </div>
-            <p className="figma-growth-sub-desc events-desc">
-              Be part of industry Events, workshops and Networking meets.
-            </p>
+            <button
+              type="button"
+              className="fl-triple-link"
+              onClick={() => navigate('/events')}
+            >
+              <span>View All Events</span>
+              <FiArrowRight size={13} />
+            </button>
           </div>
 
-          <div className="figma-events-cards-container">
-            {loading && events.length === 0 ? (
-              <div className="figma-growth-event-card" style={{ justifyContent: 'center' }}>
-                <span style={{ fontSize: 12.5, color: '#64748B', fontWeight: 600 }}>
-                  Loading upcoming events...
-                </span>
-              </div>
-            ) : events.length === 0 ? (
-              <div className="figma-growth-event-card" style={{ justifyContent: 'center' }}>
-                <span style={{ fontSize: 12.5, color: '#64748B' }}>
-                  No upcoming events scheduled right now.
-                </span>
+          <div className="fl-event-card">
+            {loading && !currentEvent ? (
+              <div className="fl-story-loading">Loading upcoming events...</div>
+            ) : !currentEvent ? (
+              <div className="fl-event-empty">
+                <span>No upcoming events scheduled right now.</span>
+                <button
+                  type="button"
+                  className="fl-event-register-btn"
+                  onClick={() => navigate('/opportunities')}
+                >
+                  <span>Explore Opportunities</span>
+                  <FiArrowRight size={14} />
+                </button>
               </div>
             ) : (
-              events.slice(0, 3).map((ev) => (
-                <div key={ev.id} className="figma-growth-event-card">
-                  <div className="figma-event-date-badge">
-                    <span className="event-date-num">{ev.date}</span>
-                    <span className="event-date-month">{ev.month}</span>
+              <>
+                <div className="fl-event-main">
+                  <div className="fl-event-date-box">
+                    <span className="fl-event-month">{currentEvent.month || 'SOON'}</span>
+                    <strong className="fl-event-day">{currentEvent.date || 'LIVE'}</strong>
+                    <span className="fl-event-year">{currentEvent.year || '2026'}</span>
                   </div>
 
-                  <div className="figma-event-info-col">
-                    <h5 className="figma-event-name">{ev.title}</h5>
-                    <span className="figma-event-location">
-                      <span className="event-loc-circle" />
-                      {ev.type || 'Online'}
-                    </span>
+                  <div className="fl-event-info">
+                    <h3 className="fl-event-title" title={currentEvent.title}>
+                      {currentEvent.title}
+                    </h3>
+                    <div className="fl-event-meta-row">
+                      <FiClock size={13} color="#5B21B6" />
+                      <span>{currentEvent.time || 'Scheduled Session'}</span>
+                    </div>
+                    <div className="fl-event-meta-row">
+                      <FiGlobe size={13} color="#5B21B6" />
+                      <span>{currentEvent.type || 'Online Event'}</span>
+                    </div>
                   </div>
+                </div>
+
+                <div className="fl-event-footer">
+                  {events.length > 1 ? (
+                    <div className="fl-event-pager">
+                      <button
+                        type="button"
+                        className="fl-event-pager-btn"
+                        onClick={() =>
+                          setActiveEventIdx((p) => (p === 0 ? events.length - 1 : p - 1))
+                        }
+                        aria-label="Previous event"
+                      >
+                        <FiChevronLeft size={14} />
+                      </button>
+                      <span className="fl-event-pager-count">
+                        {safeEventIdx + 1}/{events.length}
+                      </span>
+                      <button
+                        type="button"
+                        className="fl-event-pager-btn"
+                        onClick={() => setActiveEventIdx((p) => (p + 1) % events.length)}
+                        aria-label="Next event"
+                      >
+                        <FiChevronRight size={14} />
+                      </button>
+                    </div>
+                  ) : (
+                    <span />
+                  )}
 
                   <button
                     type="button"
-                    onClick={() => handleOpenRoute('/events')}
-                    className="figma-event-action-pill"
+                    className="fl-event-register-btn"
+                    onClick={() =>
+                      navigate(currentEvent.id ? `/opportunities/${currentEvent.id}` : '/events')
+                    }
                   >
-                    <span>View Event</span>
-                    <img src={iconRightArrow} alt="" />
+                    <span>Register Now</span>
+                    <FiArrowRight size={14} />
                   </button>
                 </div>
-              ))
+              </>
             )}
+          </div>
+        </div>
+
+        {/* COL 3: Promote Your Business Card */}
+        <div className="fl-promote-card" id="promotions">
+          <img
+            src={promoteWomanBlazer}
+            alt="Promote your business on Fortaa"
+            className="fl-promote-bg-img"
+          />
+          <div className="fl-promote-scrim" />
+
+          <div className="fl-promote-content">
+            <div className="fl-promote-rocket-icon">
+              <FaRocket size={24} />
+            </div>
+
+            <h2 className="fl-promote-title">
+              Promote Your
+              <br />
+              Business on Fortaa
+            </h2>
+
+            <p className="fl-promote-desc">
+              Reach thousands of potential customers and partners. Grow faster with Fortaa.
+            </p>
+
+            <button
+              type="button"
+              className="fl-promote-btn"
+              onClick={() => navigate('/promotions')}
+            >
+              <span>Start Promotion</span>
+              <FiArrowRight size={14} />
+            </button>
           </div>
         </div>
       </div>

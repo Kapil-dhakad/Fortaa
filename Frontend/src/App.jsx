@@ -188,6 +188,8 @@ export default function App() {
           <Route path="/about" element={<LegalPage docKey="about" />} />
           <Route path="/terms" element={<LegalPage docKey="terms" />} />
           <Route path="/terms-and-conditions" element={<LegalPage docKey="terms" />} />
+          <Route path="/child-safety" element={<LegalPage docKey="childSafety" />} />
+          <Route path="/child-safety-standards" element={<LegalPage docKey="childSafety" />} />
           <Route path="/privacy-policy" element={<LegalPage docKey="privacy" />} />
           <Route path="/privacy" element={<LegalPage docKey="privacy" />} />
           <Route path="/cookie-policy" element={<LegalPage docKey="cookie" />} />
