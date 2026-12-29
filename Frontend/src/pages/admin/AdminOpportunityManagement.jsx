@@ -15,6 +15,8 @@ import {
   FiChevronRight,
   FiGrid,
   FiTrendingUp,
+  FiStar,
+  FiDownload,
 } from 'react-icons/fi';
 import { FaRocket, FaTrophy } from 'react-icons/fa6';
 import toast from 'react-hot-toast';
@@ -25,7 +27,20 @@ import {
   updateAdminOpportunity,
   updateAdminOpportunityStatus,
   deleteAdminOpportunity,
+  fetchAdminModerationSettings,
+  updateAdminModerationSettings,
+  fetchAdminOpportunityApplications,
+  updateAdminOpportunityApplicationStatus,
 } from '../../services/admin.service';
+import {
+  COUNTRY_OPTIONS,
+  getDistrictOptions,
+  getCityOptions,
+  toDateInputValue,
+  formatDisplayDate,
+  parseLocationFields,
+  composeLocationValue,
+} from '../../utils/locationOptions';
 import userAvatarImg from '../../assets/dashboard/user_avatar_rahul.png';
 import oppFallbackImg from '../../assets/dashboard/opp_digital_marketing.png';
 import './AdminLeaderManagement.css';
@@ -63,14 +78,24 @@ export default function AdminOpportunityManagement() {
 
   const [modalOpp, setModalOpp] = useState(null); // null | 'create' | opp object for edit
   const [viewOpp, setViewOpp] = useState(null);
+  const [viewApps, setViewApps] = useState([]);
+  const [appsLoading, setAppsLoading] = useState(false);
+  const [requireOpportunityApproval, setRequireOpportunityApproval] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [formState, setFormState] = useState({
     title: '',
     category: 'Business',
-    location: 'Online',
+    badge: 'New',
+    location: '',
+    country: '',
+    customCountry: '',
+    district: '',
+    customDistrict: '',
+    city: '',
+    customCity: '',
     startDate: '',
-    eventDate: 'Upcoming',
+    eventDate: '',
     isFree: true,
     priceAmount: 0,
     minInvestment: '',
@@ -82,25 +107,34 @@ export default function AdminOpportunityManagement() {
 
   const loadOpportunities = useCallback(async () => {
     setLoading(true);
-    const res = await fetchAdminOpportunities();
+    const [res, modRes] = await Promise.all([
+      fetchAdminOpportunities(),
+      fetchAdminModerationSettings(),
+    ]);
     if (res?.success) {
       setOpportunities(res.opportunities || []);
       setStats(res.stats || { total: 0, active: 0, pending: 0, rejected: 0, closed: 0, totalApplications: 0, newThisMonth: 0 });
       setCategoryDist(res.categoryDistribution || []);
       setRecentActivity(res.recentActivity || []);
     }
+    if (modRes?.settings) {
+      setRequireOpportunityApproval(Boolean(modRes.settings.requireOpportunityApproval));
+    }
     setLoading(false);
   }, []);
 
   useEffect(() => {
     let active = true;
-    fetchAdminOpportunities().then((res) => {
+    Promise.all([fetchAdminOpportunities(), fetchAdminModerationSettings()]).then(([res, modRes]) => {
       if (!active) return;
       if (res?.success) {
         setOpportunities(res.opportunities || []);
         setStats(res.stats || { total: 0, active: 0, pending: 0, rejected: 0, closed: 0, totalApplications: 0, newThisMonth: 0 });
         setCategoryDist(res.categoryDistribution || []);
         setRecentActivity(res.recentActivity || []);
+      }
+      if (modRes?.settings) {
+        setRequireOpportunityApproval(Boolean(modRes.settings.requireOpportunityApproval));
       }
       setLoading(false);
     });
@@ -148,9 +182,16 @@ export default function AdminOpportunityManagement() {
     setFormState({
       title: '',
       category: 'Business',
-      location: 'Online',
+      badge: 'New',
+      location: '',
+      country: '',
+      customCountry: '',
+      district: '',
+      customDistrict: '',
+      city: '',
+      customCity: '',
       startDate: '',
-      eventDate: 'Upcoming',
+      eventDate: '',
       isFree: true,
       priceAmount: 0,
       minInvestment: '',
@@ -163,12 +204,15 @@ export default function AdminOpportunityManagement() {
   };
 
   const openEditModal = (opp) => {
+    const parsedLocation = parseLocationFields(opp.location || '');
     setFormState({
       title: opp.title || '',
       category: opp.category || 'Business',
-      location: opp.location || 'Online',
-      startDate: opp.start_date || '',
-      eventDate: opp.event_date || 'Upcoming',
+      badge: opp.badge || 'New',
+      location: opp.location || '',
+      ...parsedLocation,
+      startDate: toDateInputValue(opp.start_date),
+      eventDate: toDateInputValue(opp.event_date),
       isFree: Boolean(opp.is_free),
       priceAmount: Number(opp.price_amount || 0),
       minInvestment: opp.min_investment || '',
@@ -184,10 +228,16 @@ export default function AdminOpportunityManagement() {
     e.preventDefault();
     setSaving(true);
     try {
+      const payload = {
+        ...formState,
+        location: composeLocationValue(formState),
+        startDate: formatDisplayDate(formState.startDate),
+        eventDate: formatDisplayDate(formState.eventDate) || 'Upcoming',
+      };
       const res =
         modalOpp === 'create'
-          ? await createAdminOpportunity(formState)
-          : await updateAdminOpportunity(modalOpp.id, formState);
+          ? await createAdminOpportunity(payload)
+          : await updateAdminOpportunity(modalOpp.id, payload);
 
       if (!res?.success) throw new Error(res?.message || 'Failed to save opportunity');
       toast.success(modalOpp === 'create' ? 'Opportunity created!' : 'Opportunity updated!');
@@ -198,6 +248,109 @@ export default function AdminOpportunityManagement() {
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleToggleApprovalSetting = async () => {
+    const next = !requireOpportunityApproval;
+    setRequireOpportunityApproval(next);
+    try {
+      const res = await updateAdminModerationSettings({ requireOpportunityApproval: next });
+      if (res?.success) {
+        toast.success(
+          next
+            ? 'New opportunities will require Admin approval before going live'
+            : 'New opportunities now publish immediately'
+        );
+      }
+    } catch {
+      setRequireOpportunityApproval(!next);
+      toast.error('Failed to update approval setting');
+    }
+  };
+
+  const handleToggleFeatured = async (opp) => {
+    const nextFeatured = !opp.is_featured;
+    const res = await updateAdminOpportunityStatus(opp.id, { isFeatured: nextFeatured });
+    if (res?.success) {
+      toast.success(nextFeatured ? 'Pinned as Featured' : 'Removed from Featured');
+      loadOpportunities();
+    } else {
+      toast.error(res?.message || 'Failed to update featured flag');
+    }
+  };
+
+  const openViewModal = async (opp) => {
+    setViewOpp(opp);
+    setViewApps([]);
+    setAppsLoading(true);
+    try {
+      const res = await fetchAdminOpportunityApplications(opp.id);
+      if (res?.success) setViewApps(res.applications || []);
+    } finally {
+      setAppsLoading(false);
+    }
+  };
+
+  const handleAppStatusChange = async (appId, nextStatus) => {
+    const res = await updateAdminOpportunityApplicationStatus(appId, nextStatus);
+    if (res?.success) {
+      setViewApps((prev) => prev.map((a) => (a.id === appId ? { ...a, status: nextStatus } : a)));
+      toast.success(`Application marked ${nextStatus}`);
+    } else {
+      toast.error(res?.message || 'Failed to update status');
+    }
+  };
+
+  const handleExportOppsCsv = () => {
+    const header = ['ID', 'Title', 'Category', 'Badge', 'Location', 'Start Date', 'Upcoming Date', 'Pricing', 'Status', 'Featured', 'Applications', 'Interested', 'Views'];
+    const rows = filteredOpps.map((o) => [
+      o.id,
+      o.title,
+      o.category || '',
+      o.badge || '',
+      o.location || '',
+      o.start_date || '',
+      o.event_date || '',
+      o.price || (o.is_free ? 'Free' : 'Paid'),
+      o.status || 'approved',
+      o.is_featured ? 'Yes' : 'No',
+      o.applications_count || 0,
+      o.interested_count || 0,
+      o.views_count || 0,
+    ]);
+    const csv = [header, ...rows]
+      .map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','))
+      .join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `fortaa-opportunities-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportApplicantsCsv = () => {
+    if (!viewOpp || viewApps.length === 0) return;
+    const header = ['Applicant', 'Email', 'Phone', 'City', 'Status', 'Applied At'];
+    const rows = viewApps.map((a) => [
+      a.applicant_name || '',
+      a.applicant_email || '',
+      a.applicant_phone || '',
+      a.city || '',
+      a.status || 'Pending',
+      a.created_at || '',
+    ]);
+    const csv = [header, ...rows]
+      .map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(','))
+      .join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `fortaa-opp-${viewOpp.id}-applicants.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const handleQuickStatus = async (opp, nextStatus) => {
@@ -297,10 +450,39 @@ export default function AdminOpportunityManagement() {
               <p className="aom-subtitle">Create, review and manage all platform opportunities.</p>
             </div>
           </div>
-          <button type="button" className="alm-btn-primary" onClick={openCreateModal}>
-            <FiPlus size={15} />
-            <span>Create Opportunity</span>
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <label
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '7px 12px',
+                borderRadius: 10,
+                background: '#FFFFFF',
+                border: '1px solid #E2E8F0',
+                fontSize: 12,
+                fontWeight: 600,
+                color: '#1E293B',
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={requireOpportunityApproval}
+                onChange={handleToggleApprovalSetting}
+                style={{ accentColor: '#6326AE' }}
+              />
+              <span>Require Admin Approval</span>
+            </label>
+            <button type="button" className="alm-btn-outline" onClick={handleExportOppsCsv}>
+              <FiDownload size={14} />
+              <span>Export CSV</span>
+            </button>
+            <button type="button" className="alm-btn-primary" onClick={openCreateModal}>
+              <FiPlus size={15} />
+              <span>Create Opportunity</span>
+            </button>
+          </div>
         </div>
 
         {/* Row 1: 4 Stat Cards */}
@@ -485,10 +667,22 @@ export default function AdminOpportunityManagement() {
                                 <button
                                   type="button"
                                   className="alm-icon-btn"
-                                  title="View Opportunity"
-                                  onClick={() => setViewOpp(opp)}
+                                  title="View Opportunity & Applicants"
+                                  onClick={() => openViewModal(opp)}
                                 >
                                   <FiEye size={14} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="alm-icon-btn"
+                                  title={opp.is_featured ? 'Featured (click to unpin)' : 'Pin as Featured'}
+                                  style={{
+                                    color: opp.is_featured ? '#D97706' : '#94A3B8',
+                                    background: opp.is_featured ? '#FEF3C7' : undefined,
+                                  }}
+                                  onClick={() => handleToggleFeatured(opp)}
+                                >
+                                  <FiStar size={14} />
                                 </button>
                                 {opp.status === 'pending' && (
                                   <>
@@ -693,7 +887,7 @@ export default function AdminOpportunityManagement() {
                 <FiX size={16} />
               </button>
             </div>
-            <form className="alm-modal-body" onSubmit={handleSaveForm}>
+            <form className="alm-modal-body" style={{ maxHeight: '78vh', overflowY: 'auto' }} onSubmit={handleSaveForm}>
               <div className="alm-field">
                 <label>Title *</label>
                 <input
@@ -706,26 +900,128 @@ export default function AdminOpportunityManagement() {
               <div className="alm-form-grid">
                 <div className="alm-field">
                   <label>Category</label>
-                  <input
+                  <select
                     value={formState.category}
                     onChange={(e) => setFormState({ ...formState, category: e.target.value })}
-                  />
+                  >
+                    {['Business', 'Digital', 'Leadership', 'Financial', 'Health & wellness', 'Tech'].map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
                 </div>
                 <div className="alm-field">
-                  <label>Location</label>
-                  <input
-                    value={formState.location}
-                    onChange={(e) => setFormState({ ...formState, location: e.target.value })}
-                  />
+                  <label>Badge</label>
+                  <select
+                    value={formState.badge}
+                    onChange={(e) => setFormState({ ...formState, badge: e.target.value })}
+                  >
+                    <option value="New">New</option>
+                    <option value="Hot">Hot</option>
+                    <option value="Popular">Popular</option>
+                    <option value="Trending">Trending</option>
+                  </select>
                 </div>
                 <div className="alm-field">
-                  <label>Start / Event Date</label>
+                  <label>Start Date</label>
                   <input
+                    type="date"
                     value={formState.startDate}
                     onChange={(e) => setFormState({ ...formState, startDate: e.target.value })}
-                    placeholder="e.g. 25 Oct 2026"
                   />
                 </div>
+                <div className="alm-field">
+                  <label>Upcoming Date</label>
+                  <input
+                    type="date"
+                    value={formState.eventDate}
+                    onChange={(e) => setFormState({ ...formState, eventDate: e.target.value })}
+                  />
+                </div>
+                <div className="alm-field">
+                  <label>Location (Online / Country)</label>
+                  <select
+                    value={formState.country}
+                    onChange={(e) =>
+                      setFormState((p) => ({
+                        ...p,
+                        country: e.target.value,
+                        customCountry: e.target.value === 'Other' ? p.customCountry : '',
+                        district: '',
+                        customDistrict: '',
+                        city: '',
+                        customCity: '',
+                      }))
+                    }
+                  >
+                    <option value="">Select Country or Online</option>
+                    <option value="Online">Online</option>
+                    {COUNTRY_OPTIONS.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="alm-field">
+                  <label>Mini Investment</label>
+                  <input
+                    value={formState.minInvestment}
+                    onChange={(e) => setFormState({ ...formState, minInvestment: e.target.value })}
+                    placeholder="e.g. ₹999 or Free"
+                  />
+                </div>
+                {Boolean(formState.country && formState.country !== 'Online') && (
+                  <>
+                    {formState.country === 'Other' && (
+                      <div className="alm-field">
+                        <label>Country Name</label>
+                        <input
+                          value={formState.customCountry}
+                          onChange={(e) =>
+                            setFormState((p) => ({ ...p, customCountry: e.target.value }))
+                          }
+                          placeholder="Enter country name"
+                        />
+                      </div>
+                    )}
+                    <div className="alm-field">
+                      <label>District</label>
+                      <select
+                        value={formState.district}
+                        onChange={(e) =>
+                          setFormState((p) => ({
+                            ...p,
+                            district: e.target.value,
+                            customDistrict: e.target.value === 'Other' ? p.customDistrict : '',
+                            city: '',
+                            customCity: '',
+                          }))
+                        }
+                      >
+                        <option value="">Select District</option>
+                        {getDistrictOptions(formState.country).map((d) => (
+                          <option key={d} value={d}>{d}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="alm-field">
+                      <label>City</label>
+                      <select
+                        value={formState.city}
+                        onChange={(e) =>
+                          setFormState((p) => ({
+                            ...p,
+                            city: e.target.value,
+                            customCity: e.target.value === 'Other' ? p.customCity : '',
+                          }))
+                        }
+                      >
+                        <option value="">Select City</option>
+                        {getCityOptions(formState.country, formState.district).map((c) => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </>
+                )}
                 <div className="alm-field">
                   <label>Status</label>
                   <select
@@ -797,17 +1093,17 @@ export default function AdminOpportunityManagement() {
         </div>
       )}
 
-      {/* View Opportunity Modal */}
+      {/* View Opportunity Modal + Applicants */}
       {viewOpp && (
         <div className="alm-modal-overlay" onClick={() => setViewOpp(null)}>
-          <div className="alm-modal-box" onClick={(e) => e.stopPropagation()}>
+          <div className="alm-modal-box" style={{ maxWidth: 640 }} onClick={(e) => e.stopPropagation()}>
             <div className="alm-modal-head">
               <strong style={{ fontSize: 15, color: '#1E1B4B' }}>{viewOpp.title}</strong>
               <button type="button" className="alm-icon-btn" onClick={() => setViewOpp(null)}>
                 <FiX size={16} />
               </button>
             </div>
-            <div className="alm-modal-body">
+            <div className="alm-modal-body" style={{ maxHeight: '76vh', overflowY: 'auto' }}>
               <img
                 src={viewOpp.image_url || oppFallbackImg}
                 alt=""
@@ -837,6 +1133,68 @@ export default function AdminOpportunityManagement() {
               <p style={{ margin: 0, fontSize: 12.5, color: '#334155', lineHeight: 1.5 }}>
                 {viewOpp.description || 'No description provided.'}
               </p>
+
+              <div style={{ borderTop: '1px solid #E2E8F0', paddingTop: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                  <strong style={{ fontSize: 13.5, color: '#1E1B4B' }}>
+                    Registered Applicants ({viewApps.length})
+                  </strong>
+                  {viewApps.length > 0 && (
+                    <button
+                      type="button"
+                      className="alm-btn-outline"
+                      style={{ fontSize: 11.5, padding: '4px 10px' }}
+                      onClick={handleExportApplicantsCsv}
+                    >
+                      <FiDownload size={12} /> Export Applicants
+                    </button>
+                  )}
+                </div>
+                {appsLoading ? (
+                  <p style={{ fontSize: 12.5, color: '#64748B', margin: 0 }}>Loading applicants...</p>
+                ) : viewApps.length === 0 ? (
+                  <p style={{ fontSize: 12.5, color: '#64748B', margin: 0 }}>No applications submitted yet.</p>
+                ) : (
+                  <div style={{ display: 'grid', gap: 8 }}>
+                    {viewApps.map((app) => (
+                      <div
+                        key={app.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 10,
+                          padding: 9,
+                          borderRadius: 8,
+                          border: '1px solid #E2E8F0',
+                          background: '#F8FAFC',
+                        }}
+                      >
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontSize: 13, fontWeight: 700, color: '#0F172A' }}>
+                            {app.applicant_name || 'Applicant'}
+                          </div>
+                          <div style={{ fontSize: 11.5, color: '#64748B' }}>
+                            {app.applicant_email || app.applicant_phone || 'No contact'}
+                            {app.city ? ` • ${app.city}` : ''}
+                          </div>
+                        </div>
+                        <select
+                          className="alm-select"
+                          style={{ fontSize: 11.5, padding: '4px 8px' }}
+                          value={app.status || 'Pending'}
+                          onChange={(e) => handleAppStatusChange(app.id, e.target.value)}
+                        >
+                          <option value="Pending">Pending</option>
+                          <option value="Shortlisted">Shortlisted</option>
+                          <option value="Accepted">Accepted</option>
+                          <option value="Rejected">Rejected</option>
+                        </select>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>

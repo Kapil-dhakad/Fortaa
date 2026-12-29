@@ -62,7 +62,10 @@ export default function AdminShell({
 
   const [openSections, setOpenSections] = useState({
     website: false,
-    company: location.pathname.includes('/admin/leaders') || location.pathname.includes('/admin/opportunities'),
+    company:
+      location.pathname.includes('/admin/leaders') ||
+      location.pathname.includes('/admin/opportunities') ||
+      location.pathname.includes('/admin/services'),
     content: false,
     user: location.pathname.includes('/admin/users') || location.pathname.includes('/admin/messages'),
     marketing: false,
@@ -129,6 +132,7 @@ export default function AdminShell({
   const isUsers = location.pathname === '/admin/users' || location.pathname === '/admin/user-dashboard';
   const isLeaders = location.pathname === '/admin/leaders';
   const isOpportunities = location.pathname === '/admin/opportunities';
+  const isServices = location.pathname === '/admin/services';
   const isMessages = location.pathname === '/admin/messages';
 
   return (
@@ -329,6 +333,13 @@ export default function AdminShell({
                     onClick={() => setMobileMenuOpen(false)}
                   >
                     <FiTrendingUp size={14} className="adm-sub-icon" /> Opportunities
+                  </Link>
+                  <Link
+                    to="/admin/services"
+                    className={`adm-nav-sublink ${isServices ? 'active' : ''}`}
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    <FiBriefcase size={14} className="adm-sub-icon" /> Services
                   </Link>
                 </div>
               )}

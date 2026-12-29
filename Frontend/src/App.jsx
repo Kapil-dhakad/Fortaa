@@ -25,6 +25,7 @@ const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
 const AdminUserDashboard = lazy(() => import('./pages/admin/AdminUserDashboard'));
 const AdminLeaderManagement = lazy(() => import('./pages/admin/AdminLeaderManagement'));
 const AdminOpportunityManagement = lazy(() => import('./pages/admin/AdminOpportunityManagement'));
+const AdminServiceManagement = lazy(() => import('./pages/admin/AdminServiceManagement'));
 const AdminMessagesPage = lazy(() => import('./pages/admin/AdminMessagesPage'));
 const AdminLoginPage = lazy(() => import('./pages/admin/AdminLoginPage'));
 const PromotionsPage = lazy(() => import('./pages/user/PromotionsPage'));
@@ -211,13 +212,13 @@ export default function App() {
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/signup" element={<SignUpPage />} />
           <Route path="/complete-profile" element={<ProtectedRoute><CompleteProfilePage /></ProtectedRoute>} />
-          <Route path="/all-posts" element={<AllPostsPage />} />
+          <Route path="/all-posts" element={<ProtectedRoute><AllPostsPage /></ProtectedRoute>} />
           <Route path="/following" element={<ProtectedRoute><FollowingPage /></ProtectedRoute>} />
-          <Route path="/leaders" element={<LeadersPage />} />
-          <Route path="/leaders/:id" element={<LeaderProfilePage />} />
-          <Route path="/leader/:id" element={<LeaderProfilePage />} />
-          <Route path="/leader-profile" element={<LeaderProfilePage />} />
-          <Route path="/network" element={<LeadersPage />} />
+          <Route path="/leaders" element={<ProtectedRoute><LeadersPage /></ProtectedRoute>} />
+          <Route path="/leaders/:id" element={<ProtectedRoute><LeaderProfilePage /></ProtectedRoute>} />
+          <Route path="/leader/:id" element={<ProtectedRoute><LeaderProfilePage /></ProtectedRoute>} />
+          <Route path="/leader-profile" element={<ProtectedRoute><LeaderProfilePage /></ProtectedRoute>} />
+          <Route path="/network" element={<ProtectedRoute><LeadersPage /></ProtectedRoute>} />
           <Route path="/messages" element={<ProtectedRoute><MessagesPage /></ProtectedRoute>} />
           <Route path="/notifications" element={<ProtectedRoute><NotificationsPage /></ProtectedRoute>} />
           <Route path="/promotions" element={<ProtectedRoute><PromotionsPage /></ProtectedRoute>} />
@@ -225,15 +226,15 @@ export default function App() {
           <Route path="/support" element={<ProtectedRoute><SupportChatPage /></ProtectedRoute>} />
           <Route path="/refer-and-earn" element={<ProtectedRoute><ReferAndEarnPage /></ProtectedRoute>} />
           <Route path="/invite" element={<Navigate to="/refer-and-earn" replace />} />
-          <Route path="/groups" element={<GroupsPage />} />
-          <Route path="/opportunities" element={<OpportunitiesPage />} />
-          <Route path="/opportunities/:id" element={<OpportunityDetailPage />} />
+          <Route path="/groups" element={<ProtectedRoute><GroupsPage /></ProtectedRoute>} />
+          <Route path="/opportunities" element={<ProtectedRoute><OpportunitiesPage /></ProtectedRoute>} />
+          <Route path="/opportunities/:id" element={<ProtectedRoute><OpportunityDetailPage /></ProtectedRoute>} />
           <Route path="/opportunity" element={<Navigate to="/opportunities" replace />} />
-          <Route path="/services" element={<ServicesPage />} />
-          <Route path="/services/provider/:id" element={<ServiceProviderProfilePage />} />
-          <Route path="/services/offering/:providerId/:offeringId" element={<ServiceOfferingDetailPage />} />
-          <Route path="/dashboard" element={<UserDashboard />} />
-          <Route path="/reels" element={<ReelsPage />} />
+          <Route path="/services" element={<ProtectedRoute><ServicesPage /></ProtectedRoute>} />
+          <Route path="/services/provider/:id" element={<ProtectedRoute><ServiceProviderProfilePage /></ProtectedRoute>} />
+          <Route path="/services/offering/:providerId/:offeringId" element={<ProtectedRoute><ServiceOfferingDetailPage /></ProtectedRoute>} />
+          <Route path="/dashboard" element={<ProtectedRoute><UserDashboard /></ProtectedRoute>} />
+          <Route path="/reels" element={<ProtectedRoute><ReelsPage /></ProtectedRoute>} />
           <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
           <Route path="/dashboard/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
           <Route path="/admin/login" element={<AdminLoginPage />} />
@@ -243,6 +244,7 @@ export default function App() {
           <Route path="/admin/user-dashboard" element={<AdminProtectedRoute><AdminUserDashboard /></AdminProtectedRoute>} />
           <Route path="/admin/leaders" element={<AdminProtectedRoute><AdminLeaderManagement /></AdminProtectedRoute>} />
           <Route path="/admin/opportunities" element={<AdminProtectedRoute><AdminOpportunityManagement /></AdminProtectedRoute>} />
+          <Route path="/admin/services" element={<AdminProtectedRoute><AdminServiceManagement /></AdminProtectedRoute>} />
           <Route path="/admin/messages" element={<AdminProtectedRoute><AdminMessagesPage /></AdminProtectedRoute>} />
           <Route path="*" element={<LandingPage />} />
         </Routes>

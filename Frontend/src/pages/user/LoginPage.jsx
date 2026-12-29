@@ -3,12 +3,18 @@ import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import AuthLayout from '../../components/AuthLayout';
 import GoogleLoginButton from '../../components/auth/GoogleLoginButton';
-import { getRedirectUrl } from '../../utils/auth';
+import {
+  getRedirectUrl,
+  getRememberedLogin,
+  saveRememberedLogin,
+  clearRememberedLogin,
+} from '../../utils/auth';
 import './Auth.css';
 
 export default function LoginPage() {
   const navigate = useNavigate();
   const redirectUrl = getRedirectUrl('/dashboard');
+  const initialRemembered = getRememberedLogin();
 
   // If already logged in, redirect to intended target or Dashboard
   useEffect(() => {
@@ -22,10 +28,10 @@ export default function LoginPage() {
     }
   }, [navigate, redirectUrl]);
 
-  const [emailOrPhone, setEmailOrPhone] = useState('');
-  const [password, setPassword] = useState('');
+  const [emailOrPhone, setEmailOrPhone] = useState(() => initialRemembered?.identifier || '');
+  const [password, setPassword] = useState(() => initialRemembered?.password || '');
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(false);
+  const [rememberMe, setRememberMe] = useState(() => Boolean(initialRemembered));
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -60,6 +66,12 @@ export default function LoginPage() {
         localStorage.setItem('fortaa_token', data.token);
       }
       localStorage.setItem('fortaa_user', JSON.stringify(data.user));
+
+      if (rememberMe) {
+        saveRememberedLogin({ identifier: emailOrPhone.trim(), password });
+      } else {
+        clearRememberedLogin();
+      }
 
       toast.success(`Welcome back, ${data.user?.name || 'User'}!`);
       navigate(redirectUrl, { replace: true });
@@ -133,6 +145,8 @@ export default function LoginPage() {
               <input
                 type="text"
                 className="form-input"
+                name="username"
+                autoComplete="username"
                 placeholder="Email or Mobile Number"
                 value={emailOrPhone}
                 onChange={(e) => setEmailOrPhone(e.target.value)}
@@ -153,6 +167,8 @@ export default function LoginPage() {
               <input
                 type={showPassword ? 'text' : 'password'}
                 className="form-input"
+                name="password"
+                autoComplete="current-password"
                 placeholder="Password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -298,6 +314,8 @@ export default function LoginPage() {
               <input
                 type="text"
                 className="form-input"
+                name="username"
+                autoComplete="username"
                 placeholder="Email or Mobile Number"
                 value={emailOrPhone}
                 onChange={(e) => setEmailOrPhone(e.target.value)}
@@ -318,6 +336,8 @@ export default function LoginPage() {
               <input
                 type={showPassword ? 'text' : 'password'}
                 className="form-input"
+                name="password"
+                autoComplete="current-password"
                 placeholder="Password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -348,8 +368,16 @@ export default function LoginPage() {
             </div>
           </div>
 
-          {/* Forgot Password Link */}
+          {/* Remember me & Forgot Password Link */}
           <div className="form-forgot-row">
+            <label className="desk-remember-me" style={{ fontSize: 13.5 }}>
+              <input
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+              />
+              <span>Remember me</span>
+            </label>
             <Link to="/forgot-password" className="forgot-pass-link">
               Forget Password?
             </Link>

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { FiHeadphones, FiGift, FiFilm } from 'react-icons/fi';
+import { performLogout } from '../../utils/auth';
 import './UserNavigation.css';
 
 // Sidebar Icons for Mobile Menu Grid
@@ -57,9 +58,8 @@ export default function UserMobileBottomNav({
   const userRole = storedUser.designation || 'Gold Leader';
   const userAvatar = storedUser.avatarUrl || userAvatarImg;
 
-  const handleLogout = () => {
-    localStorage.removeItem('fortaa_token');
-    localStorage.removeItem('fortaa_user');
+  const handleLogout = async () => {
+    await performLogout();
     toast.success('Logged out successfully');
     navigate('/login');
   };

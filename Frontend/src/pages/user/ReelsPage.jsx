@@ -82,25 +82,32 @@ function extractHashtags(post) {
 function WebReelVideo({
   src,
   isActive,
+  isPreload,
+  isPaused,
+  onTogglePause,
   isMuted,
   onAutoplayMuted,
   onDoubleTap,
+  onHoldChange,
   onProgress,
-  suppressTapUntilRef,
+  seekRequest,
 }) {
   const videoRef = useRef(null);
-  const [userPaused, setUserPaused] = useState(false);
-  const [heartBurst, setHeartBurst] = useState(false);
+  const stageRef = useRef(null);
+  const [holdPaused, setHoldPaused] = useState(false);
+  const [heartBurst, setHeartBurst] = useState(null); // null | { x, y, key }
   const [isPortrait, setIsPortrait] = useState(true);
   const lastTapRef = useRef(0);
   const singleTimerRef = useRef(null);
-  const effectivePaused = isActive ? userPaused : false;
+  const holdTimerRef = useRef(null);
+  const pointerDownRef = useRef(null);
+  const wasHoldRef = useRef(false);
 
   useEffect(() => {
     const el = videoRef.current;
     if (!el) return;
     el.muted = isMuted;
-    if (isActive && !effectivePaused) {
+    if (isActive && !isPaused && !holdPaused) {
       el.play().catch((err) => {
         if (err?.name === 'NotAllowedError' && !el.muted) {
           el.muted = true;
@@ -110,40 +117,130 @@ function WebReelVideo({
       });
     } else {
       el.pause();
+      if (!isActive) {
+        try {
+          el.currentTime = 0;
+        } catch {}
+      }
     }
-  }, [isActive, isMuted, effectivePaused, onAutoplayMuted]);
+  }, [isActive, isPaused, isMuted, holdPaused, onAutoplayMuted]);
+
+  useEffect(() => {
+    if (!isActive || !seekRequest || typeof seekRequest.ratio !== 'number') return;
+    const el = videoRef.current;
+    if (el && el.duration > 0) {
+      el.currentTime = Math.max(0, Math.min(1, seekRequest.ratio)) * el.duration;
+    }
+  }, [isActive, seekRequest]);
 
   useEffect(() => {
     return () => {
       if (singleTimerRef.current) clearTimeout(singleTimerRef.current);
+      if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
     };
   }, []);
 
-  const handleTap = () => {
-    if (suppressTapUntilRef?.current && Date.now() < suppressTapUntilRef.current) {
+  const clearHoldGesture = () => {
+    if (holdTimerRef.current) {
+      clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    if (wasHoldRef.current) {
+      setHoldPaused(false);
+      onHoldChange?.(false);
+      setTimeout(() => {
+        wasHoldRef.current = false;
+      }, 60);
+    }
+    pointerDownRef.current = null;
+  };
+
+  const handlePointerDown = (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    wasHoldRef.current = false;
+    pointerDownRef.current = { x: e.clientX, y: e.clientY };
+    if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+    holdTimerRef.current = setTimeout(() => {
+      if (!pointerDownRef.current) return;
+      if (singleTimerRef.current) {
+        clearTimeout(singleTimerRef.current);
+        singleTimerRef.current = null;
+      }
+      wasHoldRef.current = true;
+      setHoldPaused(true);
+      onHoldChange?.(true);
+    }, 380);
+  };
+
+  const handlePointerMove = (e) => {
+    if (!pointerDownRef.current || wasHoldRef.current) return;
+    const dx = Math.abs(e.clientX - pointerDownRef.current.x);
+    const dy = Math.abs(e.clientY - pointerDownRef.current.y);
+    if (dx > 8 || dy > 8) {
+      if (holdTimerRef.current) {
+        clearTimeout(holdTimerRef.current);
+        holdTimerRef.current = null;
+      }
+      pointerDownRef.current = null;
+    }
+  };
+
+  const handleTap = (e) => {
+    if (wasHoldRef.current) {
+      wasHoldRef.current = false;
       return;
     }
     const now = Date.now();
-    if (now - lastTapRef.current < 260) {
+    const rect = stageRef.current?.getBoundingClientRect();
+    const tapX = rect && e.clientX ? e.clientX - rect.left : null;
+    const tapY = rect && e.clientY ? e.clientY - rect.top : null;
+
+    if (now - lastTapRef.current < 210) {
       lastTapRef.current = 0;
       if (singleTimerRef.current) {
         clearTimeout(singleTimerRef.current);
         singleTimerRef.current = null;
       }
-      setHeartBurst(true);
-      setTimeout(() => setHeartBurst(false), 650);
+      setHeartBurst({ x: tapX, y: tapY, key: now });
+      setTimeout(() => setHeartBurst(null), 650);
       onDoubleTap?.();
-    } else {
-      lastTapRef.current = now;
-      singleTimerRef.current = setTimeout(() => {
-        setUserPaused((p) => !p);
-        singleTimerRef.current = null;
-      }, 260);
+      return;
     }
+
+    lastTapRef.current = now;
+
+    // When already paused, resume synchronously right inside the user click (keeps user-gesture token)
+    if (isPaused) {
+      if (singleTimerRef.current) {
+        clearTimeout(singleTimerRef.current);
+        singleTimerRef.current = null;
+      }
+      const el = videoRef.current;
+      if (el) {
+        el.muted = isMuted;
+        el.play?.().catch(() => {});
+      }
+      onTogglePause?.();
+      return;
+    }
+
+    singleTimerRef.current = setTimeout(() => {
+      onTogglePause?.();
+      singleTimerRef.current = null;
+    }, 200);
   };
 
   return (
-    <div className="reels-video-stage" onClick={handleTap}>
+    <div
+      ref={stageRef}
+      className="reels-video-stage"
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={clearHoldGesture}
+      onPointerCancel={clearHoldGesture}
+      onContextMenu={(e) => e.preventDefault()}
+      onClick={handleTap}
+    >
       <video
         ref={videoRef}
         src={src}
@@ -151,7 +248,7 @@ function WebReelVideo({
         loop
         playsInline
         muted={isMuted}
-        preload="metadata"
+        preload={isActive || isPreload ? 'auto' : 'metadata'}
         onLoadedMetadata={(e) => {
           const v = e.currentTarget;
           if (v.videoWidth > 0 && v.videoHeight > 0) {
@@ -165,15 +262,26 @@ function WebReelVideo({
           }
         }}
       />
-      {effectivePaused && isActive && (
+      {isActive && isPaused && !holdPaused && (
         <div className="reels-center-indicator">
           <div className="reels-pause-badge">
-            <FiPlay size={30} color="#FFFFFF" style={{ marginLeft: 3 }} />
+            <FiPlay size={28} color="#FFFFFF" style={{ marginLeft: 3 }} />
           </div>
         </div>
       )}
       {heartBurst && (
-        <div className="reels-center-indicator">
+        <div
+          className={
+            heartBurst.x !== null && heartBurst.y !== null
+              ? 'reels-heart-tap-anchor'
+              : 'reels-center-indicator'
+          }
+          style={
+            heartBurst.x !== null && heartBurst.y !== null
+              ? { left: heartBurst.x, top: heartBurst.y }
+              : undefined
+          }
+        >
           <FaHeart size={82} color="#EF4444" className="reels-heart-pop" />
         </div>
       )}
@@ -221,25 +329,20 @@ export default function ReelsPage() {
   }, [autoplayBlocked]);
   const [downloadingReelId, setDownloadingReelId] = useState(null);
   const [progress, setProgress] = useState(0);
+  const [seekRequest, setSeekRequest] = useState(null);
+  const [pausedReelId, setPausedReelId] = useState(null);
+  const [isHoldingReel, setIsHoldingReel] = useState(false);
   const [expandedMap, setExpandedMap] = useState({});
-  const [dragY, setDragY] = useState(0);
-  const [isDragging, setIsDragging] = useState(false);
+  const scrollRafRef = useRef(null);
+  const activeIndexRef = useRef(0);
+  const programmaticScrollRef = useRef({ idx: 0, until: 0 });
+  const scrollToSlideRef = useRef(null);
   const wheelGestureRef = useRef({
     lastEventAt: 0,
     accumDelta: 0,
     triggered: false,
-    prevAbsDelta: 0,
+    minAbsSinceTrigger: Infinity,
     lockedUntil: 0,
-  });
-  const suppressTapUntilRef = useRef(0);
-  const pointerDragRef = useRef({
-    active: false,
-    pointerId: null,
-    startX: 0,
-    startY: 0,
-    startTime: 0,
-    axis: null,
-    dy: 0,
   });
 
   // Follow maps
@@ -430,14 +533,118 @@ export default function ReelsPage() {
     }
   };
 
-  const jumpSlide = (delta) => {
-    if (displayedReels.length <= 1) return;
-    const nextIdx = Math.max(0, Math.min(displayedReels.length - 1, activeIndex + delta));
-    if (nextIdx !== activeIndex) {
-      setActiveIndex(nextIdx);
+  const handleToggleMute = () => {
+    const next = !isMuted;
+    userMutedRef.current = next;
+    if (next) setAutoplayBlocked(false);
+    setIsMuted(next);
+    return next;
+  };
+
+  useEffect(() => {
+    activeIndexRef.current = activeIndex;
+  }, [activeIndex]);
+
+  const scrollToSlide = (targetIdx, smooth = true) => {
+    const el = scrollerRef.current;
+    const maxIdx = Math.max(0, displayedReels.length - 1);
+    const clamped = Math.max(0, Math.min(maxIdx, targetIdx));
+    setIsHoldingReel(false);
+    setPausedReelId(null);
+    activeIndexRef.current = clamped;
+    programmaticScrollRef.current = { idx: clamped, until: Date.now() + (smooth ? 520 : 60) };
+    if (clamped !== activeIndex) {
+      setActiveIndex(clamped);
       setProgress(0);
     }
+    if (el) {
+      const h = el.clientHeight || 1;
+      el.scrollTo({
+        top: clamped * h,
+        behavior: smooth ? 'smooth' : 'auto',
+      });
+    }
   };
+
+  useEffect(() => {
+    scrollToSlideRef.current = scrollToSlide;
+  });
+
+  const jumpSlide = (delta) => {
+    if (displayedReels.length <= 1) return;
+    scrollToSlide(activeIndexRef.current + delta, true);
+  };
+
+  useEffect(() => {
+    const el = scrollerRef.current;
+    if (!el) return undefined;
+    const handleNativeWheel = (e) => {
+      if (
+        displayedReels.length <= 1 ||
+        commentsPostId ||
+        sharePost ||
+        createOpen ||
+        actionMenuPost ||
+        aboutPost ||
+        likersPostId
+      ) {
+        return;
+      }
+      const unitScale = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1;
+      const rawDy = e.deltaY * unitScale;
+      const rawDx = e.deltaX * unitScale;
+      if (Math.abs(rawDx) > Math.abs(rawDy)) return;
+
+      e.preventDefault();
+
+      const absDy = Math.abs(rawDy);
+      const now = Date.now();
+      const st = wheelGestureRef.current;
+
+      if (now - st.lastEventAt > 180) {
+        st.accumDelta = 0;
+        if (now >= st.lockedUntil) {
+          st.triggered = false;
+          st.minAbsSinceTrigger = Infinity;
+        }
+      }
+
+      if (st.triggered) {
+        st.minAbsSinceTrigger = Math.min(st.minAbsSinceTrigger, absDy);
+        const isNewSwipeAfterCoast =
+          now >= st.lockedUntil && st.minAbsSinceTrigger <= 6 && absDy >= 55;
+        if (!isNewSwipeAfterCoast) {
+          st.lastEventAt = now;
+          return;
+        }
+        st.accumDelta = 0;
+        st.triggered = false;
+        st.minAbsSinceTrigger = Infinity;
+      }
+
+      st.lastEventAt = now;
+      st.accumDelta += rawDy;
+
+      if (Math.abs(st.accumDelta) >= 40) {
+        const dir = st.accumDelta > 0 ? 1 : -1;
+        st.triggered = true;
+        st.accumDelta = 0;
+        st.minAbsSinceTrigger = Infinity;
+        st.lockedUntil = now + 560;
+        scrollToSlideRef.current?.(activeIndexRef.current + dir, true);
+      }
+    };
+    el.addEventListener('wheel', handleNativeWheel, { passive: false });
+    return () => el.removeEventListener('wheel', handleNativeWheel);
+  }, [
+    displayedReels.length,
+    commentsPostId,
+    sharePost,
+    createOpen,
+    actionMenuPost,
+    aboutPost,
+    likersPostId,
+  ]);
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -448,58 +655,21 @@ export default function ReelsPage() {
       if (tag === 'input' || tag === 'textarea') return;
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        setActiveIndex((prev) => {
-          const next = Math.min(Math.max(0, displayedReels.length - 1), prev + 1);
-          if (next !== prev) setProgress(0);
-          return next;
-        });
+        scrollToSlide(activeIndex + 1, true);
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        setActiveIndex((prev) => {
-          const next = Math.max(0, prev - 1);
-          if (next !== prev) setProgress(0);
-          return next;
-        });
+        scrollToSlide(activeIndex - 1, true);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [displayedReels.length, commentsPostId, sharePost, createOpen, actionMenuPost, aboutPost, likersPostId]);
+  });
 
-  const finishPointerDrag = (el) => {
-    const st = pointerDragRef.current;
-    if (!st.active) return;
-    if (st.pointerId !== null) {
-      try {
-        el?.releasePointerCapture?.(st.pointerId);
-      } catch {}
-    }
-    const elapsed = Math.max(16, Date.now() - st.startTime);
-    const vy = st.dy / elapsed;
-    const wasVertical = st.axis === 'y';
-    const dy = st.dy;
-    pointerDragRef.current = {
-      active: false,
-      pointerId: null,
-      startX: 0,
-      startY: 0,
-      startTime: 0,
-      axis: null,
-      dy: 0,
+  useEffect(() => {
+    return () => {
+      if (scrollRafRef.current) cancelAnimationFrame(scrollRafRef.current);
     };
-    setDragY(0);
-    setIsDragging(false);
-
-    if (!wasVertical) return;
-    suppressTapUntilRef.current = Date.now() + 200;
-    const h = el?.clientHeight || 700;
-    const distThreshold = Math.max(60, Math.round(h * 0.12));
-    if (dy <= -distThreshold || vy <= -0.3) {
-      jumpSlide(1);
-    } else if (dy >= distThreshold || vy >= 0.3) {
-      jumpSlide(-1);
-    }
-  };
+  }, []);
 
   const friendAvatars = useMemo(() => {
     const out = [];
@@ -591,14 +761,7 @@ export default function ReelsPage() {
         <button
           type="button"
           className="reels-music-disc"
-          onClick={() =>
-            setIsMuted((m) => {
-              const next = !m;
-              userMutedRef.current = next;
-              if (next) setAutoplayBlocked(false);
-              return next;
-            })
-          }
+          onClick={handleToggleMute}
           aria-label={isMuted ? 'Unmute video' : 'Mute video'}
         >
           {isMuted ? <FiVolumeX size={18} /> : <FiVolume2 size={18} />}
@@ -663,7 +826,7 @@ export default function ReelsPage() {
             )}
 
             <div className="reels-stage-row">
-              <div className="reels-stage-card">
+              <div className={`reels-stage-card ${isHoldingReel ? 'reels-stage-card--holding' : ''}`}>
           {/* ── Floating Instagram Top Bar (+ left | Reels v | Friends [avatars]) ── */}
           <header className="reels-top-overlay">
             <div className="reels-insta-topbar">
@@ -754,112 +917,29 @@ export default function ReelsPage() {
             )}
           </header>
 
-          {/* ── Vertical Quick-Snap Reels Pager ── */}
+          {/* ── Vertical Native Scroll-Snap Reels Pager ── */}
           <div
             className="reels-snap-scroller"
             ref={scrollerRef}
-            onPointerDown={(e) => {
-              if (loading || displayedReels.length <= 1) return;
-              if (e.pointerType === 'mouse' && e.button !== 0) return;
-              if (reelsMenuOpen) return;
-              pointerDragRef.current = {
-                active: true,
-                pointerId: e.pointerId,
-                startX: e.clientX,
-                startY: e.clientY,
-                startTime: Date.now(),
-                axis: null,
-                dy: 0,
-              };
-            }}
-            onPointerMove={(e) => {
-              const st = pointerDragRef.current;
-              if (!st.active || st.pointerId !== e.pointerId) return;
-              const dx = e.clientX - st.startX;
-              const dy = e.clientY - st.startY;
-              if (!st.axis) {
-                if (Math.abs(dy) > 7 && Math.abs(dy) > Math.abs(dx) * 1.1) {
-                  st.axis = 'y';
-                  setIsDragging(true);
-                  suppressTapUntilRef.current = Date.now() + 200;
-                  try {
-                    e.currentTarget.setPointerCapture?.(e.pointerId);
-                  } catch {}
-                } else if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) {
-                  st.axis = 'x';
-                  return;
-                } else {
-                  return;
+            onScroll={(e) => {
+              if (Date.now() < programmaticScrollRef.current.until) return;
+              const el = e.currentTarget;
+              if (scrollRafRef.current) cancelAnimationFrame(scrollRafRef.current);
+              scrollRafRef.current = requestAnimationFrame(() => {
+                if (Date.now() < programmaticScrollRef.current.until) return;
+                const h = el.clientHeight || 1;
+                const nextIdx = Math.max(
+                  0,
+                  Math.min(displayedReels.length - 1, Math.round(el.scrollTop / h))
+                );
+                if (nextIdx !== activeIndexRef.current) {
+                  activeIndexRef.current = nextIdx;
+                  setIsHoldingReel(false);
+                  setPausedReelId(null);
+                  setActiveIndex(nextIdx);
+                  setProgress(0);
                 }
-              }
-              if (st.axis !== 'y') return;
-              st.dy = dy;
-              let clamped = dy;
-              if ((activeIndex === 0 && dy > 0) || (activeIndex === displayedReels.length - 1 && dy < 0)) {
-                clamped = dy * 0.28;
-              }
-              setDragY(clamped);
-            }}
-            onPointerUp={(e) => finishPointerDrag(e.currentTarget)}
-            onPointerCancel={(e) => finishPointerDrag(e.currentTarget)}
-            onClickCapture={(e) => {
-              if (Date.now() < suppressTapUntilRef.current) {
-                e.stopPropagation();
-                e.preventDefault();
-              }
-            }}
-            onWheel={(e) => {
-              if (
-                displayedReels.length <= 1 ||
-                commentsPostId ||
-                sharePost ||
-                createOpen ||
-                actionMenuPost ||
-                aboutPost ||
-                likersPostId
-              ) {
-                return;
-              }
-              const unitScale = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1;
-              const rawDy = e.deltaY * unitScale;
-              const rawDx = e.deltaX * unitScale;
-              if (Math.abs(rawDx) > Math.abs(rawDy)) return;
-
-              const absDy = Math.abs(rawDy);
-              const now = Date.now();
-              const st = wheelGestureRef.current;
-
-              // Reset gesture state after >140ms pause between physical scroll strokes
-              if (now - st.lastEventAt > 140) {
-                st.accumDelta = 0;
-                st.triggered = false;
-                st.prevAbsDelta = 0;
-              }
-
-              if (st.triggered) {
-                // Only allow another reel jump during continuous inertia if a sharp new spike happens after lock
-                const isSharpNewFlick =
-                  now >= st.lockedUntil && absDy >= 45 && absDy > st.prevAbsDelta * 2.2;
-                if (!isSharpNewFlick) {
-                  st.lastEventAt = now;
-                  st.prevAbsDelta = absDy;
-                  return;
-                }
-                st.accumDelta = 0;
-                st.triggered = false;
-              }
-
-              st.lastEventAt = now;
-              st.prevAbsDelta = absDy;
-              st.accumDelta += rawDy;
-
-              if (Math.abs(st.accumDelta) >= 32) {
-                const dir = st.accumDelta > 0 ? 1 : -1;
-                st.triggered = true;
-                st.accumDelta = 0;
-                st.lockedUntil = now + 480;
-                jumpSlide(dir);
-              }
+              });
             }}
           >
             {loading ? (
@@ -885,41 +965,49 @@ export default function ReelsPage() {
                 </button>
               </div>
             ) : (
-              <div
-                className={`reels-track ${isDragging ? 'dragging' : ''}`}
-                style={{
-                  transform: `translate3d(0, calc(${-activeIndex * 100}% + ${dragY}px), 0)`,
-                }}
-              >
+              <div className="reels-track">
                 {displayedReels.map((reel, idx) => {
-                  if (Math.abs(idx - activeIndex) > 1) return null;
+                  const isNear = Math.abs(idx - activeIndex) <= 1;
+                  const isPreload = idx === activeIndex + 1 || idx === activeIndex - 1;
                   const isActive = idx === activeIndex && !commentsPostId && !sharePost && !createOpen;
                   const isExpanded = Boolean(expandedMap[reel.id]);
                   const reelAuthorId = Number(reel.author_id || reel.user_id || 0);
                   const isOwnReel = Boolean(currentUserId && reelAuthorId && Number(currentUserId) === reelAuthorId);
                   const reelFollowState = getFollowState(reelAuthorId);
+                  const holdingThis = isHoldingReel && idx === activeIndex;
 
                   return (
                     <article
                       key={reel.id}
                       data-reel-index={idx}
-                      className="reels-slide"
-                      style={{ top: `${idx * 100}%` }}
+                      className={`reels-slide ${holdingThis ? 'reels-slide--holding' : ''}`}
                     >
-                      <WebReelVideo
-                        src={reel.video_url}
-                        isActive={isActive}
-                        isMuted={isMuted}
-                        onAutoplayMuted={() => {
-                          setIsMuted(true);
-                          if (!userMutedRef.current) setAutoplayBlocked(true);
-                        }}
-                        suppressTapUntilRef={suppressTapUntilRef}
-                        onDoubleTap={() => handleToggleLike(reel, true)}
-                        onProgress={(ratio) => {
-                          if (idx === activeIndex) setProgress(ratio);
-                        }}
-                      />
+                      {isNear ? (
+                        <WebReelVideo
+                          src={reel.video_url}
+                          isActive={isActive}
+                          isPreload={isPreload}
+                          isPaused={pausedReelId === reel.id}
+                          onTogglePause={() =>
+                            setPausedReelId((prev) => (prev === reel.id ? null : reel.id))
+                          }
+                          isMuted={isMuted}
+                          onAutoplayMuted={() => {
+                            setIsMuted(true);
+                            if (!userMutedRef.current) setAutoplayBlocked(true);
+                          }}
+                          onHoldChange={(holding) => {
+                            if (idx === activeIndex) setIsHoldingReel(holding);
+                          }}
+                          seekRequest={idx === activeIndex ? seekRequest : null}
+                          onDoubleTap={() => handleToggleLike(reel, true)}
+                          onProgress={(ratio) => {
+                            if (idx === activeIndex) setProgress(ratio);
+                          }}
+                        />
+                      ) : (
+                        <div className="reels-video-stage" />
+                      )}
 
                     <div className="reels-top-vignette" />
                     <div className="reels-bottom-vignette" />
@@ -993,13 +1081,29 @@ export default function ReelsPage() {
                         </div>
                       </div>
 
-                      <div className="reels-progress-track">
-                        <div
-                          className="reels-progress-fill"
-                          style={{
-                            width: `${Math.round((idx === activeIndex ? progress : 0) * 100)}%`,
-                          }}
-                        />
+                      <div
+                        className="reels-progress-hit"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          if (rect.width > 0) {
+                            const ratio = Math.max(
+                              0,
+                              Math.min(1, (e.clientX - rect.left) / rect.width)
+                            );
+                            setProgress(ratio);
+                            setSeekRequest({ ratio, seq: Date.now() });
+                          }
+                        }}
+                      >
+                        <div className="reels-progress-track">
+                          <div
+                            className="reels-progress-fill"
+                            style={{
+                              width: `${Math.round((idx === activeIndex ? progress : 0) * 100)}%`,
+                            }}
+                          />
+                        </div>
                       </div>
                     </div>
                   </article>

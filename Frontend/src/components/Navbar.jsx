@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { FiSearch, FiChevronDown, FiArrowRight, FiX, FiMenu } from 'react-icons/fi';
+import { navigateProtected } from '../utils/auth';
 import logoIconImg from '../assets/figma/logo_icon_img.png';
 import logoTextImg from '../assets/figma/logo_text_img.png';
 import './Navbar.css';
@@ -40,10 +41,14 @@ export default function Navbar() {
         window.history.pushState(null, '', `/#${link.targetId}`);
         return;
       }
-      if (link.route) navigate(link.route);
+      if (link.route) {
+        if (link.route === '/events') navigate(link.route);
+        else navigateProtected(navigate, link.route);
+      }
     } else if (link.route) {
       e.preventDefault();
-      navigate(link.route);
+      if (link.route === '/events') navigate(link.route);
+      else navigateProtected(navigate, link.route);
     }
   };
 
@@ -51,7 +56,7 @@ export default function Navbar() {
     e.preventDefault();
     const q = searchQuery.trim();
     setSearchOpen(false);
-    navigate(q ? `/services?search=${encodeURIComponent(q)}` : '/services');
+    navigateProtected(navigate, q ? `/services?search=${encodeURIComponent(q)}` : '/services');
   };
 
   return (

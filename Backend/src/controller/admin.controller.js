@@ -1,6 +1,7 @@
 const db = require('../db/db');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const { getModerationSettings, updateModerationSettings } = require('../utils/moderationSettings');
 
 // ─── Admin Dedicated Login API (OWASP Generic Error on Failure) ───
 async function adminLogin(req, res) {
@@ -1369,8 +1370,9 @@ async function updateAdminOpportunity(req, res) {
            status = $11,
            is_featured = $12,
            image_url = $13,
+           min_investment = $14,
            updated_at = CURRENT_TIMESTAMP
-       WHERE id = $14
+       WHERE id = $15
        RETURNING *`,
       [
         b.title ? String(b.title).trim().slice(0, 195) : row.title,
@@ -1386,6 +1388,7 @@ async function updateAdminOpportunity(req, res) {
         nextStatus,
         typeof b.isFeatured === 'boolean' ? b.isFeatured : Boolean(row.is_featured),
         b.imageUrl !== undefined ? (String(b.imageUrl).trim() || null) : row.image_url,
+        b.minInvestment !== undefined ? (String(b.minInvestment).trim().slice(0, 95) || null) : row.min_investment,
         oppId,
       ]
     );
@@ -1462,33 +1465,372 @@ async function updateAdminOpportunityStatus(req, res) {
 async function getAdminServiceProviders(req, res) {
   try {
     if (!db.isDBConnected()) {
-      return res.status(200).json({ success: true, providers: [], recentBookings: [] });
+      return res.status(200).json({
+        success: true,
+        providers: [],
+        recentBookings: [],
+        recentReviews: [],
+        stats: {
+          total: 0,
+          approved: 0,
+          pending: 0,
+          suspended: 0,
+          verified: 0,
+          featured: 0,
+          totalOfferings: 0,
+          totalBookings: 0,
+          totalReviews: 0,
+        },
+      });
     }
-    const [providersRes, bookingsRes] = await Promise.all([
+    const [providersRes, bookingsRes, reviewsRes] = await Promise.all([
       db.query(
         `SELECT sp.*,
                 (SELECT COUNT(*)::int FROM service_offerings so WHERE so.provider_id = sp.id) AS offerings_count,
-                (SELECT COUNT(*)::int FROM service_bookings sb WHERE sb.provider_id = sp.id) AS bookings_count
+                (SELECT COUNT(*)::int FROM service_bookings sb WHERE sb.provider_id = sp.id) AS bookings_count,
+                (SELECT COUNT(*)::int FROM service_reviews sr WHERE sr.provider_id = sp.id) AS actual_reviews_count,
+                (SELECT COUNT(*)::int FROM service_portfolio_items spi WHERE spi.provider_id = sp.id) AS portfolio_count
          FROM service_providers sp
          ORDER BY sp.is_featured DESC, sp.created_at DESC
-         LIMIT 100`
+         LIMIT 200`
       ),
       db.query(
-        `SELECT sb.*, sp.name AS provider_name
+        `SELECT sb.*, COALESCE(NULLIF(TRIM(sp.business_name), ''), sp.name) AS provider_name
          FROM service_bookings sb
          JOIN service_providers sp ON sp.id = sb.provider_id
          ORDER BY sb.created_at DESC
          LIMIT 50`
       ),
+      db.query(
+        `SELECT sr.*, COALESCE(NULLIF(TRIM(sp.business_name), ''), sp.name) AS provider_name
+         FROM service_reviews sr
+         JOIN service_providers sp ON sp.id = sr.provider_id
+         ORDER BY sr.created_at DESC
+         LIMIT 40`
+      ),
     ]);
+
+    const providers = (providersRes.rows || []).map((p) => ({
+      ...p,
+      reviews_count: Number(p.actual_reviews_count ?? p.reviews_count ?? 0),
+    }));
+    const stats = providers.reduce(
+      (acc, p) => {
+        const st = (p.status || 'approved').toLowerCase();
+        acc.total += 1;
+        if (st === 'approved') acc.approved += 1;
+        else if (st === 'pending') acc.pending += 1;
+        else if (st === 'suspended') acc.suspended += 1;
+        if (p.is_verified) acc.verified += 1;
+        if (p.is_featured) acc.featured += 1;
+        acc.totalOfferings += Number(p.offerings_count || 0);
+        acc.totalBookings += Number(p.bookings_count || 0);
+        acc.totalReviews += Number(p.reviews_count || 0);
+        return acc;
+      },
+      {
+        total: 0,
+        approved: 0,
+        pending: 0,
+        suspended: 0,
+        verified: 0,
+        featured: 0,
+        totalOfferings: 0,
+        totalBookings: 0,
+        totalReviews: 0,
+      }
+    );
+
     return res.status(200).json({
       success: true,
-      providers: providersRes.rows || [],
+      providers,
       recentBookings: bookingsRes.rows || [],
+      recentReviews: reviewsRes.rows || [],
+      stats,
     });
   } catch (error) {
     console.error('getAdminServiceProviders error:', error);
     return res.status(500).json({ success: false, message: 'Failed to load service providers' });
+  }
+}
+
+async function getAdminServiceProviderDetail(req, res) {
+  try {
+    const providerId = parseInt(req.params.id, 10);
+    if (!Number.isFinite(providerId) || providerId <= 0) {
+      return res.status(400).json({ success: false, message: 'Invalid provider ID' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+
+    const provRes = await db.query('SELECT * FROM service_providers WHERE id = $1', [providerId]);
+    if (provRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Service provider not found' });
+    }
+
+    const [offeringsRes, reviewsRes, portfolioRes, bookingsRes] = await Promise.all([
+      db.query('SELECT * FROM service_offerings WHERE provider_id = $1 ORDER BY created_at DESC', [providerId]),
+      db.query('SELECT * FROM service_reviews WHERE provider_id = $1 ORDER BY created_at DESC', [providerId]),
+      db.query('SELECT * FROM service_portfolio_items WHERE provider_id = $1 ORDER BY created_at DESC', [providerId]),
+      db.query('SELECT * FROM service_bookings WHERE provider_id = $1 ORDER BY created_at DESC LIMIT 30', [providerId]),
+    ]);
+
+    return res.status(200).json({
+      success: true,
+      provider: provRes.rows[0],
+      offerings: offeringsRes.rows || [],
+      reviews: reviewsRes.rows || [],
+      portfolio: portfolioRes.rows || [],
+      bookings: bookingsRes.rows || [],
+    });
+  } catch (error) {
+    console.error('getAdminServiceProviderDetail error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load provider details' });
+  }
+}
+
+async function updateAdminServiceProvider(req, res) {
+  try {
+    const providerId = parseInt(req.params.id, 10);
+    if (!Number.isFinite(providerId) || providerId <= 0) {
+      return res.status(400).json({ success: false, message: 'Invalid provider ID' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+
+    const existing = await db.query('SELECT * FROM service_providers WHERE id = $1', [providerId]);
+    if (existing.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Service provider not found' });
+    }
+    const row = existing.rows[0];
+    const b = req.body || {};
+    const validStatuses = ['approved', 'pending', 'suspended'];
+    const nextStatus = b.status && validStatuses.includes(b.status) ? b.status : row.status || 'approved';
+    const nextName = b.businessName
+      ? String(b.businessName).trim().slice(0, 175)
+      : b.name
+        ? String(b.name).trim().slice(0, 175)
+        : row.business_name || row.name;
+
+    const upd = await db.query(
+      `UPDATE service_providers
+       SET name = $1,
+           business_name = $2,
+           category = $3,
+           specialization = $4,
+           location = $5,
+           city = $6,
+           district = $7,
+           country = $8,
+           working_since = $9,
+           phone = $10,
+           email = $11,
+           website_url = $12,
+           bio = $13,
+           status = $14,
+           is_featured = $15,
+           is_verified = $16,
+           phone_verified = $17,
+           email_verified = $18,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $19
+       RETURNING *`,
+      [
+        nextName,
+        nextName,
+        b.category !== undefined ? String(b.category).trim().slice(0, 115) : row.category,
+        b.specialization !== undefined ? String(b.specialization).trim().slice(0, 175) : row.specialization,
+        b.location !== undefined ? String(b.location).trim().slice(0, 175) : row.location,
+        b.city !== undefined ? (String(b.city).trim().slice(0, 95) || null) : row.city,
+        b.district !== undefined ? (String(b.district).trim().slice(0, 95) || null) : row.district,
+        b.country !== undefined ? (String(b.country).trim().slice(0, 95) || null) : row.country,
+        b.workingSince !== undefined ? (String(b.workingSince).trim().slice(0, 35) || null) : row.working_since,
+        b.phone !== undefined ? (String(b.phone).trim().slice(0, 35) || null) : row.phone,
+        b.email !== undefined ? (String(b.email).trim().slice(0, 195) || null) : row.email,
+        b.websiteUrl !== undefined ? (String(b.websiteUrl).trim() || null) : row.website_url,
+        b.bio !== undefined ? String(b.bio).trim() : row.bio,
+        nextStatus,
+        typeof b.isFeatured === 'boolean' ? b.isFeatured : Boolean(row.is_featured),
+        typeof b.isVerified === 'boolean' ? b.isVerified : Boolean(row.is_verified),
+        typeof b.phoneVerified === 'boolean' ? b.phoneVerified : Boolean(row.phone_verified),
+        typeof b.emailVerified === 'boolean' ? b.emailVerified : Boolean(row.email_verified),
+        providerId,
+      ]
+    );
+    return res.status(200).json({ success: true, provider: upd.rows[0] });
+  } catch (error) {
+    console.error('updateAdminServiceProvider error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to update service provider' });
+  }
+}
+
+async function deleteAdminServiceProvider(req, res) {
+  try {
+    const providerId = parseInt(req.params.id, 10);
+    if (!Number.isFinite(providerId) || providerId <= 0) {
+      return res.status(400).json({ success: false, message: 'Invalid provider ID' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+    const del = await db.query('DELETE FROM service_providers WHERE id = $1 RETURNING id', [providerId]);
+    if (del.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Service provider not found' });
+    }
+    return res.status(200).json({ success: true, deletedId: providerId });
+  } catch (error) {
+    console.error('deleteAdminServiceProvider error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to delete service provider' });
+  }
+}
+
+async function deleteAdminServiceOffering(req, res) {
+  try {
+    const offeringId = parseInt(req.params.offeringId, 10);
+    if (!Number.isFinite(offeringId) || offeringId <= 0) {
+      return res.status(400).json({ success: false, message: 'Invalid offering ID' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+    const del = await db.query('DELETE FROM service_offerings WHERE id = $1 RETURNING id, provider_id', [offeringId]);
+    if (del.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Service offering not found' });
+    }
+    return res.status(200).json({ success: true, deletedId: offeringId });
+  } catch (error) {
+    console.error('deleteAdminServiceOffering error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to delete offering' });
+  }
+}
+
+async function deleteAdminServiceReview(req, res) {
+  try {
+    const reviewId = parseInt(req.params.reviewId, 10);
+    if (!Number.isFinite(reviewId) || reviewId <= 0) {
+      return res.status(400).json({ success: false, message: 'Invalid review ID' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+    const del = await db.query('DELETE FROM service_reviews WHERE id = $1 RETURNING id, provider_id', [reviewId]);
+    if (del.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Review not found' });
+    }
+    const providerId = del.rows[0].provider_id;
+    const agg = await db.query(
+      `SELECT COUNT(*)::int AS cnt, COALESCE(ROUND(AVG(rating)::numeric, 1), 0.0) AS avg_rating
+       FROM service_reviews WHERE provider_id = $1`,
+      [providerId]
+    );
+    const cnt = Number(agg.rows[0]?.cnt || 0);
+    const avg = Number(agg.rows[0]?.avg_rating || 0);
+    await db.query(
+      'UPDATE service_providers SET reviews_count = $2, rating = $3, updated_at = CURRENT_TIMESTAMP WHERE id = $1',
+      [providerId, cnt, avg]
+    );
+    return res.status(200).json({ success: true, deletedId: reviewId, providerId, reviews_count: cnt, rating: avg });
+  } catch (error) {
+    console.error('deleteAdminServiceReview error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to delete review' });
+  }
+}
+
+async function deleteAdminServicePortfolioItem(req, res) {
+  try {
+    const itemId = parseInt(req.params.itemId, 10);
+    if (!Number.isFinite(itemId) || itemId <= 0) {
+      return res.status(400).json({ success: false, message: 'Invalid portfolio item ID' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+    const del = await db.query('DELETE FROM service_portfolio_items WHERE id = $1 RETURNING id', [itemId]);
+    if (del.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Portfolio item not found' });
+    }
+    return res.status(200).json({ success: true, deletedId: itemId });
+  } catch (error) {
+    console.error('deleteAdminServicePortfolioItem error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to delete portfolio item' });
+  }
+}
+
+async function getAdminOpportunityApplications(req, res) {
+  try {
+    const oppId = parseInt(req.params.id, 10);
+    if (!Number.isFinite(oppId) || oppId <= 0) {
+      return res.status(400).json({ success: false, message: 'Invalid opportunity ID' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(200).json({ success: true, applications: [] });
+    }
+    const rowsRes = await db.query(
+      `SELECT oa.*, u.avatar_url AS applicant_avatar
+       FROM opportunity_applications oa
+       LEFT JOIN users u ON u.id = oa.user_id
+       WHERE oa.opportunity_id = $1
+       ORDER BY oa.created_at DESC`,
+      [oppId]
+    );
+    return res.status(200).json({ success: true, applications: rowsRes.rows || [] });
+  } catch (error) {
+    console.error('getAdminOpportunityApplications error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load opportunity applications' });
+  }
+}
+
+async function updateAdminOpportunityApplicationStatus(req, res) {
+  try {
+    const appId = parseInt(req.params.appId, 10);
+    const { status } = req.body || {};
+    const validStatuses = ['Pending', 'Shortlisted', 'Accepted', 'Rejected'];
+    if (!Number.isFinite(appId) || appId <= 0 || !validStatuses.includes(status)) {
+      return res.status(400).json({ success: false, message: 'Invalid application ID or status' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+    const upd = await db.query(
+      `UPDATE opportunity_applications
+       SET status = $1, updated_at = CURRENT_TIMESTAMP
+       WHERE id = $2
+       RETURNING *`,
+      [status, appId]
+    );
+    if (upd.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Application not found' });
+    }
+    return res.status(200).json({ success: true, application: upd.rows[0] });
+  } catch (error) {
+    console.error('updateAdminOpportunityApplicationStatus error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to update application status' });
+  }
+}
+
+async function getAdminModerationSettings(req, res) {
+  try {
+    const settings = await getModerationSettings();
+    return res.status(200).json({ success: true, settings });
+  } catch (error) {
+    console.error('getAdminModerationSettings error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load moderation settings' });
+  }
+}
+
+async function updateAdminModerationSettings(req, res) {
+  try {
+    const { requireOpportunityApproval, requireServiceApproval } = req.body || {};
+    const settings = await updateModerationSettings({
+      requireOpportunityApproval,
+      requireServiceApproval,
+    });
+    return res.status(200).json({ success: true, settings });
+  } catch (error) {
+    console.error('updateAdminModerationSettings error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to update moderation settings' });
   }
 }
 
@@ -1554,6 +1896,16 @@ module.exports = {
   updateAdminOpportunity,
   deleteAdminOpportunity,
   updateAdminOpportunityStatus,
+  getAdminOpportunityApplications,
+  updateAdminOpportunityApplicationStatus,
   getAdminServiceProviders,
+  getAdminServiceProviderDetail,
+  updateAdminServiceProvider,
+  deleteAdminServiceProvider,
   updateAdminServiceProviderStatus,
+  deleteAdminServiceOffering,
+  deleteAdminServiceReview,
+  deleteAdminServicePortfolioItem,
+  getAdminModerationSettings,
+  updateAdminModerationSettings,
 };

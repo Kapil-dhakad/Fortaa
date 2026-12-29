@@ -20,8 +20,18 @@ const {
   updateAdminOpportunity,
   deleteAdminOpportunity,
   updateAdminOpportunityStatus,
+  getAdminOpportunityApplications,
+  updateAdminOpportunityApplicationStatus,
   getAdminServiceProviders,
+  getAdminServiceProviderDetail,
+  updateAdminServiceProvider,
+  deleteAdminServiceProvider,
   updateAdminServiceProviderStatus,
+  deleteAdminServiceOffering,
+  deleteAdminServiceReview,
+  deleteAdminServicePortfolioItem,
+  getAdminModerationSettings,
+  updateAdminModerationSettings,
 } = require('../controller/admin.controller');
 
 // Admin Login Endpoint
@@ -61,12 +71,22 @@ router.post('/leaders', createAdminLeader);
 router.patch('/leaders/:id', updateAdminLeader);
 
 // Opportunities & Services Moderation
+router.get('/moderation-settings', getAdminModerationSettings);
+router.patch('/moderation-settings', updateAdminModerationSettings);
 router.get('/opportunities', getAdminOpportunities);
 router.post('/opportunities', createAdminOpportunity);
 router.patch('/opportunities/:id', updateAdminOpportunity);
 router.delete('/opportunities/:id', deleteAdminOpportunity);
 router.patch('/opportunities/:id/status', updateAdminOpportunityStatus);
+router.get('/opportunities/:id/applications', getAdminOpportunityApplications);
+router.patch('/opportunities/applications/:appId/status', updateAdminOpportunityApplicationStatus);
 router.get('/service-providers', getAdminServiceProviders);
+router.get('/service-providers/:id', getAdminServiceProviderDetail);
+router.patch('/service-providers/:id', updateAdminServiceProvider);
+router.delete('/service-providers/:id', deleteAdminServiceProvider);
 router.patch('/service-providers/:id/status', updateAdminServiceProviderStatus);
+router.delete('/service-offerings/:offeringId', deleteAdminServiceOffering);
+router.delete('/service-reviews/:reviewId', deleteAdminServiceReview);
+router.delete('/service-portfolio/:itemId', deleteAdminServicePortfolioItem);
 
 module.exports = router;

@@ -205,4 +205,12 @@
     flex-direction: column;
     align-items: flex-start;
   }
+
+  .fl-footer-legal-links {
+    gap: 8px 14px;
+  }
+
+  .fl-footer-sep {
+    display: none;
+  }
 }

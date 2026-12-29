@@ -25,6 +25,7 @@ import { fetchPublicAdConfig } from '../../services/ads.service';
 // Upload & Dashboard APIs
 import { uploadSingleImage, uploadSingleVideo } from '../../services/upload.service';
 import { parseHashtagList } from '../../utils/postTags';
+import { performLogout } from '../../utils/auth';
 import { fetchCurrentUser } from '../../services/user.service';
 import {
   fetchDashboardOverview,
@@ -1132,17 +1133,20 @@ export default function UserDashboard() {
     syncPostsForUser(initialId);
 
     async function loadDashboardData() {
-      // 0. Verify authenticated user identity from token
+      // 0. Verify authenticated user identity only if a session exists
       let currentId = storedUser.id;
-      try {
-        const me = await fetchCurrentUser();
-        if (me && me.id) {
-          currentId = me.id;
-          const cur = JSON.parse(localStorage.getItem('fortaa_user') || '{}');
-          localStorage.setItem('fortaa_user', JSON.stringify({ ...cur, ...me, id: me.id }));
+      const hasSession = Boolean(localStorage.getItem('fortaa_token') || storedUser.email);
+      if (hasSession) {
+        try {
+          const me = await fetchCurrentUser();
+          if (me && me.id) {
+            currentId = me.id;
+            const cur = JSON.parse(localStorage.getItem('fortaa_user') || '{}');
+            localStorage.setItem('fortaa_user', JSON.stringify({ ...cur, ...me, id: me.id }));
+          }
+        } catch (err) {
+          console.warn('Verify current user error in dashboard:', err);
         }
-      } catch (err) {
-        console.warn('Verify current user error in dashboard:', err);
       }
       if (!currentId) currentId = storedUser.id || 0;
       if (currentId && Number(currentId) !== Number(initialId)) {
@@ -1589,9 +1593,8 @@ export default function UserDashboard() {
     }
   };
 
-  const handleLogout = () => {
-    localStorage.removeItem('fortaa_token');
-    localStorage.removeItem('fortaa_user');
+  const handleLogout = async () => {
+    await performLogout();
     toast.success('Logged out successfully');
     navigate('/login');
   };

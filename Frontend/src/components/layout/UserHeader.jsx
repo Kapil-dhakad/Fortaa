@@ -6,6 +6,7 @@ import { fetchUnreadMessageCount } from '../../services/message.service';
 import { fetchCurrentUser } from '../../services/user.service';
 import { joinChat, getSocket } from '../../services/socket.service';
 import { handleAvatarImageError } from '../../utils/avatarFallback';
+import { performLogout } from '../../utils/auth';
 import './UserNavigation.css';
 
 // Brand & icons
@@ -46,13 +47,16 @@ export default function UserHeader({
   const [resolvedUserId, setResolvedUserId] = useState(() => user?.id || storedUser.id || storedUser._id || null);
   const currentUserId = user?.id || resolvedUserId || storedUser.id;
 
-  // Auto-resolve real user id from backend if missing in localStorage
+  // Auto-resolve real user id from backend only when a local session exists
   useEffect(() => {
     const knownId = user?.id || storedUser.id || storedUser._id;
     if (knownId) {
       setResolvedUserId(knownId);
       return;
     }
+
+    const hasSession = Boolean(localStorage.getItem('fortaa_token') || storedUser.email);
+    if (!hasSession) return;
 
     fetchCurrentUser()
       .then((me) => {
@@ -66,7 +70,7 @@ export default function UserHeader({
         }
       })
       .catch((err) => console.log('[UserHeader] resolve user error:', err));
-  }, [user?.id, storedUser.id, storedUser._id]);
+  }, [user?.id, storedUser.id, storedUser._id, storedUser.email]);
 
   useEffect(() => {
     const handleUserSynced = (e) => {
@@ -199,14 +203,13 @@ export default function UserHeader({
     };
   }, [profileMenuOpen]);
 
-  const handleLogout = (e) => {
+  const handleLogout = async (e) => {
     if (e) {
       e.preventDefault();
       e.stopPropagation();
     }
-    localStorage.clear();
-    sessionStorage.clear();
     setProfileMenuOpen(false);
+    await performLogout();
     toast.success('Logged out successfully');
     window.location.href = '/';
   };

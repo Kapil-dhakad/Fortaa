@@ -5,13 +5,14 @@ import {
   View,
   FlatList,
   TouchableOpacity,
+  Pressable,
+  RefreshControl,
   Image,
   TextInput,
   Modal,
   ActivityIndicator,
   Share,
   Animated,
-  Easing,
   PanResponder,
   Dimensions,
   Platform,
@@ -95,20 +96,26 @@ function sanitizeVideoUri(raw) {
 function ReelVideoLayer({
   videoUrl,
   isActive,
+  isPreload,
+  isPaused,
+  onTogglePause,
   isMuted,
   onAutoplayMuted,
   onDoubleTap,
+  onHoldChange,
   onProgress,
+  seekRequest,
   suppressPressUntilRef,
 }) {
-  const [isPlaying, setIsPlaying] = useState(true);
-  const [showPauseBadge, setShowPauseBadge] = useState(false);
-  const [showHeartBurst, setShowHeartBurst] = useState(false);
+  const [isHoldPaused, setIsHoldPaused] = useState(false);
+  const [heartBurst, setHeartBurst] = useState(null); // null | { x, y, key }
   const [isBuffering, setIsBuffering] = useState(true);
   const [isPortraitVideo, setIsPortraitVideo] = useState(true);
   const webVideoRef = useRef(null);
   const lastTapRef = useRef(0);
   const singleTapTimerRef = useRef(null);
+  const wasHoldRef = useRef(false);
+  const isReadyRef = useRef(false);
   const heartAnim = useRef(new Animated.Value(0)).current;
 
   const cleanUri = sanitizeVideoUri(videoUrl);
@@ -135,13 +142,13 @@ function ReelVideoLayer({
     };
   }, [player]);
 
-  // Web HTML5 <video> sync (fixes expo-video web top-left alignment on square/small videos)
+  // Web HTML5 <video> sync
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const el = webVideoRef.current;
     if (!el) return;
     el.muted = isMuted;
-    if (isActive && isPlaying) {
+    if (isActive && !isPaused && !isHoldPaused) {
       el.play?.().catch((err) => {
         if (err?.name === 'NotAllowedError' && !el.muted) {
           el.muted = true;
@@ -151,99 +158,178 @@ function ReelVideoLayer({
       });
     } else {
       el.pause?.();
+      if (!isActive) {
+        try {
+          el.currentTime = 0;
+        } catch {}
+      }
     }
-  }, [isActive, isPlaying, isMuted, onAutoplayMuted]);
+  }, [isActive, isPaused, isHoldPaused, isMuted, onAutoplayMuted]);
 
   // Native expo-video sync
   useEffect(() => {
     if (Platform.OS === 'web' || !player) return;
     try {
       player.muted = isMuted;
-      if (isActive && isPlaying) {
+      if (isActive && !isPaused && !isHoldPaused) {
         const playRes = player.play();
         if (playRes && typeof playRes.catch === 'function') playRes.catch(() => {});
       } else {
         player.pause();
+        if (!isActive) {
+          try {
+            player.currentTime = 0;
+          } catch {}
+        }
       }
     } catch {}
-  }, [player, isActive, isPlaying, isMuted]);
+  }, [player, isActive, isPaused, isHoldPaused, isMuted]);
+
+  // Handle progress bar seek requests
+  useEffect(() => {
+    if (!isActive || !seekRequest || typeof seekRequest.ratio !== 'number') return;
+    const ratio = Math.max(0, Math.min(1, seekRequest.ratio));
+    if (Platform.OS === 'web') {
+      const el = webVideoRef.current;
+      if (el && el.duration > 0) {
+        el.currentTime = ratio * el.duration;
+      }
+    } else if (player) {
+      try {
+        const dur = Number(player.duration) || 0;
+        if (dur > 0) player.currentTime = ratio * dur;
+      } catch {}
+    }
+  }, [isActive, seekRequest, player]);
 
   useEffect(() => {
     if (!isActive) {
-      setIsPlaying(true);
-      setShowPauseBadge(false);
+      setIsHoldPaused(false);
+      wasHoldRef.current = false;
       onProgress?.(0);
+    } else if (isReadyRef.current) {
+      setIsBuffering(false);
     }
   }, [isActive, onProgress]);
 
+  // Listen to native player even while preloading so switching feels instant (0ms spinner)
   useEffect(() => {
-    if (Platform.OS === 'web' || !player || !isActive) return undefined;
+    if (Platform.OS === 'web' || !player || (!isActive && !isPreload)) return undefined;
     const statusSub = player.addListener?.('statusChange', (payload) => {
-      if (payload?.status === 'readyToPlay') setIsBuffering(false);
-      else if (payload?.status === 'loading') setIsBuffering(true);
+      if (payload?.status === 'readyToPlay') {
+        isReadyRef.current = true;
+        setIsBuffering(false);
+      } else if (payload?.status === 'loading' && !isReadyRef.current) {
+        setIsBuffering(true);
+      }
     });
     const sourceSub = player.addListener?.('sourceLoad', (payload) => {
       const trackSize = payload?.availableVideoTracks?.[0]?.size;
       if (trackSize?.width > 0 && trackSize?.height > 0) {
         setIsPortraitVideo(trackSize.height > trackSize.width * 1.05);
       }
+      isReadyRef.current = true;
+      setIsBuffering(false);
     });
+    if (!isActive) {
+      return () => {
+        statusSub?.remove?.();
+        sourceSub?.remove?.();
+      };
+    }
     const timer = setInterval(() => {
       try {
         const dur = Number(player.duration) || 0;
         const cur = Number(player.currentTime) || 0;
         if (dur > 0) {
+          isReadyRef.current = true;
           setIsBuffering(false);
           onProgress?.(Math.max(0, Math.min(1, cur / dur)));
         }
       } catch {}
-    }, 180);
+    }, 120);
     return () => {
       clearInterval(timer);
       statusSub?.remove?.();
       sourceSub?.remove?.();
     };
-  }, [player, isActive, onProgress]);
+  }, [player, isActive, isPreload, onProgress]);
 
-  const triggerHeartBurst = () => {
-    setShowHeartBurst(true);
+  const triggerHeartBurst = (tapX, tapY) => {
+    setHeartBurst({ x: tapX, y: tapY, key: Date.now() });
     heartAnim.setValue(0);
     Animated.sequence([
-      Animated.spring(heartAnim, { toValue: 1, friction: 4, useNativeDriver: true }),
-      Animated.timing(heartAnim, { toValue: 0, duration: 260, delay: 220, useNativeDriver: true }),
-    ]).start(() => setShowHeartBurst(false));
+      Animated.spring(heartAnim, { toValue: 1, friction: 4, tension: 160, useNativeDriver: true }),
+      Animated.timing(heartAnim, { toValue: 0, duration: 240, delay: 200, useNativeDriver: true }),
+    ]).start(() => setHeartBurst(null));
   };
 
-  const handleSurfacePress = () => {
+  const handleLongPress = () => {
+    if (suppressPressUntilRef?.current && Date.now() < suppressPressUntilRef.current) return;
+    if (singleTapTimerRef.current) {
+      clearTimeout(singleTapTimerRef.current);
+      singleTapTimerRef.current = null;
+    }
+    wasHoldRef.current = true;
+    setIsHoldPaused(true);
+    onHoldChange?.(true);
+  };
+
+  const handlePressOut = () => {
+    if (wasHoldRef.current) {
+      setIsHoldPaused(false);
+      onHoldChange?.(false);
+      setTimeout(() => {
+        wasHoldRef.current = false;
+      }, 60);
+    }
+  };
+
+  const handleSurfacePress = (e) => {
+    if (wasHoldRef.current) {
+      wasHoldRef.current = false;
+      return;
+    }
     if (suppressPressUntilRef?.current && Date.now() < suppressPressUntilRef.current) {
       return;
     }
     const now = Date.now();
-    if (now - lastTapRef.current < 270) {
+    const locX = e?.nativeEvent?.locationX;
+    const locY = e?.nativeEvent?.locationY;
+    if (now - lastTapRef.current < 210) {
       lastTapRef.current = 0;
       if (singleTapTimerRef.current) {
         clearTimeout(singleTapTimerRef.current);
         singleTapTimerRef.current = null;
       }
-      triggerHeartBurst();
+      triggerHeartBurst(
+        typeof locX === 'number' && locX > 0 ? locX : null,
+        typeof locY === 'number' && locY > 0 ? locY : null
+      );
       onDoubleTap?.();
-    } else {
-      lastTapRef.current = now;
-      singleTapTimerRef.current = setTimeout(() => {
-        setIsPlaying((prev) => {
-          const next = !prev;
-          setShowPauseBadge(!next);
-          return next;
-        });
-        singleTapTimerRef.current = null;
-      }, 270);
+      return;
     }
+    lastTapRef.current = now;
+    if (isPaused) {
+      if (singleTapTimerRef.current) {
+        clearTimeout(singleTapTimerRef.current);
+        singleTapTimerRef.current = null;
+      }
+      onTogglePause?.();
+      return;
+    }
+    singleTapTimerRef.current = setTimeout(() => {
+      onTogglePause?.();
+      singleTapTimerRef.current = null;
+    }, 200);
   };
 
   return (
-    <TouchableOpacity
-      activeOpacity={1}
+    <Pressable
       onPress={handleSurfacePress}
+      onLongPress={handleLongPress}
+      onPressOut={handlePressOut}
+      delayLongPress={350}
       style={styles.videoTouchWrap}
     >
       {Platform.OS === 'web' ? (
@@ -254,16 +340,22 @@ function ReelVideoLayer({
             loop
             playsInline
             muted={isMuted}
-            preload="metadata"
+            preload={isActive || isPreload ? 'auto' : 'metadata'}
             onLoadedMetadata={(e) => {
               const v = e.currentTarget;
               if (v.videoWidth > 0 && v.videoHeight > 0) {
                 setIsPortraitVideo(v.videoHeight > v.videoWidth * 1.05);
               }
+              isReadyRef.current = true;
               setIsBuffering(false);
             }}
-            onCanPlay={() => setIsBuffering(false)}
-            onWaiting={() => setIsBuffering(true)}
+            onCanPlay={() => {
+              isReadyRef.current = true;
+              setIsBuffering(false);
+            }}
+            onWaiting={() => {
+              if (!isReadyRef.current) setIsBuffering(true);
+            }}
             onTimeUpdate={(e) => {
               const v = e.currentTarget;
               if (v.duration > 0) {
@@ -304,22 +396,33 @@ function ReelVideoLayer({
         </View>
       )}
 
-      {isBuffering && isActive && (
+      {isBuffering && isActive && !isPaused && !isHoldPaused && (
         <View style={styles.centerOverlay} pointerEvents="none">
           <ActivityIndicator size="large" color="rgba(255,255,255,0.85)" />
         </View>
       )}
 
-      {showPauseBadge && (
+      {isActive && isPaused && !isHoldPaused && (
         <View style={styles.centerOverlay} pointerEvents="none">
           <View style={styles.pauseCircle}>
-            <Ionicons name="play" size={34} color="#FFFFFF" style={{ marginLeft: 3 }} />
+            <Ionicons name="play" size={32} color="#FFFFFF" style={{ marginLeft: 3 }} />
           </View>
         </View>
       )}
 
-      {showHeartBurst && (
-        <View style={styles.centerOverlay} pointerEvents="none">
+      {heartBurst && (
+        <View
+          style={
+            heartBurst.x !== null && heartBurst.y !== null
+              ? {
+                  position: 'absolute',
+                  left: Math.max(20, heartBurst.x - 46),
+                  top: Math.max(60, heartBurst.y - 46),
+                }
+              : styles.centerOverlay
+          }
+          pointerEvents="none"
+        >
           <Animated.View
             style={{
               transform: [
@@ -337,7 +440,7 @@ function ReelVideoLayer({
           </Animated.View>
         </View>
       )}
-    </TouchableOpacity>
+    </Pressable>
   );
 }
 
@@ -377,12 +480,17 @@ export default function ReelsScreen({
     };
   }, [autoplayBlocked]);
   const [playbackProgress, setPlaybackProgress] = useState(0);
+  const [seekRequest, setSeekRequest] = useState(null);
+  const [pausedReelId, setPausedReelId] = useState(null);
+  const [isHoldingReel, setIsHoldingReel] = useState(false);
   const [expandedCaptions, setExpandedCaptions] = useState({});
+  const progressBarWidthRef = useRef(0);
+  const flatListRef = useRef(null);
   const wheelGestureRef = useRef({
     lastEventAt: 0,
     accumDelta: 0,
     triggered: false,
-    prevAbsDelta: 0,
+    minAbsSinceTrigger: Infinity,
     lockedUntil: 0,
   });
 
@@ -430,6 +538,14 @@ export default function ReelsScreen({
     };
   }, []);
 
+  const handleToggleMute = useCallback(() => {
+    const nextMuted = !isMuted;
+    userMutedRef.current = nextMuted;
+    if (nextMuted) setAutoplayBlocked(false);
+    setIsMuted(nextMuted);
+    return nextMuted;
+  }, [isMuted]);
+
   const trackY = useRef(new Animated.Value(0)).current;
   const currentTrackYRef = useRef(0);
   const targetIndexRef = useRef(0);
@@ -465,17 +581,29 @@ export default function ReelsScreen({
       targetIndexRef.current = clamped;
       setActiveIndex(clamped);
       setPlaybackProgress(0);
+      setPausedReelId(null);
+      setIsHoldingReel(false);
+
+      if (Platform.OS !== 'web') {
+        flatListRef.current?.scrollToOffset({
+          offset: clamped * h,
+          animated: !immediate,
+        });
+        return;
+      }
+
       const targetY = -clamped * h;
       trackY.stopAnimation();
       if (immediate) {
         currentTrackYRef.current = targetY;
         trackY.setValue(targetY);
       } else {
-        Animated.timing(trackY, {
+        Animated.spring(trackY, {
           toValue: targetY,
-          duration: 240,
-          easing: Easing.out(Easing.cubic),
-          useNativeDriver: Platform.OS !== 'web',
+          tension: 220,
+          friction: 26,
+          overshootClamping: true,
+          useNativeDriver: false,
         }).start(({ finished }) => {
           if (finished) {
             currentTrackYRef.current = targetY;
@@ -492,8 +620,9 @@ export default function ReelsScreen({
     PanResponder.create({
       onStartShouldSetPanResponder: () => false,
       onMoveShouldSetPanResponder: (_, gs) => {
+        if (Platform.OS !== 'web') return false;
         if (modalsOpenRef.current || reelsCountRef.current <= 0) return false;
-        return Math.abs(gs.dy) > 7 && Math.abs(gs.dy) > Math.abs(gs.dx) * 1.1;
+        return Math.abs(gs.dy) > 6 && Math.abs(gs.dy) > Math.abs(gs.dx) * 1.1;
       },
       onPanResponderTerminationRequest: () => false,
       onPanResponderGrant: () => {
@@ -527,7 +656,7 @@ export default function ReelsScreen({
         suppressPressUntilRef.current = Date.now() + 180;
         const baseIdx = dragStartIndexRef.current;
         const count = reelsCountRef.current;
-        const distThreshold = Math.max(60, Math.round(containerHeightRef.current * 0.12));
+        const distThreshold = Math.max(44, Math.round(containerHeightRef.current * 0.1));
         if (baseIdx === 0 && gs.dy > 95) {
           setRefreshing(true);
           loadReelsRef.current?.(true);
@@ -535,9 +664,9 @@ export default function ReelsScreen({
           return;
         }
         let nextIdx = baseIdx;
-        if (gs.dy <= -distThreshold || gs.vy <= -0.28) {
+        if (gs.dy <= -distThreshold || gs.vy <= -0.22) {
           nextIdx = Math.min(count - 1, baseIdx + 1);
-        } else if (gs.dy >= distThreshold || gs.vy >= 0.28) {
+        } else if (gs.dy >= distThreshold || gs.vy >= 0.22) {
           nextIdx = Math.max(0, baseIdx - 1);
         }
         snapToIndex(nextIdx);
@@ -547,11 +676,11 @@ export default function ReelsScreen({
         suppressPressUntilRef.current = Date.now() + 180;
         const baseIdx = dragStartIndexRef.current;
         const count = reelsCountRef.current;
-        const distThreshold = Math.max(60, Math.round(containerHeightRef.current * 0.12));
+        const distThreshold = Math.max(44, Math.round(containerHeightRef.current * 0.1));
         let nextIdx = baseIdx;
-        if (gs.dy <= -distThreshold || gs.vy <= -0.28) {
+        if (gs.dy <= -distThreshold || gs.vy <= -0.22) {
           nextIdx = Math.min(count - 1, baseIdx + 1);
-        } else if (gs.dy >= distThreshold || gs.vy >= 0.28) {
+        } else if (gs.dy >= distThreshold || gs.vy >= 0.22) {
           nextIdx = Math.max(0, baseIdx - 1);
         }
         snapToIndex(nextIdx);
@@ -587,7 +716,10 @@ export default function ReelsScreen({
         targetIndexRef.current = 0;
         setActiveIndex(0);
         setPlaybackProgress(0);
+        setPausedReelId(null);
+        setIsHoldingReel(false);
         trackY.setValue(0);
+        flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
         setFollowingIds(new Set((followRes?.followingIds || []).map(Number)));
         setPendingIds(new Set((followRes?.pendingIds || []).map(Number)));
       } catch (err) {
@@ -606,6 +738,12 @@ export default function ReelsScreen({
   useEffect(() => {
     if (!isDraggingRef.current) {
       trackY.setValue(-targetIndexRef.current * containerHeight);
+      if (Platform.OS !== 'web' && targetIndexRef.current > 0) {
+        flatListRef.current?.scrollToOffset({
+          offset: targetIndexRef.current * containerHeight,
+          animated: false,
+        });
+      }
     }
   }, [containerHeight, trackY]);
 
@@ -984,33 +1122,37 @@ export default function ReelsScreen({
               const now = Date.now();
               const st = wheelGestureRef.current;
 
-              if (now - st.lastEventAt > 140) {
+              if (now - st.lastEventAt > 180) {
                 st.accumDelta = 0;
-                st.triggered = false;
                 st.prevAbsDelta = 0;
+                if (now >= st.lockedUntil) {
+                  st.triggered = false;
+                  st.minAbsSinceTrigger = Infinity;
+                }
               }
 
               if (st.triggered) {
-                const isSharpNewFlick =
-                  now >= st.lockedUntil && absDy >= 45 && absDy > st.prevAbsDelta * 2.2;
-                if (!isSharpNewFlick) {
+                st.minAbsSinceTrigger = Math.min(st.minAbsSinceTrigger, absDy);
+                const isNewSwipeAfterCoast =
+                  now >= st.lockedUntil && st.minAbsSinceTrigger <= 6 && absDy >= 55;
+                if (!isNewSwipeAfterCoast) {
                   st.lastEventAt = now;
-                  st.prevAbsDelta = absDy;
                   return;
                 }
                 st.accumDelta = 0;
                 st.triggered = false;
+                st.minAbsSinceTrigger = Infinity;
               }
 
               st.lastEventAt = now;
-              st.prevAbsDelta = absDy;
               st.accumDelta += rawDy;
 
-              if (Math.abs(st.accumDelta) >= 32) {
+              if (Math.abs(st.accumDelta) >= 40) {
                 const dir = st.accumDelta > 0 ? 1 : -1;
                 st.triggered = true;
                 st.accumDelta = 0;
-                st.lockedUntil = now + 480;
+                st.minAbsSinceTrigger = Infinity;
+                st.lockedUntil = now + 560;
                 const nextIdx = Math.max(
                   0,
                   Math.min(displayedReels.length - 1, targetIndexRef.current + dir)
@@ -1049,247 +1191,348 @@ export default function ReelsScreen({
             </TouchableOpacity>
           )}
         </LinearGradient>
-      ) : (
-        <View
-          style={[
-            styles.pagerViewport,
-            Platform.OS === 'web' ? { touchAction: 'none', userSelect: 'none' } : null,
-          ]}
-          {...panResponder.panHandlers}
-        >
-          {refreshing && (
-            <View style={[styles.refreshPill, { top: topPad + 48 }]} pointerEvents="none">
-              <ActivityIndicator size="small" color="#FFFFFF" />
-            </View>
-          )}
-          <Animated.View
-            style={[styles.pagerTrack, { transform: [{ translateY: trackY }] }]}
-          >
-            {displayedReels.map((item, index) => {
-              if (Math.abs(index - activeIndex) > 1) return null;
-              const isActive =
-                index === activeIndex &&
-                !commentsReel &&
-                !selectedLeader &&
-                !actionReel &&
-                !shareReelModal;
-              const isExpanded = Boolean(expandedCaptions[item.id]);
-              const authorAvatarUrl = getFullAvatarUrl(item.author_avatar);
-              const itemAuthorId = Number(item.author_id || item.user_id || 0);
-              const isOwnItem = Boolean(user?.id && itemAuthorId && Number(user.id) === itemAuthorId);
-              const itemFollowStatus = getFollowState(itemAuthorId);
+      ) : (() => {
+        const renderReelCard = (item, index, useAbsoluteOffset = false) => {
+          const isNear = Math.abs(index - activeIndex) <= 1;
+          const isActive =
+            index === activeIndex &&
+            !commentsReel &&
+            !selectedLeader &&
+            !actionReel &&
+            !shareReelModal;
+          const isPreload = index === activeIndex + 1 || index === activeIndex - 1;
+          const isExpanded = Boolean(expandedCaptions[item.id]);
+          const authorAvatarUrl = getFullAvatarUrl(item.author_avatar);
+          const itemAuthorId = Number(item.author_id || item.user_id || 0);
+          const isOwnItem = Boolean(user?.id && itemAuthorId && Number(user.id) === itemAuthorId);
+          const itemFollowStatus = getFollowState(itemAuthorId);
+          const hideChrome = isHoldingReel && index === activeIndex;
 
-              return (
-                <View
-                  key={String(item?.id ?? index)}
-                  style={[
-                    styles.reelPage,
-                    {
+          return (
+            <View
+              key={String(item?.id ?? index)}
+              style={[
+                styles.reelPage,
+                useAbsoluteOffset
+                  ? {
                       position: 'absolute',
                       left: 0,
                       right: 0,
                       top: index * containerHeight,
                       height: containerHeight,
-                    },
-                  ]}
-                >
-                  <ReelVideoLayer
-                    videoUrl={item.video_url}
-                    isActive={isActive}
-                    isMuted={isMuted}
-                    onAutoplayMuted={() => {
-                      setIsMuted(true);
-                      if (!userMutedRef.current) setAutoplayBlocked(true);
-                    }}
-                    suppressPressUntilRef={suppressPressUntilRef}
-                    onDoubleTap={() => handleToggleLike(item, true)}
-                    onProgress={(ratio) => {
-                      if (index === activeIndex) setPlaybackProgress(ratio);
-                    }}
-                  />
-
-                {/* Top & Bottom Contrast Vignette */}
-                <LinearGradient
-                  colors={['rgba(7,3,18,0.62)', 'rgba(7,3,18,0.1)', 'transparent']}
-                  style={styles.topGradient}
-                  pointerEvents="none"
-                />
-                <LinearGradient
-                  colors={['transparent', 'rgba(7,3,18,0.48)', 'rgba(7,3,18,0.9)']}
-                  style={styles.bottomGradient}
-                  pointerEvents="none"
-                />
-
-                {/* ── Right Instagram Action Rail ── */}
-                <View style={styles.rightRail}>
-                  <TouchableOpacity
-                    style={styles.railBtn}
-                    onPress={() => handleToggleLike(item)}
-                    activeOpacity={0.8}
-                  >
-                    <Ionicons
-                      name={item.has_liked ? 'heart' : 'heart-outline'}
-                      size={32}
-                      color={item.has_liked ? '#EF4444' : '#FFFFFF'}
-                    />
-                    <TouchableOpacity onPress={() => handleOpenLikers(item.id)}>
-                      <Text style={styles.railCount}>{formatCompactCount(item.likes_count)}</Text>
-                    </TouchableOpacity>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.railBtn}
-                    onPress={() => handleOpenComments(item)}
-                    activeOpacity={0.8}
-                  >
-                    <Ionicons name="chatbubble-outline" size={29} color="#FFFFFF" />
-                    <Text style={styles.railCount}>{formatCompactCount(item.comments_count)}</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.railBtn}
-                    onPress={() => handleOpenShareSheet(item)}
-                    activeOpacity={0.8}
-                  >
-                    <Feather name="send" size={25} color="#FFFFFF" />
-                    <Text style={styles.railCount}>
-                      {Number(item.shares_count) > 0 ? formatCompactCount(item.shares_count) : 'Share'}
-                    </Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.railBtn}
-                    onPress={() => handleDownloadReel(item)}
-                    disabled={downloadingReelId === item.id}
-                    activeOpacity={0.8}
-                  >
-                    {downloadingReelId === item.id ? (
-                      <ActivityIndicator size="small" color="#FFFFFF" style={{ height: 26 }} />
-                    ) : (
-                      <Feather name="download" size={25} color="#FFFFFF" />
-                    )}
-                    <Text style={styles.railCount}>
-                      {downloadingReelId === item.id ? 'Saving' : 'Download'}
-                    </Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.musicDiscBtn}
-                    onPress={() =>
-                      setIsMuted((m) => {
-                        const next = !m;
-                        userMutedRef.current = next;
-                        if (next) setAutoplayBlocked(false);
-                        return next;
-                      })
                     }
+                  : { height: containerHeight },
+              ]}
+            >
+              {isNear ? (
+                <ReelVideoLayer
+                  videoUrl={item.video_url}
+                  isActive={isActive}
+                  isPreload={isPreload}
+                  isPaused={pausedReelId === item.id}
+                  onTogglePause={() =>
+                    setPausedReelId((prev) => (prev === item.id ? null : item.id))
+                  }
+                  isMuted={isMuted}
+                  onAutoplayMuted={() => {
+                    setIsMuted(true);
+                    if (!userMutedRef.current) setAutoplayBlocked(true);
+                  }}
+                  onHoldChange={(holding) => {
+                    if (index === activeIndex) setIsHoldingReel(holding);
+                  }}
+                  seekRequest={index === activeIndex ? seekRequest : null}
+                  suppressPressUntilRef={suppressPressUntilRef}
+                  onDoubleTap={() => handleToggleLike(item, true)}
+                  onProgress={(ratio) => {
+                    if (index === activeIndex) setPlaybackProgress(ratio);
+                  }}
+                />
+              ) : (
+                <View style={styles.videoTouchWrap} />
+              )}
+
+              {/* Top & Bottom Contrast Vignette */}
+              <LinearGradient
+                colors={['rgba(7,3,18,0.62)', 'rgba(7,3,18,0.1)', 'transparent']}
+                style={[styles.topGradient, hideChrome && { opacity: 0 }]}
+                pointerEvents="none"
+              />
+              <LinearGradient
+                colors={['transparent', 'rgba(7,3,18,0.48)', 'rgba(7,3,18,0.9)']}
+                style={[styles.bottomGradient, hideChrome && { opacity: 0 }]}
+                pointerEvents="none"
+              />
+
+              {/* ── Right Instagram Action Rail ── */}
+              <View style={[styles.rightRail, hideChrome && { opacity: 0 }]} pointerEvents={hideChrome ? 'none' : 'auto'}>
+                <TouchableOpacity
+                  style={styles.railBtn}
+                  onPress={() => handleToggleLike(item)}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons
+                    name={item.has_liked ? 'heart' : 'heart-outline'}
+                    size={32}
+                    color={item.has_liked ? '#EF4444' : '#FFFFFF'}
+                  />
+                  <TouchableOpacity onPress={() => handleOpenLikers(item.id)}>
+                    <Text style={styles.railCount}>{formatCompactCount(item.likes_count)}</Text>
+                  </TouchableOpacity>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.railBtn}
+                  onPress={() => handleOpenComments(item)}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="chatbubble-outline" size={29} color="#FFFFFF" />
+                  <Text style={styles.railCount}>{formatCompactCount(item.comments_count)}</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.railBtn}
+                  onPress={() => handleOpenShareSheet(item)}
+                  activeOpacity={0.8}
+                >
+                  <Feather name="send" size={25} color="#FFFFFF" />
+                  <Text style={styles.railCount}>
+                    {Number(item.shares_count) > 0 ? formatCompactCount(item.shares_count) : 'Share'}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.railBtn}
+                  onPress={() => handleDownloadReel(item)}
+                  disabled={downloadingReelId === item.id}
+                  activeOpacity={0.8}
+                >
+                  {downloadingReelId === item.id ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" style={{ height: 26 }} />
+                  ) : (
+                    <Feather name="download" size={25} color="#FFFFFF" />
+                  )}
+                  <Text style={styles.railCount}>
+                    {downloadingReelId === item.id ? 'Saving' : 'Download'}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.musicDiscBtn}
+                  onPress={handleToggleMute}
+                  activeOpacity={0.85}
+                >
+                  <Feather name={isMuted ? 'volume-x' : 'volume-2'} size={18} color="#FFFFFF" />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.railMoreBtn}
+                  onPress={() => setActionReel(item)}
+                  activeOpacity={0.8}
+                >
+                  <Feather name="more-vertical" size={20} color="#FFFFFF" />
+                </TouchableOpacity>
+              </View>
+
+              {/* ── Bottom Left Creator Profile + Follow + Clean Description ── */}
+              <View style={[styles.bottomInfoWrap, hideChrome && { opacity: 0 }]} pointerEvents={hideChrome ? 'none' : 'auto'}>
+                <View style={styles.bottomAuthorRow}>
+                  <TouchableOpacity
+                    style={styles.bottomAuthorLeft}
+                    onPress={() => openAuthorProfile(item)}
                     activeOpacity={0.85}
                   >
-                    <Feather name={isMuted ? 'volume-x' : 'volume-2'} size={18} color="#FFFFFF" />
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.railMoreBtn}
-                    onPress={() => setActionReel(item)}
-                    activeOpacity={0.8}
-                  >
-                    <Feather name="more-vertical" size={20} color="#FFFFFF" />
-                  </TouchableOpacity>
-                </View>
-
-                {/* ── Bottom Left Creator Profile + Follow + Clean Description ── */}
-                <View style={styles.bottomInfoWrap}>
-                  <View style={styles.bottomAuthorRow}>
-                    <TouchableOpacity
-                      style={styles.bottomAuthorLeft}
-                      onPress={() => openAuthorProfile(item)}
-                      activeOpacity={0.85}
-                    >
-                      {authorAvatarUrl ? (
-                        <Image source={{ uri: authorAvatarUrl }} style={styles.bottomAuthorAvatar} />
-                      ) : (
-                        <LinearGradient colors={['#6220FE', '#9333EA']} style={styles.bottomAuthorAvatar}>
-                          <Text style={styles.bottomAuthorInitial}>
-                            {(item.author_name || 'F')[0].toUpperCase()}
-                          </Text>
-                        </LinearGradient>
-                      )}
-                      <Text style={styles.bottomAuthorName} numberOfLines={1}>
-                        {item.author_username || item.author_name || 'Fortaa Leader'}
-                      </Text>
-                    </TouchableOpacity>
-
-                    {!isOwnItem && itemAuthorId > 0 && itemFollowStatus !== 'accepted' && (
-                      <TouchableOpacity
-                        style={[
-                          styles.followPillBtn,
-                          itemFollowStatus !== 'none' && styles.followPillBtnActive,
-                        ]}
-                        onPress={() => handleToggleFollowAuthor(itemAuthorId)}
-                        activeOpacity={0.8}
-                      >
-                        <Text style={styles.followPillText}>
-                          {itemFollowStatus === 'pending' ? 'Requested' : 'Follow'}
+                    {authorAvatarUrl ? (
+                      <Image source={{ uri: authorAvatarUrl }} style={styles.bottomAuthorAvatar} />
+                    ) : (
+                      <LinearGradient colors={['#6220FE', '#9333EA']} style={styles.bottomAuthorAvatar}>
+                        <Text style={styles.bottomAuthorInitial}>
+                          {(item.author_name || 'F')[0].toUpperCase()}
                         </Text>
-                      </TouchableOpacity>
+                      </LinearGradient>
                     )}
-                  </View>
+                    <Text style={styles.bottomAuthorName} numberOfLines={1}>
+                      {item.author_username || item.author_name || 'Fortaa Leader'}
+                    </Text>
+                  </TouchableOpacity>
 
-                  {!!item.content && (
+                  {!isOwnItem && itemAuthorId > 0 && itemFollowStatus !== 'accepted' && (
                     <TouchableOpacity
-                      activeOpacity={0.85}
-                      onPress={() =>
-                        setExpandedCaptions((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
-                      }
+                      style={[
+                        styles.followPillBtn,
+                        itemFollowStatus !== 'none' && styles.followPillBtnActive,
+                      ]}
+                      onPress={() => handleToggleFollowAuthor(itemAuthorId)}
+                      activeOpacity={0.8}
                     >
-                      <Text style={styles.captionText} numberOfLines={isExpanded ? 6 : 2}>
-                        {item.content}
+                      <Text style={styles.followPillText}>
+                        {itemFollowStatus === 'pending' ? 'Requested' : 'Follow'}
                       </Text>
                     </TouchableOpacity>
                   )}
+                </View>
 
-                  <View style={styles.tagsRow}>
-                    {extractHashtags(item).map((tag) => (
-                      <View key={tag} style={styles.tagChip}>
-                        <Text style={styles.tagText}>{tag}</Text>
-                      </View>
-                    ))}
-                  </View>
+                {!!item.content && (
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    onPress={() =>
+                      setExpandedCaptions((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
+                    }
+                  >
+                    <Text style={styles.captionText} numberOfLines={isExpanded ? 6 : 2}>
+                      {item.content}
+                    </Text>
+                  </TouchableOpacity>
+                )}
 
-                  <View style={styles.audioRow}>
-                    <View style={styles.audioBadgeLeft}>
-                      <View style={styles.audioMiniBox}>
-                        <Feather name="music" size={13} color="#FFFFFF" />
-                      </View>
-                      <View style={styles.audioTextPill}>
-                        <Text style={styles.audioText} numberOfLines={1}>
-                          Original Audio - {item.author_name || 'Fortaa'}
-                        </Text>
-                      </View>
+                <View style={styles.tagsRow}>
+                  {extractHashtags(item).map((tag) => (
+                    <View key={tag} style={styles.tagChip}>
+                      <Text style={styles.tagText}>{tag}</Text>
+                    </View>
+                  ))}
+                </View>
+
+                <View style={styles.audioRow}>
+                  <View style={styles.audioBadgeLeft}>
+                    <View style={styles.audioMiniBox}>
+                      <Feather name="music" size={13} color="#FFFFFF" />
+                    </View>
+                    <View style={styles.audioTextPill}>
+                      <Text style={styles.audioText} numberOfLines={1}>
+                        Original Audio - {item.author_name || 'Fortaa'}
+                      </Text>
                     </View>
                   </View>
-
-                  {/* Playback Progress Bar */}
-                  <View style={styles.progressTrack}>
-                    <View
-                      style={[
-                        styles.progressFill,
-                        {
-                          width: `${Math.round((index === activeIndex ? playbackProgress : 0) * 100)}%`,
-                        },
-                      ]}
-                    />
-                  </View>
                 </View>
+
+                {/* Seekable Playback Progress Bar */}
+                <Pressable
+                  hitSlop={{ top: 10, bottom: 8, left: 0, right: 0 }}
+                  onLayout={(e) => {
+                    const w = e?.nativeEvent?.layout?.width || 0;
+                    if (w > 0) progressBarWidthRef.current = w;
+                  }}
+                  onPress={(e) => {
+                    const lx = e?.nativeEvent?.locationX;
+                    const w = progressBarWidthRef.current;
+                    if (typeof lx === 'number' && w > 0) {
+                      const ratio = Math.max(0, Math.min(1, lx / w));
+                      setPlaybackProgress(ratio);
+                      setSeekRequest({ ratio, seq: Date.now() });
+                    }
+                  }}
+                  style={styles.progressTrack}
+                >
+                  <View
+                    style={[
+                      styles.progressFill,
+                      {
+                        width: `${Math.round((index === activeIndex ? playbackProgress : 0) * 100)}%`,
+                      },
+                    ]}
+                  />
+                </Pressable>
               </View>
-              );
-            })}
-          </Animated.View>
-        </View>
-      )}
+            </View>
+          );
+        };
+
+        if (Platform.OS !== 'web') {
+          return (
+            <FlatList
+              ref={flatListRef}
+              data={displayedReels}
+              keyExtractor={(item, idx) => String(item?.id ?? idx)}
+              renderItem={({ item, index }) => renderReelCard(item, index, false)}
+              pagingEnabled
+              disableIntervalMomentum
+              snapToInterval={containerHeight}
+              snapToAlignment="start"
+              decelerationRate="fast"
+              bounces
+              showsVerticalScrollIndicator={false}
+              scrollEnabled={!modalsOpenRef.current}
+              getItemLayout={(_, index) => ({
+                length: containerHeight,
+                offset: containerHeight * index,
+                index,
+              })}
+              initialNumToRender={2}
+              maxToRenderPerBatch={2}
+              windowSize={3}
+              removeClippedSubviews={false}
+              refreshControl={
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={() => {
+                    setRefreshing(true);
+                    loadReels(true);
+                  }}
+                  tintColor="#FFFFFF"
+                  colors={['#6220FE']}
+                />
+              }
+              scrollEventThrottle={16}
+              onScroll={(e) => {
+                const y = e?.nativeEvent?.contentOffset?.y ?? 0;
+                const next = Math.max(
+                  0,
+                  Math.min(displayedReels.length - 1, Math.round(y / Math.max(1, containerHeight)))
+                );
+                if (next !== targetIndexRef.current) {
+                  targetIndexRef.current = next;
+                  setActiveIndex(next);
+                  setPlaybackProgress(0);
+                  setPausedReelId(null);
+                  setIsHoldingReel(false);
+                }
+              }}
+              onMomentumScrollEnd={(e) => {
+                const y = e?.nativeEvent?.contentOffset?.y ?? 0;
+                const settled = Math.max(
+                  0,
+                  Math.min(displayedReels.length - 1, Math.round(y / Math.max(1, containerHeight)))
+                );
+                if (settled !== targetIndexRef.current) {
+                  targetIndexRef.current = settled;
+                  setActiveIndex(settled);
+                  setPlaybackProgress(0);
+                  setPausedReelId(null);
+                }
+                setIsHoldingReel(false);
+              }}
+            />
+          );
+        }
+
+        return (
+          <View
+            style={[styles.pagerViewport, { touchAction: 'none', userSelect: 'none' }]}
+            {...panResponder.panHandlers}
+          >
+            {refreshing && (
+              <View style={[styles.refreshPill, { top: topPad + 48 }]} pointerEvents="none">
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              </View>
+            )}
+            <Animated.View
+              style={[styles.pagerTrack, { transform: [{ translateY: trackY }] }]}
+            >
+              {displayedReels.map((item, index) => {
+                if (Math.abs(index - activeIndex) > 1) return null;
+                return renderReelCard(item, index, true);
+              })}
+            </Animated.View>
+          </View>
+        );
+      })()}
 
       {/* ─── FLOATING INSTAGRAM TOP BAR (+ left | Reels v | Friends [avatars]) ─── */}
-      <View style={[styles.topOverlay, { paddingTop: topPad }]} pointerEvents="box-none">
+      <View
+        style={[styles.topOverlay, { paddingTop: topPad }, isHoldingReel && { opacity: 0 }]}
+        pointerEvents={isHoldingReel ? 'none' : 'box-none'}
+      >
         <View style={styles.instaTopBar}>
           <TouchableOpacity
             style={styles.topPlusBtn}

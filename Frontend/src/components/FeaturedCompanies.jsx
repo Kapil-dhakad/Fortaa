@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { FiArrowRight, FiCheckCircle } from 'react-icons/fi';
 import { buildInitialsAvatarDataUri, handleAvatarImageError } from '../utils/avatarFallback';
+import { navigateProtected } from '../utils/auth';
 import './FeaturedCompanies.css';
 
 export default function FeaturedCompanies({ companies = [], loading = false }) {
@@ -21,7 +22,7 @@ export default function FeaturedCompanies({ companies = [], loading = false }) {
           <button
             type="button"
             className="fl-companies-view-all"
-            onClick={() => navigate('/services')}
+            onClick={() => navigateProtected(navigate, '/services')}
           >
             <span>View All Companies</span>
             <FiArrowRight size={15} />
@@ -48,7 +49,7 @@ export default function FeaturedCompanies({ companies = [], loading = false }) {
                 key={company.id}
                 type="button"
                 className="fl-company-tile"
-                onClick={() => navigate(company.targetRoute || '/services')}
+                onClick={() => navigateProtected(navigate, company.targetRoute || '/services')}
                 title={company.name}
               >
                 <div className="fl-company-logo-box">
@@ -60,10 +61,10 @@ export default function FeaturedCompanies({ companies = [], loading = false }) {
                   />
                 </div>
                 <div className="fl-company-meta">
-                  <span className="fl-company-name">
-                    {company.name}
+                  <div className="fl-company-name">
+                    <span className="fl-company-name-text">{company.name}</span>
                     <FiCheckCircle size={13} color="#6D28D9" className="fl-company-verified" />
-                  </span>
+                  </div>
                   <span className="fl-company-cat">
                     {company.category || company.location || 'Verified Partner'}
                   </span>

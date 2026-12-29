@@ -6,6 +6,7 @@ const {
   sanitizeStringList,
   createUserNotification,
 } = require('../utils/controllerHelpers');
+const { getModerationSettings } = require('../utils/moderationSettings');
 
 const VALID_BOOKING_STATUSES = ['Pending', 'Confirmed', 'In Progress', 'Completed', 'Cancelled'];
 
@@ -476,6 +477,9 @@ async function registerServiceProvider(req, res) {
       'Indore, Madhya Pradesh';
     const cleanWebsiteUrl = normalizeHttpUrl(websiteUrl);
     const cleanWorkingSince = String(workingSince || '').trim() || null;
+    const { requireServiceApproval } = await getModerationSettings();
+    const initialStatus = requireServiceApproval ? 'pending' : 'approved';
+    const initialVerified = !requireServiceApproval;
 
     const ins = await db.query(
       `INSERT INTO service_providers (
@@ -484,7 +488,7 @@ async function registerServiceProvider(req, res) {
         bio, avatar_url, tags, is_featured, is_online, is_verified,
         phone, email, phone_verified, email_verified, working_since, website_url,
         experience_years, portfolio, status
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,0.0,0,0,0,$10,$11,$12,false,true,true,$13,$14,$15,$16,$17,$18,$19,$20,'approved')
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,0.0,0,0,0,$10,$11,$12,false,true,$21,$13,$14,$15,$16,$17,$18,$19,$20,$22)
       RETURNING *`,
       [
         resolvedUid,
@@ -507,6 +511,8 @@ async function registerServiceProvider(req, res) {
         cleanWebsiteUrl,
         parseInt(experienceYears, 10) || 0,
         null,
+        initialVerified,
+        initialStatus,
       ]
     );
 

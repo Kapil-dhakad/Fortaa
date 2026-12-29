@@ -470,8 +470,17 @@
     justify-content: center;
   }
 
+  .fl-promote-scrim {
+    background: linear-gradient(
+      90deg,
+      rgba(68, 22, 152, 0.97) 0%,
+      rgba(91, 33, 182, 0.93) 56%,
+      rgba(55, 48, 163, 0.25) 100%
+    );
+  }
+
   .fl-promote-content {
-    max-width: 72%;
+    max-width: 66%;
     padding: 18px 16px;
   }
 }

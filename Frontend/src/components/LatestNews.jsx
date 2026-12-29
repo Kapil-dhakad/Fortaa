@@ -4,6 +4,7 @@ import { FiArrowRight, FiChevronLeft, FiChevronRight, FiClock, FiGlobe } from 'r
 import { FaStar, FaRocket } from 'react-icons/fa';
 import promoteWomanBlazer from '../assets/landing/promote_woman_blazer.jpg';
 import { buildInitialsAvatarDataUri, handleAvatarImageError } from '../utils/avatarFallback';
+import { navigateProtected } from '../utils/auth';
 import './LatestNews.css';
 
 export default function LatestNews({ stories = [], events = [], loading = false }) {
@@ -141,7 +142,7 @@ export default function LatestNews({ stories = [], events = [], loading = false 
                 <button
                   type="button"
                   className="fl-event-register-btn"
-                  onClick={() => navigate('/opportunities')}
+                  onClick={() => navigateProtected(navigate, '/opportunities')}
                 >
                   <span>Explore Opportunities</span>
                   <FiArrowRight size={14} />
@@ -204,7 +205,10 @@ export default function LatestNews({ stories = [], events = [], loading = false 
                     type="button"
                     className="fl-event-register-btn"
                     onClick={() =>
-                      navigate(currentEvent.id ? `/opportunities/${currentEvent.id}` : '/events')
+                      navigateProtected(
+                        navigate,
+                        currentEvent.id ? `/opportunities/${currentEvent.id}` : '/opportunities'
+                      )
                     }
                   >
                     <span>Register Now</span>
@@ -243,7 +247,7 @@ export default function LatestNews({ stories = [], events = [], loading = false 
             <button
               type="button"
               className="fl-promote-btn"
-              onClick={() => navigate('/promotions')}
+              onClick={() => navigateProtected(navigate, '/promotions')}
             >
               <span>Start Promotion</span>
               <FiArrowRight size={14} />

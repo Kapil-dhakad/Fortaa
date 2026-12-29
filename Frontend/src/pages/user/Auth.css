@@ -472,7 +472,9 @@
   width: 100%;
   max-width: 328px;
   display: flex;
-  justify-content: flex-start;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   margin: -2px auto 8px;
   box-sizing: border-box;
 }

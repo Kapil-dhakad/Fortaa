@@ -5,6 +5,7 @@ const {
   sanitizeStringList,
   createUserNotification,
 } = require('../utils/controllerHelpers');
+const { getModerationSettings } = require('../utils/moderationSettings');
 
 const VALID_APPLICATION_STATUSES = ['Pending', 'Shortlisted', 'Accepted', 'Rejected'];
 
@@ -298,6 +299,8 @@ async function createOpportunity(req, res) {
     const resolvedWhatsappUrl = normalizeHttpUrl(whatsappGroupUrl ?? whatsapp_group_url);
     const resolvedDocUrl = String(documentUrl ?? document_url ?? '').trim() || null;
     const resolvedDocName = String(documentName ?? document_name ?? '').trim().slice(0, 195) || null;
+    const { requireOpportunityApproval } = await getModerationSettings();
+    const initialStatus = requireOpportunityApproval ? 'pending' : 'approved';
 
     const insertRes = await db.query(
       `INSERT INTO opportunities (
@@ -306,7 +309,7 @@ async function createOpportunity(req, res) {
         duration, eligibility, description, image_url,
         host_id, host_name, host_handle, host_avatar, interested_count,
         highlights, requirements, benefits, gallery, faqs, apply_url, deadline, status
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,'approved')
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32)
       RETURNING *`,
       [
         cleanTitle,
@@ -340,6 +343,7 @@ async function createOpportunity(req, res) {
         resolvedFaqs,
         applyUrl || apply_url || null,
         deadline || null,
+        initialStatus,
       ]
     );
 

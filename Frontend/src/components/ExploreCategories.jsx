@@ -10,6 +10,7 @@ import {
   FaComments,
 } from 'react-icons/fa';
 import { FiArrowRight } from 'react-icons/fi';
+import { navigateProtected } from '../utils/auth';
 import './ExploreCategories.css';
 
 const FEATURES = [
@@ -112,15 +113,9 @@ const FEATURES = [
 export default function ExploreCategories() {
   const navigate = useNavigate();
 
-  const handleFeatureClick = (item) => {
-    if (item.targetId) {
-      const el = document.getElementById(item.targetId);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        return;
-      }
-    }
-    navigate(item.route || '/opportunities');
+  const handleFeatureNav = (item) => {
+    const target = item.route || '/opportunities';
+    navigateProtected(navigate, target);
   };
 
   return (
@@ -141,7 +136,7 @@ export default function ExploreCategories() {
                 key={item.id}
                 className="fl-feature-card"
                 style={{ background: item.bg }}
-                onClick={() => handleFeatureClick(item)}
+                onClick={() => handleFeatureNav(item)}
               >
                 <div
                   className="fl-feature-icon-wrap"
@@ -158,7 +153,7 @@ export default function ExploreCategories() {
                   className="fl-feature-cta"
                   onClick={(e) => {
                     e.stopPropagation();
-                    navigate(item.route);
+                    handleFeatureNav(item);
                   }}
                 >
                   <span>{item.cta}</span>

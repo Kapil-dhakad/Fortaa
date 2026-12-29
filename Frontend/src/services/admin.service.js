@@ -265,3 +265,125 @@ export async function deleteAdminUser(userId) {
   });
   return await res.json();
 }
+
+// ─── Platform Moderation Settings ───
+export async function fetchAdminModerationSettings() {
+  try {
+    const res = await fetch(`${BASE_URL}/moderation-settings`);
+    if (!res.ok) throw new Error('Failed');
+    return await res.json();
+  } catch {
+    return {
+      success: false,
+      settings: { requireOpportunityApproval: false, requireServiceApproval: false },
+    };
+  }
+}
+
+export async function updateAdminModerationSettings(payload) {
+  const res = await fetch(`${BASE_URL}/moderation-settings`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return await res.json();
+}
+
+// ─── Opportunity Applications (Admin) ───
+export async function fetchAdminOpportunityApplications(oppId) {
+  try {
+    const res = await fetch(`${BASE_URL}/opportunities/${oppId}/applications`);
+    if (!res.ok) throw new Error('Failed');
+    return await res.json();
+  } catch {
+    return { success: false, applications: [] };
+  }
+}
+
+export async function updateAdminOpportunityApplicationStatus(appId, status) {
+  const res = await fetch(`${BASE_URL}/opportunities/applications/${appId}/status`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status }),
+  });
+  return await res.json();
+}
+
+// ─── Service Providers Management (Admin) ───
+export async function fetchAdminServiceProviders() {
+  try {
+    const res = await fetch(`${BASE_URL}/service-providers`);
+    if (!res.ok) throw new Error('Failed to load providers');
+    return await res.json();
+  } catch (err) {
+    console.error('fetchAdminServiceProviders error:', err);
+    return {
+      success: false,
+      providers: [],
+      recentBookings: [],
+      recentReviews: [],
+      stats: {
+        total: 0,
+        approved: 0,
+        pending: 0,
+        suspended: 0,
+        verified: 0,
+        featured: 0,
+        totalOfferings: 0,
+        totalBookings: 0,
+        totalReviews: 0,
+      },
+    };
+  }
+}
+
+export async function fetchAdminServiceProviderDetail(providerId) {
+  const res = await fetch(`${BASE_URL}/service-providers/${providerId}`);
+  return await res.json();
+}
+
+export async function updateAdminServiceProvider(providerId, payload) {
+  const res = await fetch(`${BASE_URL}/service-providers/${providerId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return await res.json();
+}
+
+export async function updateAdminServiceProviderStatus(providerId, payload) {
+  const res = await fetch(`${BASE_URL}/service-providers/${providerId}/status`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return await res.json();
+}
+
+export async function deleteAdminServiceProvider(providerId) {
+  const res = await fetch(`${BASE_URL}/service-providers/${providerId}`, {
+    method: 'DELETE',
+  });
+  return await res.json();
+}
+
+export async function deleteAdminServiceOffering(offeringId) {
+  const res = await fetch(`${BASE_URL}/service-offerings/${offeringId}`, {
+    method: 'DELETE',
+  });
+  return await res.json();
+}
+
+export async function deleteAdminServiceReview(reviewId) {
+  const res = await fetch(`${BASE_URL}/service-reviews/${reviewId}`, {
+    method: 'DELETE',
+  });
+  return await res.json();
+}
+
+export async function deleteAdminServicePortfolioItem(itemId) {
+  const res = await fetch(`${BASE_URL}/service-portfolio/${itemId}`, {
+    method: 'DELETE',
+  });
+  return await res.json();
+}

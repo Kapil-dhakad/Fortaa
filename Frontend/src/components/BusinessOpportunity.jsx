@@ -3,6 +3,7 @@ import { FaBullhorn } from 'react-icons/fa';
 import { FiArrowRight } from 'react-icons/fi';
 import oppVictorySkyline from '../assets/landing/opp_victory_skyline.jpg';
 import { buildInitialsAvatarDataUri, handleAvatarImageError } from '../utils/avatarFallback';
+import { navigateProtected } from '../utils/auth';
 import './BusinessOpportunity.css';
 
 export default function BusinessOpportunity({
@@ -46,7 +47,7 @@ export default function BusinessOpportunity({
               <button
                 type="button"
                 className="fl-opp-live-chip"
-                onClick={() => navigate(`/opportunities/${latestOpp.id}`)}
+                onClick={() => navigateProtected(navigate, `/opportunities/${latestOpp.id}`)}
                 title={latestOpp.title}
               >
                 <span className="fl-opp-live-dot" />
@@ -57,7 +58,7 @@ export default function BusinessOpportunity({
             <button
               type="button"
               className="fl-opp-banner-btn"
-              onClick={() => navigate('/opportunities')}
+              onClick={() => navigateProtected(navigate, '/opportunities')}
             >
               <span>Explore Opportunities</span>
               <FiArrowRight size={15} />
@@ -77,7 +78,7 @@ export default function BusinessOpportunity({
             <button
               type="button"
               className="fl-leaders-view-all"
-              onClick={() => navigate('/leaders')}
+              onClick={() => navigateProtected(navigate, '/leaders')}
             >
               <span>View All Leaders</span>
               <FiArrowRight size={14} />
@@ -92,7 +93,7 @@ export default function BusinessOpportunity({
               <button
                 type="button"
                 className="fl-leader-follow-btn is-solid"
-                onClick={() => navigate('/leaders')}
+                onClick={() => navigateProtected(navigate, '/leaders')}
               >
                 Explore Network
               </button>
@@ -103,7 +104,7 @@ export default function BusinessOpportunity({
                 <div
                   key={leader.id}
                   className="fl-leader-card"
-                  onClick={() => navigate(`/leaders/${leader.id}`)}
+                  onClick={() => navigateProtected(navigate, `/leaders/${leader.id}`)}
                 >
                   <div className="fl-leader-avatar-ring">
                     <img
@@ -124,7 +125,7 @@ export default function BusinessOpportunity({
                     className="fl-leader-follow-btn"
                     onClick={(e) => {
                       e.stopPropagation();
-                      navigate(`/leaders/${leader.id}`);
+                      navigateProtected(navigate, `/leaders/${leader.id}`);
                     }}
                   >
                     Follow
