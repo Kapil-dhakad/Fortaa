@@ -6,6 +6,7 @@ import ExploreCategories from '../../components/ExploreCategories';
 import FeaturedCompanies from '../../components/FeaturedCompanies';
 import BusinessOpportunity from '../../components/BusinessOpportunity';
 import LatestNews from '../../components/LatestNews';
+import EditorialShowcase from '../../components/EditorialShowcase';
 import CTABanner from '../../components/CTABanner';
 import Footer from '../../components/Footer';
 import { fetchLandingOverviewApi } from '../../services/dashboard.service';
@@ -58,6 +59,7 @@ export default function LandingPage() {
           events={landingData?.events}
           loading={loadingLanding}
         />
+        <EditorialShowcase />
         <CTABanner />
       </main>
       <Footer />

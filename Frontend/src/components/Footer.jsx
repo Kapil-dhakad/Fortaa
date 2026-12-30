@@ -13,20 +13,20 @@ import './Footer.css';
 
 const quickLinks = [
   { name: 'Home', href: '/', targetId: 'home' },
-  { name: 'Companies', href: '#companies', targetId: 'companies' },
-  { name: 'Opportunities', href: '#opportunities', targetId: 'opportunities' },
-  { name: 'Leaders', href: '#leaders', targetId: 'leaders' },
-  { name: 'Services', href: '/services', isRoute: true },
-  { name: 'Promotions', href: '#promotions', targetId: 'promotions' },
-  { name: 'About', href: '/about', isRoute: true },
+  { name: 'Articles', href: '/articles', isRoute: true },
+  { name: 'Business Guides', href: '/guides', isRoute: true },
+  { name: 'Success Stories', href: '/success-stories', isRoute: true },
+  { name: 'Events', href: '/events', isRoute: true },
+  { name: 'About Us', href: '/about', isRoute: true },
   { name: 'FAQs', href: '/faq', isRoute: true },
+  { name: 'Help Center', href: '/help-center', isRoute: true },
 ];
 
 const legalLinks = [
   { name: 'Terms & Conditions', href: '/terms' },
   { name: 'Privacy Policy', href: '/privacy-policy' },
   { name: 'Child Safety Standards', href: '/child-safety' },
-  { name: 'Help Center', href: '/help-center' },
+  { name: 'Refund Policy', href: '/refund-policy' },
   { name: 'Disclaimer', href: '/disclaimer' },
   { name: 'Delete Account', href: '/delete-account' },
 ];

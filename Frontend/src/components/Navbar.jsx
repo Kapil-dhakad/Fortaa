@@ -11,9 +11,9 @@ const navLinks = [
   { label: 'Companies', href: '/#companies', targetId: 'companies', route: '/services', hasChevron: true },
   { label: 'Opportunities', href: '/#opportunities', targetId: 'opportunities', route: '/opportunities', hasChevron: true },
   { label: 'Leaders', href: '/#leaders', targetId: 'leaders', route: '/leaders', hasChevron: true },
-  { label: 'Services', href: '/services', targetId: 'services', route: '/services', hasChevron: true },
-  { label: 'Promotions', href: '/#promotions', targetId: 'promotions', route: '/promotions', hasChevron: true },
-  { label: 'Events', href: '/#events', targetId: 'events', route: '/events', hasChevron: true },
+  { label: 'Articles', href: '/articles', isPublicRoute: true, hasChevron: false },
+  { label: 'Guides', href: '/guides', isPublicRoute: true, hasChevron: false },
+  { label: 'Events', href: '/events', isPublicRoute: true, hasChevron: false },
 ];
 
 export default function Navbar() {
@@ -25,7 +25,9 @@ export default function Navbar() {
 
   const handleNavClick = (e, link) => {
     setMenuOpen(false);
-    if (link.label === 'Services' && location.pathname !== '/') {
+    if (link.isPublicRoute) {
+      e.preventDefault();
+      navigate(link.href);
       return;
     }
     if (location.pathname === '/') {
@@ -42,13 +44,11 @@ export default function Navbar() {
         return;
       }
       if (link.route) {
-        if (link.route === '/events') navigate(link.route);
-        else navigateProtected(navigate, link.route);
+        navigateProtected(navigate, link.route);
       }
     } else if (link.route) {
       e.preventDefault();
-      if (link.route === '/events') navigate(link.route);
-      else navigateProtected(navigate, link.route);
+      navigateProtected(navigate, link.route);
     }
   };
 
