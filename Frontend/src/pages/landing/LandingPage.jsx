@@ -9,14 +9,12 @@ import LatestNews from '../../components/LatestNews';
 import EditorialShowcase from '../../components/EditorialShowcase';
 import CTABanner from '../../components/CTABanner';
 import Footer from '../../components/Footer';
-import LandingDirectoryModal from '../../components/LandingDirectoryModal';
 import { fetchLandingOverviewApi } from '../../services/dashboard.service';
 
 export default function LandingPage() {
   const navigate = useNavigate();
   const [landingData, setLandingData] = useState(null);
   const [loadingLanding, setLoadingLanding] = useState(true);
-  const [directoryModal, setDirectoryModal] = useState({ isOpen: false, type: 'companies' });
 
   // If already logged in, redirect to Dashboard automatically so user is never logged out unexpectedly
   useEffect(() => {
@@ -45,16 +43,12 @@ export default function LandingPage() {
   }, []);
 
   const openDirectory = (type) => {
-    setDirectoryModal({ isOpen: true, type });
-  };
-
-  const directoryItemsMap = {
-    companies: landingData?.companies || [],
-    leaders: landingData?.leaders || [],
-    opportunities: landingData?.opportunities || [],
-    services: landingData?.services || [],
-    events: landingData?.events || [],
-    stories: landingData?.stories || [],
+    navigate(`/directory/${type}`, {
+      state: {
+        landingData,
+        fromLanding: true,
+      },
+    });
   };
 
   return (
@@ -84,13 +78,6 @@ export default function LandingPage() {
         <CTABanner />
       </main>
       <Footer />
-
-      <LandingDirectoryModal
-        isOpen={directoryModal.isOpen}
-        type={directoryModal.type}
-        items={directoryItemsMap[directoryModal.type] || []}
-        onClose={() => setDirectoryModal((prev) => ({ ...prev, isOpen: false }))}
-      />
     </>
   );
 }

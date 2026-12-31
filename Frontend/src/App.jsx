@@ -4,6 +4,7 @@ import './index.css';
 
 // Route-level Code Splitting for Ultra-Fast Mobile & Desktop Page Loads
 const LandingPage = lazy(() => import('./pages/landing/LandingPage'));
+const LandingDirectoryPage = lazy(() => import('./pages/landing/LandingDirectoryPage'));
 const LoginPage = lazy(() => import('./pages/user/LoginPage'));
 const ForgotPasswordPage = lazy(() => import('./pages/user/ForgotPasswordPage'));
 const SignUpPage = lazy(() => import('./pages/user/SignUpPage'));
@@ -187,6 +188,8 @@ export default function App() {
       <Suspense fallback={<PageLoader />}>
         <Routes>
           <Route path="/" element={<LandingPage />} />
+          <Route path="/directory" element={<LandingDirectoryPage />} />
+          <Route path="/directory/:type" element={<LandingDirectoryPage />} />
           <Route path="/about" element={<LegalPage docKey="about" />} />
           <Route path="/terms" element={<LegalPage docKey="terms" />} />
           <Route path="/terms-and-conditions" element={<LegalPage docKey="terms" />} />
