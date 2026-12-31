@@ -163,13 +163,7 @@ export default function LeadersScreen({
     let result = leaders.filter((u) => !dismissedIds.has(u.id) && !dismissedIds.has(Number(u.id)));
 
     // Category Tab Filter
-    if (activeTab === 'top') {
-      result = [...result].sort((a, b) => {
-        const fA = typeof a.followers_count === 'number' ? a.followers_count : 0;
-        const fB = typeof b.followers_count === 'number' ? b.followers_count : 0;
-        return fB - fA;
-      });
-    } else if (activeTab !== 'all') {
+    if (activeTab !== 'all' && activeTab !== 'top') {
       result = result.filter((u) => {
         const tier = getLeaderTierInfo(u);
         const roleText = `${u.role || ''} ${u.designation || ''} ${u.accountTypeName || ''}`.toLowerCase();
@@ -190,7 +184,21 @@ export default function LeadersScreen({
       );
     }
 
-    return result;
+    // Rank leaders: most unique profile visitors first, then highest followers + following
+    return [...result].sort((a, b) => {
+      const vA = Number(a.profile_visitors_count) || 0;
+      const vB = Number(b.profile_visitors_count) || 0;
+      if (vB !== vA) return vB - vA;
+      const fA = typeof a.followers_count === 'number' ? a.followers_count : (Number(a.followers) || 0);
+      const fB = typeof b.followers_count === 'number' ? b.followers_count : (Number(b.followers) || 0);
+      const fgA = typeof a.following_count === 'number' ? a.following_count : (Number(a.following) || 0);
+      const fgB = typeof b.following_count === 'number' ? b.following_count : (Number(b.following) || 0);
+      const totalDiff = (fB + fgB) - (fA + fgA);
+      if (totalDiff !== 0) return totalDiff;
+      if (fB !== fA) return fB - fA;
+      if (fgB !== fgA) return fgB - fgA;
+      return (Number(b.profile_views_count) || 0) - (Number(a.profile_views_count) || 0);
+    });
   }, [leaders, activeTab, searchQuery, dismissedIds]);
 
   const handleFollow = async (item) => {

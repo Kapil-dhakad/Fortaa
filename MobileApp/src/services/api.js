@@ -839,6 +839,34 @@ export async function updateUserProfileApi(userId, profileData) {
   return data.profile || data;
 }
 
+// 23b. LinkedIn-Style Work Experiences CRUD
+async function experienceRequest(path, method, payload = null, token = null) {
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const res = await fetch(`${BASE_URL}${path}`, {
+    method,
+    headers,
+    ...(payload ? { body: JSON.stringify(payload) } : {}),
+  });
+  const data = await parseJsonSafe(res);
+  if (!res.ok || !data?.success) {
+    throw new Error(data?.message || 'Failed to update experience');
+  }
+  return data.experiences || [];
+}
+
+export function addUserExperienceApi(userId, payload, token = null) {
+  return experienceRequest(`/api/users/profile/${userId}/experiences`, 'POST', payload, token);
+}
+
+export function updateUserExperienceApi(userId, expId, payload, token = null) {
+  return experienceRequest(`/api/users/profile/${userId}/experiences/${expId}`, 'PUT', payload, token);
+}
+
+export function deleteUserExperienceApi(userId, expId, token = null) {
+  return experienceRequest(`/api/users/profile/${userId}/experiences/${expId}`, 'DELETE', null, token);
+}
+
 // 24. Change Password API
 export async function changePasswordApi({ currentPassword, newPassword, userId }) {
   const res = await fetch(`${BASE_URL}/api/users/change-password`, {

@@ -3513,3 +3513,35 @@
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
 }
 
+/* LinkedIn-style multi-role experience timeline */
+.lp-exp-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.lp-exp-timeline .lp-exp-item,
+.lp-exp-timeline .lp-li-exp-item {
+  padding-bottom: 12px;
+  border-bottom: 1px solid #F1F5F9;
+}
+
+.lp-exp-timeline .lp-exp-item:last-child,
+.lp-exp-timeline .lp-li-exp-item:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.lp-exp-current-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #DCFCE7;
+  color: #15803D;
+  font-size: 10px;
+  font-weight: 700;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+

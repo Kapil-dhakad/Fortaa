@@ -20,6 +20,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import FullImageViewerModal from './FullImageViewerModal';
 import FortaaShareModal from './FortaaShareModal';
 import { resolveLeaderCoverUrl } from '../utils/leaderCover';
+import { formatExperienceDateRange } from '../utils/experience';
 import {
   fetchUserProfileApi,
   fetchUserSocialCountsApi,
@@ -732,18 +733,65 @@ export default function LeaderProfileModal({
                         </View>
                       </View>
 
-                      {/* Professional Experience */}
+                      {/* Professional Experience (LinkedIn-style Current & Previous Companies) */}
                       <View style={styles.sectionCard}>
                         <View style={styles.headTitleRow}>
                           <FontAwesome5 name="medal" size={15} color="#7C3AED" />
                           <Text style={styles.sectionHeadingFigma}>Experience</Text>
                         </View>
-                        <Text style={styles.expRoleText}>{displayRole} at {displayCompany}</Text>
-                        <Text style={styles.expDurationText}>{joinedDateText} • {experienceText}</Text>
-                        <Text style={styles.sectionParagraphFigma}>
-                          {profile?.experience ||
-                            'Actively growing business networks, mentoring leaders, and driving growth.'}
-                        </Text>
+                        {Array.isArray(profile?.work_experiences) && profile.work_experiences.length > 0 ? (
+                          <View style={styles.expTimelineWrap}>
+                            {profile.work_experiences.map((exp, idx) => {
+                              const rangeText = formatExperienceDateRange(exp);
+                              const isLast = idx === profile.work_experiences.length - 1;
+                              return (
+                                <View
+                                  key={exp.id || idx}
+                                  style={[styles.expTimelineItem, !isLast && styles.expTimelineDivider]}
+                                >
+                                  <View style={styles.expTimelineIcon}>
+                                    <Feather name="briefcase" size={15} color="#7C3AED" />
+                                  </View>
+                                  <View style={{ flex: 1 }}>
+                                    <View style={styles.expTitleRow}>
+                                      <Text style={styles.expRoleText}>{exp.title}</Text>
+                                      {exp.is_current ? (
+                                        <View style={styles.expCurrentPill}>
+                                          <Text style={styles.expCurrentPillText}>Current</Text>
+                                        </View>
+                                      ) : null}
+                                    </View>
+                                    <Text style={styles.expCompanySub}>
+                                      {exp.company_name}
+                                      {exp.employment_type ? ` · ${exp.employment_type}` : ''}
+                                    </Text>
+                                    {(rangeText || exp.location) ? (
+                                      <Text style={styles.expDurationText}>
+                                        {[rangeText, exp.location].filter(Boolean).join(' • ')}
+                                      </Text>
+                                    ) : null}
+                                    {exp.description ? (
+                                      <Text style={styles.sectionParagraphFigma}>{exp.description}</Text>
+                                    ) : null}
+                                  </View>
+                                </View>
+                              );
+                            })}
+                          </View>
+                        ) : (
+                          <>
+                            <Text style={styles.expRoleText}>
+                              {displayRole} at {displayCompany}
+                            </Text>
+                            <Text style={styles.expDurationText}>
+                              {joinedDateText} • {experienceText}
+                            </Text>
+                            <Text style={styles.sectionParagraphFigma}>
+                              {profile?.experience ||
+                                'Actively growing business networks, mentoring leaders, and driving growth.'}
+                            </Text>
+                          </>
+                        )}
                       </View>
                     </View>
                   )}
@@ -1494,6 +1542,52 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     color: '#64748B',
     marginBottom: 8,
+  },
+  expTimelineWrap: {
+    marginTop: 8,
+    gap: 10,
+  },
+  expTimelineItem: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    paddingBottom: 10,
+  },
+  expTimelineDivider: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  expTimelineIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 9,
+    backgroundColor: '#F3EEFE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  expTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  expCurrentPill: {
+    backgroundColor: '#DCFCE7',
+    paddingHorizontal: 7,
+    paddingVertical: 1.5,
+    borderRadius: 9,
+  },
+  expCurrentPillText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#15803D',
+  },
+  expCompanySub: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#7C3AED',
+    marginTop: 1,
+    marginBottom: 2,
   },
 
   // Achievements 2x2 Grid (Milestones & Recognition)

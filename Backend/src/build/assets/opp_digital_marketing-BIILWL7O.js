@@ -1,1 +1,0 @@
-var e=`/assets/opp_digital_marketing-DKiJ_6vv.png`;export{e as t};

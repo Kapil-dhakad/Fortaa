@@ -671,6 +671,59 @@ async function getTrainers(req, res) {
   }
 }
 
+// Build shared SQL query for Network Leaders sorted by unique profile visitors first,
+// then combined followers + following count, then profile completeness.
+function buildLeadersQuery(hasCurrentUser) {
+  const followStatusSelect = hasCurrentUser
+    ? `COALESCE(
+         (SELECT status FROM follows WHERE follower_id = $1 AND following_id = u.id LIMIT 1),
+         'none'
+       ) AS follow_status`
+    : `'none' AS follow_status`;
+  const excludeSelfClause = hasCurrentUser ? 'u.id != $1 AND ' : '';
+
+  return `
+    SELECT * FROM (
+      SELECT u.id, u.name, u.email, u.username,
+             COALESCE(u.designation, '') as designation,
+             COALESCE(u.designation, '') as role,
+             u.avatar_url,
+             u.cover_url,
+             COALESCE(u.company_brand, u.business_name, '') as company_brand,
+             COALESCE(u.business_category, '') as business_category,
+             COALESCE(u.experience, '') as experience,
+             u.location,
+             u.bio,
+             u.skills,
+             u.created_at,
+             COALESCE(u.profile_visibility, 'public') as profile_visibility,
+             (SELECT COUNT(*) FROM follows WHERE following_id = u.id AND (status = 'accepted' OR status IS NULL))::int AS followers_count,
+             (SELECT COUNT(*) FROM follows WHERE follower_id = u.id AND (status = 'accepted' OR status IS NULL))::int AS following_count,
+             (SELECT COUNT(*) FROM posts WHERE user_id = u.id)::int AS posts_count,
+             (SELECT COUNT(*) FROM profile_views pv WHERE pv.target_id = u.id AND pv.viewer_id != u.id)::int AS profile_visitors_count,
+             (SELECT COALESCE(SUM(pv.views_count), 0) FROM profile_views pv WHERE pv.target_id = u.id AND pv.viewer_id != u.id)::int AS profile_views_count,
+             (CASE
+               WHEN COALESCE(TRIM(u.location), '') <> ''
+                AND COALESCE(TRIM(u.bio), '') <> ''
+                AND COALESCE(TRIM(u.skills), '') <> ''
+               THEN 1 ELSE 0
+             END) AS profile_complete,
+             ${followStatusSelect}
+      FROM users u
+      WHERE ${excludeSelfClause}u.email NOT IN ('rahul.sharma@fortaa.com', 'sneha.patel@fortaa.com')
+    ) AS ranked_leaders
+    ORDER BY
+      profile_visitors_count DESC,
+      (followers_count + following_count) DESC,
+      followers_count DESC,
+      following_count DESC,
+      profile_views_count DESC,
+      profile_complete DESC,
+      id DESC
+    LIMIT 100
+  `;
+}
+
 // 6. Get Leaders (Real Database users/friends)
 async function getLeaders(req, res) {
   try {
@@ -692,80 +745,9 @@ async function getLeaders(req, res) {
     }
 
     if (db.isDBConnected()) {
-      let queryStr = '';
-      let queryParams = [];
-
-      if (currentUserId && !isNaN(currentUserId)) {
-        queryStr = `
-          SELECT u.id, u.name, u.email, u.username,
-                 COALESCE(u.designation, '') as designation,
-                 COALESCE(u.designation, '') as role,
-                 u.avatar_url,
-                 u.cover_url,
-                 COALESCE(u.company_brand, u.business_name, '') as company_brand,
-                 COALESCE(u.business_category, '') as business_category,
-                 COALESCE(u.experience, '') as experience,
-                 u.location,
-                 u.bio,
-                 u.skills,
-                 u.created_at,
-                 COALESCE(u.profile_visibility, 'public') as profile_visibility,
-                 (SELECT COUNT(*) FROM follows WHERE following_id = u.id AND (status = 'accepted' OR status IS NULL))::int AS followers_count,
-                 (SELECT COUNT(*) FROM follows WHERE follower_id = u.id AND (status = 'accepted' OR status IS NULL))::int AS following_count,
-                 (SELECT COUNT(*) FROM posts WHERE user_id = u.id)::int AS posts_count,
-                 COALESCE(
-                   (SELECT status FROM follows WHERE follower_id = $1 AND following_id = u.id LIMIT 1),
-                   'none'
-                 ) AS follow_status
-          FROM users u
-          WHERE u.id != $1
-            AND u.email NOT IN ('rahul.sharma@fortaa.com', 'sneha.patel@fortaa.com')
-          ORDER BY
-            (CASE
-              WHEN COALESCE(TRIM(u.location), '') <> ''
-               AND COALESCE(TRIM(u.bio), '') <> ''
-               AND COALESCE(TRIM(u.skills), '') <> ''
-              THEN 1 ELSE 0
-            END) DESC,
-            followers_count DESC,
-            u.id DESC
-          LIMIT 50
-        `;
-        queryParams = [currentUserId];
-      } else {
-        queryStr = `
-          SELECT u.id, u.name, u.email, u.username,
-                 COALESCE(u.designation, '') as designation,
-                 COALESCE(u.designation, '') as role,
-                 u.avatar_url,
-                 u.cover_url,
-                 COALESCE(u.company_brand, u.business_name, '') as company_brand,
-                 COALESCE(u.business_category, '') as business_category,
-                 COALESCE(u.experience, '') as experience,
-                 u.location,
-                 u.bio,
-                 u.skills,
-                 u.created_at,
-                 COALESCE(u.profile_visibility, 'public') as profile_visibility,
-                 (SELECT COUNT(*) FROM follows WHERE following_id = u.id AND (status = 'accepted' OR status IS NULL))::int AS followers_count,
-                 (SELECT COUNT(*) FROM follows WHERE follower_id = u.id AND (status = 'accepted' OR status IS NULL))::int AS following_count,
-                 (SELECT COUNT(*) FROM posts WHERE user_id = u.id)::int AS posts_count,
-                 'none' AS follow_status
-          FROM users u
-          WHERE u.email NOT IN ('rahul.sharma@fortaa.com', 'sneha.patel@fortaa.com')
-          ORDER BY
-            (CASE
-              WHEN COALESCE(TRIM(u.location), '') <> ''
-               AND COALESCE(TRIM(u.bio), '') <> ''
-               AND COALESCE(TRIM(u.skills), '') <> ''
-              THEN 1 ELSE 0
-            END) DESC,
-            followers_count DESC,
-            u.id DESC
-          LIMIT 50
-        `;
-        queryParams = [];
-      }
+      const hasCurrentUser = Boolean(currentUserId && !isNaN(currentUserId));
+      const queryStr = buildLeadersQuery(hasCurrentUser);
+      const queryParams = hasCurrentUser ? [currentUserId] : [];
 
       const usersRes = await db.query(queryStr, queryParams);
       if (usersRes.rows.length > 0) {
@@ -779,12 +761,83 @@ async function getLeaders(req, res) {
   }
 }
 
-// 7. Get Services
+// 7. Get Services (Real Service Offerings & Verified Providers for Dashboard Marketplace)
 async function getServices(req, res) {
   try {
     if (db.isDBConnected()) {
-      const result = await db.query('SELECT * FROM services ORDER BY id ASC');
-      return res.status(200).json({ success: true, services: result.rows });
+      const [offeringsRes, providersRes, legacyRes] = await Promise.all([
+        db.query(`
+          SELECT so.id AS offering_id, so.provider_id, so.title, so.description, so.price, so.price_unit,
+                 sp.name AS provider_name, sp.category, sp.location, sp.rating, sp.avatar_url, sp.is_featured
+          FROM service_offerings so
+          JOIN service_providers sp ON sp.id = so.provider_id
+          WHERE COALESCE(so.is_active, TRUE) = TRUE
+            AND COALESCE(sp.status, 'approved') = 'approved'
+          ORDER BY sp.is_featured DESC, sp.rating DESC, so.id DESC
+          LIMIT 8
+        `),
+        db.query(`
+          SELECT id AS provider_id, name, specialization, category, location, rating, bio, avatar_url, is_featured
+          FROM service_providers
+          WHERE COALESCE(status, 'approved') = 'approved'
+          ORDER BY is_featured DESC, rating DESC, id DESC
+          LIMIT 8
+        `),
+        db.query('SELECT * FROM services ORDER BY id ASC LIMIT 8').catch(() => ({ rows: [] })),
+      ]);
+
+      const services = [];
+      const seenTitles = new Set();
+
+      for (const row of offeringsRes.rows || []) {
+        const key = `${row.provider_id}-${String(row.title || '').toLowerCase()}`;
+        if (seenTitles.has(key)) continue;
+        seenTitles.add(key);
+        const safeThumb = await sanitizePublicMediaUrl(row.avatar_url);
+        services.push({
+          id: `offering-${row.offering_id}`,
+          offering_id: row.offering_id,
+          provider_id: row.provider_id,
+          title: row.title,
+          description:
+            (row.description || '').trim() ||
+            `By ${row.provider_name} · ${row.category || 'Business Service'}`,
+          provider_name: row.provider_name,
+          category: row.category || 'Business Service',
+          location: row.location || 'India',
+          price: row.price || '',
+          rating: Number(row.rating || 0).toFixed(1),
+          thumb_url: safeThumb,
+          targetRoute: `/services/offering/${row.provider_id}/${row.offering_id}`,
+        });
+      }
+
+      if (services.length < 4) {
+        const representedProviders = new Set(services.map((s) => Number(s.provider_id)));
+        for (const sp of providersRes.rows || []) {
+          if (representedProviders.has(Number(sp.provider_id))) continue;
+          const safeThumb = await sanitizePublicMediaUrl(sp.avatar_url);
+          services.push({
+            id: `provider-${sp.provider_id}`,
+            provider_id: sp.provider_id,
+            title: sp.specialization || sp.name,
+            description: (sp.bio || '').trim() || `${sp.name} · ${sp.category || 'Verified Partner'}`,
+            provider_name: sp.name,
+            category: sp.category || 'Services',
+            location: sp.location || 'India',
+            price: Number(sp.rating || 0) > 0 ? `★ ${Number(sp.rating).toFixed(1)}` : 'Verified',
+            thumb_url: safeThumb,
+            targetRoute: `/services/provider/${sp.provider_id}`,
+          });
+          if (services.length >= 6) break;
+        }
+      }
+
+      if (services.length === 0 && legacyRes.rows?.length > 0) {
+        return res.status(200).json({ success: true, services: legacyRes.rows });
+      }
+
+      return res.status(200).json({ success: true, services });
     }
     return res.status(200).json({ success: true, services: fallbackData.services });
   } catch (error) {
@@ -1807,6 +1860,49 @@ async function sanitizePublicMediaUrl(url) {
 }
 
 // 10. Public Landing Page Overview (100% Real Postgres Data for unauthenticated home page)
+async function getPublicBlogs(req, res) {
+  try {
+    if (!db.isDBConnected()) {
+      return res.status(200).json({ success: true, blogs: [] });
+    }
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS blogs (
+        id SERIAL PRIMARY KEY,
+        title VARCHAR(220) NOT NULL,
+        slug VARCHAR(260) UNIQUE NOT NULL,
+        category VARCHAR(80) DEFAULT 'Business Growth',
+        summary TEXT DEFAULT '',
+        content TEXT NOT NULL,
+        cover_image TEXT,
+        author_name VARCHAR(120) DEFAULT 'Fortaa Editorial',
+        read_time VARCHAR(40) DEFAULT '4 min read',
+        status VARCHAR(30) DEFAULT 'published',
+        is_featured BOOLEAN DEFAULT false,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+    const blogRes = await db.query(
+      `SELECT id, title, slug, category, summary, content, cover_image,
+              author_name, read_time, status, is_featured, created_at
+       FROM blogs
+       WHERE status = 'published'
+       ORDER BY is_featured DESC, created_at DESC, id DESC
+       LIMIT 30`
+    );
+    const blogs = await Promise.all(
+      (blogRes.rows || []).map(async (b) => ({
+        ...b,
+        cover_image: await sanitizePublicMediaUrl(b.cover_image),
+      }))
+    );
+    return res.status(200).json({ success: true, blogs });
+  } catch (error) {
+    console.error('getPublicBlogs error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load blogs' });
+  }
+}
+
 async function getLandingOverview(req, res) {
   try {
     if (!db.isDBConnected()) {
@@ -1819,10 +1915,30 @@ async function getLandingOverview(req, res) {
         services: [],
         stories: [],
         events: [],
+        blogs: [],
       });
     }
 
     const demoExcluded = "('rahul.sharma@fortaa.com', 'sneha.patel@fortaa.com')";
+
+    // Ensure blogs table exists safely on first landing hit
+    await db.query(`
+      CREATE TABLE IF NOT EXISTS blogs (
+        id SERIAL PRIMARY KEY,
+        title VARCHAR(220) NOT NULL,
+        slug VARCHAR(260) UNIQUE NOT NULL,
+        category VARCHAR(80) DEFAULT 'Business Growth',
+        summary TEXT DEFAULT '',
+        content TEXT NOT NULL,
+        cover_image TEXT,
+        author_name VARCHAR(120) DEFAULT 'Fortaa Editorial',
+        read_time VARCHAR(40) DEFAULT '4 min read',
+        status VARCHAR(30) DEFAULT 'published',
+        is_featured BOOLEAN DEFAULT false,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      );
+    `).catch(() => {});
 
     const [
       countsRes,
@@ -1831,8 +1947,8 @@ async function getLandingOverview(req, res) {
       oppsRes,
       leadersRes,
       offeringsRes,
-      reviewsRes,
       eventsRes,
+      blogsRes,
     ] = await Promise.all([
       db.query(`
         SELECT
@@ -1843,14 +1959,14 @@ async function getLandingOverview(req, res) {
       `),
       db.query(`
         SELECT id, name, business_name, specialization, category, location, rating, reviews_count,
-               avatar_url, is_featured, is_verified, tags
+               followers_count, experience_years, bio, avatar_url, is_featured, is_verified, tags
         FROM service_providers
         WHERE COALESCE(status, 'approved') = 'approved'
         ORDER BY is_featured DESC, rating DESC, reviews_count DESC, id DESC
-        LIMIT 12
+        LIMIT 20
       `),
       db.query(`
-        SELECT id, name, business_name, company_brand, business_category, account_type, avatar_url, location
+        SELECT id, name, business_name, company_brand, business_category, account_type, avatar_url, location, bio, experience
         FROM users
         WHERE email NOT IN ${demoExcluded}
           AND COALESCE(account_type, '') <> 'Administrator'
@@ -1859,7 +1975,7 @@ async function getLandingOverview(req, res) {
             OR COALESCE(NULLIF(TRIM(company_brand), ''), NULLIF(TRIM(business_name), '')) IS NOT NULL
           )
         ORDER BY id DESC
-        LIMIT 15
+        LIMIT 20
       `),
       db.query(`
         SELECT id, title, category, location, price, is_free, badge, tags, description,
@@ -1867,45 +1983,51 @@ async function getLandingOverview(req, res) {
         FROM opportunities
         WHERE COALESCE(status, 'approved') = 'approved'
         ORDER BY is_featured DESC, created_at DESC, id DESC
-        LIMIT 6
+        LIMIT 20
       `),
       db.query(`
-        SELECT u.id, u.name, u.designation, u.account_type, u.experience,
-               COALESCE(NULLIF(TRIM(u.company_brand), ''), NULLIF(TRIM(u.business_name), ''), '') AS company_brand,
-               u.location, u.bio, u.avatar_url,
-               (SELECT COUNT(*) FROM follows WHERE following_id = u.id)::int AS followers_count
-        FROM users u
-        WHERE u.email NOT IN ${demoExcluded}
-          AND COALESCE(u.account_type, '') <> 'Administrator'
-          AND COALESCE(TRIM(u.name), '') <> ''
+        SELECT * FROM (
+          SELECT u.id, u.name, u.designation, u.account_type, u.experience,
+                 COALESCE(NULLIF(TRIM(u.company_brand), ''), NULLIF(TRIM(u.business_name), ''), '') AS company_brand,
+                 u.location, u.bio, u.avatar_url,
+                 (SELECT COUNT(*) FROM follows WHERE following_id = u.id AND (status = 'accepted' OR status IS NULL))::int AS followers_count,
+                 (SELECT COUNT(*) FROM follows WHERE follower_id = u.id AND (status = 'accepted' OR status IS NULL))::int AS following_count,
+                 (SELECT COUNT(*) FROM posts WHERE user_id = u.id)::int AS posts_count,
+                 (SELECT COUNT(*) FROM profile_views pv WHERE pv.target_id = u.id AND pv.viewer_id != u.id)::int AS profile_visitors_count,
+                 (CASE WHEN COALESCE(u.avatar_url, '') ~* '^https?://' THEN 1 ELSE 0 END) AS has_avatar
+          FROM users u
+          WHERE u.email NOT IN ${demoExcluded}
+            AND COALESCE(u.account_type, '') <> 'Administrator'
+            AND COALESCE(TRIM(u.name), '') <> ''
+        ) AS ranked_landing_leaders
         ORDER BY
-          (CASE WHEN COALESCE(u.avatar_url, '') ~* '^https?://' THEN 1 ELSE 0 END) DESC,
-          (CASE WHEN COALESCE(TRIM(u.bio), '') <> '' OR COALESCE(TRIM(u.designation), '') <> '' THEN 1 ELSE 0 END) DESC,
+          profile_visitors_count DESC,
+          (followers_count + following_count) DESC,
+          has_avatar DESC,
           followers_count DESC,
-          u.id DESC
-        LIMIT 10
+          id DESC
+        LIMIT 20
       `),
       db.query(`
         SELECT so.id, so.provider_id, so.title, so.description, so.price, so.price_unit,
                sp.name AS provider_name, sp.category AS provider_category, sp.avatar_url AS provider_avatar,
-               sp.rating AS provider_rating, sp.is_featured AS provider_featured
+               sp.location AS provider_location, sp.rating AS provider_rating, sp.is_featured AS provider_featured
         FROM service_offerings so
         JOIN service_providers sp ON sp.id = so.provider_id
         WHERE COALESCE(so.is_active, TRUE) = TRUE
           AND COALESCE(sp.status, 'approved') = 'approved'
         ORDER BY sp.is_featured DESC, sp.rating DESC, so.id DESC
-        LIMIT 10
+        LIMIT 20
       `),
+      db.query(`SELECT id, date, month, title, type FROM events ORDER BY id ASC LIMIT 20`),
       db.query(`
-        SELECT sr.id, sr.reviewer_name, sr.reviewer_avatar, sr.rating, sr.comment, sr.created_at,
-               sp.name AS provider_name, sp.specialization AS provider_spec
-        FROM service_reviews sr
-        JOIN service_providers sp ON sp.id = sr.provider_id
-        WHERE COALESCE(TRIM(sr.comment), '') <> ''
-        ORDER BY sr.rating DESC, sr.created_at DESC
-        LIMIT 6
-      `),
-      db.query(`SELECT id, date, month, title, type FROM events ORDER BY id ASC LIMIT 6`),
+        SELECT id, title, slug, category, summary, content, cover_image,
+               author_name, read_time, status, is_featured, created_at
+        FROM blogs
+        WHERE status = 'published'
+        ORDER BY is_featured DESC, created_at DESC, id DESC
+        LIMIT 12
+      `).catch(() => ({ rows: [] })),
     ]);
 
     const cRow = countsRes.rows[0] || {};
@@ -1926,9 +2048,15 @@ async function getLandingOverview(req, res) {
         targetRoute: `/services/provider/${sp.id}`,
         name: displayName,
         category: sp.category || sp.specialization || 'Verified Business',
+        specialization: sp.specialization || sp.category || '',
+        description:
+          (sp.bio || '').trim() ||
+          `${sp.specialization || sp.category || 'Trusted business partner'} operating in ${sp.location || 'India'}.`,
         location: sp.location || 'India',
         rating: Number(sp.rating || 0).toFixed(1),
         reviewsCount: Number(sp.reviews_count || 0),
+        followersCount: Number(sp.followers_count || 0),
+        experienceYears: Number(sp.experience_years || 0),
         badge: sp.is_featured ? 'Featured' : 'Verified',
         avatarUrl: await sanitizePublicMediaUrl(sp.avatar_url),
       });
@@ -1945,9 +2073,15 @@ async function getLandingOverview(req, res) {
         targetRoute: `/leaders/${u.id}`,
         name: displayName,
         category: u.business_category || u.account_type || 'Member Business',
+        specialization: u.business_category || 'Business Network Partner',
+        description:
+          (u.bio || '').trim() ||
+          `Active ${u.business_category || 'business'} led by ${u.name || 'Fortaa Leader'} in ${u.location || 'India'}.`,
         location: u.location || 'India',
         rating: null,
         reviewsCount: 0,
+        followersCount: 0,
+        experienceYears: 0,
         badge: 'Member Brand',
         avatarUrl: await sanitizePublicMediaUrl(u.avatar_url),
       });
@@ -1969,8 +2103,13 @@ async function getLandingOverview(req, res) {
         exp: l.experience
           ? `${l.experience} Experience`
           : l.company_brand || l.location || 'FORTAA Community Member',
+        experience: l.experience || '',
         companyBrand: l.company_brand || '',
         location: l.location || '',
+        bio: l.bio || '',
+        followersCount: Number(l.followers_count || 0),
+        followingCount: Number(l.following_count || 0),
+        postsCount: Number(l.posts_count || 0),
         avatarUrl: await sanitizePublicMediaUrl(l.avatar_url),
       }))
     );
@@ -1978,10 +2117,12 @@ async function getLandingOverview(req, res) {
     let services = await Promise.all(
       (offeringsRes.rows || []).map(async (s) => ({
         id: `offering-${s.id}`,
-        targetRoute: `/services/offering/${s.id}`,
+        targetRoute: `/services/offering/${s.provider_id}/${s.id}`,
         title: s.title,
+        description: s.description || '',
         providerName: s.provider_name,
         category: s.provider_category || 'Service',
+        location: s.provider_location || 'India',
         price: s.price || 'Contact for quote',
         imageUrl: await sanitizePublicMediaUrl(s.provider_avatar),
         isFeatured: Boolean(s.provider_featured),
@@ -1996,8 +2137,10 @@ async function getLandingOverview(req, res) {
           id: `provider-${sp.id}`,
           targetRoute: `/services/provider/${sp.id}`,
           title: sp.specialization || sp.category || sp.name,
+          description: sp.bio || '',
           providerName: sp.business_name || sp.name,
           category: sp.category || 'Services',
+          location: sp.location || 'India',
           price: Number(sp.reviews_count || 0) > 0 ? `★ ${Number(sp.rating).toFixed(1)}` : 'Verified',
           imageUrl: await sanitizePublicMediaUrl(sp.avatar_url),
           isFeatured: Boolean(sp.is_featured),
@@ -2005,31 +2148,47 @@ async function getLandingOverview(req, res) {
       }
     }
 
+    // Leader Achievements & Milestones (NO 5-star review quotes)
     const stories = [];
-    const hasReadableSentence = (text) => {
-      const cleaned = String(text || '').trim();
-      return cleaned.length >= 12 && /[a-zA-Z]{2,}\s+[a-zA-Z]{2,}/.test(cleaned);
-    };
-    for (const rev of reviewsRes.rows || []) {
-      if (!hasReadableSentence(rev.comment)) continue;
-      stories.push({
-        id: `rev-${rev.id}`,
-        quote: rev.comment,
-        author: rev.reviewer_name,
-        role: `Client Review for ${rev.provider_name}`,
-        avatarUrl: await sanitizePublicMediaUrl(rev.reviewer_avatar),
-      });
-    }
     for (const l of leadersRes.rows || []) {
-      if (!hasReadableSentence(l.bio)) continue;
+      const cleanBio = String(l.bio || '').trim();
+      const hasFollowers = Number(l.followers_count || 0) > 0;
+      const hasPosts = Number(l.posts_count || 0) > 0;
+      if (!cleanBio && !hasFollowers && !hasPosts && !l.company_brand) continue;
+
+      const roleLabel = l.designation || l.account_type || 'Community Leader';
+      const milestoneParts = [];
+      if (Number(l.followers_count || 0) > 0) milestoneParts.push(`${l.followers_count} Followers`);
+      if (Number(l.posts_count || 0) > 0) milestoneParts.push(`${l.posts_count} Posts`);
+      if (l.experience) milestoneParts.push(`${l.experience} Exp`);
+
+      const achievementSummary =
+        cleanBio ||
+        `Leading growth at ${l.company_brand || 'Fortaa'} with active community mentorship${
+          l.location ? ` in ${l.location}` : ''
+        }.`;
+
       stories.push({
-        id: `bio-${l.id}`,
-        quote: String(l.bio).trim(),
+        id: `ach-${l.id}`,
+        leaderId: l.id,
         author: l.name,
-        role: l.designation || l.company_brand || l.account_type || 'Community Member',
+        role: roleLabel,
+        companyBrand: l.company_brand || 'Fortaa Network',
+        location: l.location || '',
+        achievement: achievementSummary,
+        highlightMetric: milestoneParts.join(' · ') || 'Active Fortaa Leader',
+        followersCount: Number(l.followers_count || 0),
+        postsCount: Number(l.posts_count || 0),
         avatarUrl: await sanitizePublicMediaUrl(l.avatar_url),
       });
     }
+
+    const blogs = await Promise.all(
+      (blogsRes.rows || []).map(async (b) => ({
+        ...b,
+        cover_image: await sanitizePublicMediaUrl(b.cover_image),
+      }))
+    );
 
     return res.status(200).json({
       success: true,
@@ -2045,6 +2204,7 @@ async function getLandingOverview(req, res) {
       services,
       stories,
       events: eventsRes.rows || [],
+      blogs,
     });
   } catch (error) {
     console.error('getLandingOverview error:', error);
@@ -2055,6 +2215,7 @@ async function getLandingOverview(req, res) {
 module.exports = {
   getDashboardOverview,
   getLandingOverview,
+  getPublicBlogs,
   getPosts,
   createPost,
   votePoll,

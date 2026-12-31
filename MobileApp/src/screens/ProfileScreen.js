@@ -36,7 +36,15 @@ import {
   likePostApi,
   deletePostApi,
   updatePostApi,
+  addUserExperienceApi,
+  updateUserExperienceApi,
+  deleteUserExperienceApi,
 } from '../services/api';
+import {
+  MONTH_OPTIONS,
+  EMPLOYMENT_TYPES,
+  formatExperienceDateRange,
+} from '../utils/experience';
 
 const { width } = Dimensions.get('window');
 
@@ -280,6 +288,119 @@ export default function ProfileScreen({
   const [editTags, setEditTags] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
 
+  // LinkedIn-style Experience state
+  const EMPTY_EXP = {
+    title: '',
+    company_name: '',
+    employment_type: '',
+    location: '',
+    start_month: null,
+    start_year: String(new Date().getFullYear()),
+    end_month: null,
+    end_year: '',
+    is_current: false,
+    description: '',
+  };
+  const [workExperiences, setWorkExperiences] = useState([]);
+  const [expModalVisible, setExpModalVisible] = useState(false);
+  const [editingExpId, setEditingExpId] = useState(null);
+  const [savingExp, setSavingExp] = useState(false);
+  const [expForm, setExpForm] = useState(EMPTY_EXP);
+
+  const openAddExperience = () => {
+    setEditingExpId(null);
+    setExpForm({
+      ...EMPTY_EXP,
+      title: workExperiences.length === 0 ? (profileUser?.designation || '') : '',
+      company_name: workExperiences.length === 0 ? (profileUser?.company_brand || profileUser?.business_name || '') : '',
+    });
+    setExpModalVisible(true);
+  };
+
+  const openEditExperience = (exp) => {
+    setEditingExpId(exp.id);
+    setExpForm({
+      title: exp.title || '',
+      company_name: exp.company_name || '',
+      employment_type: exp.employment_type || '',
+      location: exp.location || '',
+      start_month: exp.start_month ? Number(exp.start_month) : null,
+      start_year: exp.start_year ? String(exp.start_year) : String(new Date().getFullYear()),
+      end_month: exp.end_month ? Number(exp.end_month) : null,
+      end_year: exp.end_year ? String(exp.end_year) : '',
+      is_current: Boolean(exp.is_current),
+      description: exp.description || '',
+    });
+    setExpModalVisible(true);
+  };
+
+  const handleSaveExperience = async () => {
+    const uid = user?.id || user?._id || profileUser?.id;
+    if (!uid) return;
+    if (!expForm.title.trim() || !expForm.company_name.trim()) {
+      Alert.alert('Required', 'Please enter Role / Title and Company Name.');
+      return;
+    }
+    const startYearNum = parseInt(expForm.start_year, 10);
+    if (!startYearNum || isNaN(startYearNum) || startYearNum < 1950 || startYearNum > new Date().getFullYear() + 1) {
+      Alert.alert('Invalid Start Year', 'Please enter a valid 4-digit start year (e.g. 2022).');
+      return;
+    }
+    const endYearNum = !expForm.is_current && expForm.end_year.trim() ? parseInt(expForm.end_year, 10) : null;
+    if (endYearNum && endYearNum < startYearNum) {
+      Alert.alert('Invalid End Year', 'End year cannot be earlier than start year.');
+      return;
+    }
+
+    setSavingExp(true);
+    try {
+      const payload = {
+        title: expForm.title.trim(),
+        company_name: expForm.company_name.trim(),
+        employment_type: expForm.employment_type.trim(),
+        location: expForm.location.trim(),
+        start_month: expForm.start_month || null,
+        start_year: startYearNum,
+        end_month: expForm.is_current ? null : (expForm.end_month || null),
+        end_year: expForm.is_current ? null : endYearNum,
+        is_current: Boolean(expForm.is_current),
+        description: expForm.description.trim(),
+      };
+      const updated = editingExpId
+        ? await updateUserExperienceApi(uid, editingExpId, payload, user?.token)
+        : await addUserExperienceApi(uid, payload, user?.token);
+      setWorkExperiences(updated);
+      setExpModalVisible(false);
+    } catch (err) {
+      Alert.alert('Error', err.message || 'Could not save experience.');
+    } finally {
+      setSavingExp(false);
+    }
+  };
+
+  const handleDeleteExperience = (expId) => {
+    const uid = user?.id || user?._id || profileUser?.id;
+    if (!uid || !expId) return;
+    const performDelete = async () => {
+      try {
+        const updated = await deleteUserExperienceApi(uid, expId, user?.token);
+        setWorkExperiences(updated);
+      } catch (err) {
+        Alert.alert('Error', err.message || 'Could not delete experience.');
+      }
+    };
+    if (Platform.OS === 'web') {
+      if (window.confirm('Remove this company experience from your profile?')) {
+        performDelete();
+      }
+      return;
+    }
+    Alert.alert('Remove Experience', 'Delete this company experience from your profile?', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: performDelete },
+    ]);
+  };
+
   const scrollViewRef = useRef(null);
   const [postsSectionY, setPostsSectionY] = useState(0);
 
@@ -300,7 +421,12 @@ export default function ProfileScreen({
           fetchNetworkTeamApi(currentUid),
         ]);
 
-      if (profile) setProfileUser((prev) => ({ ...prev, ...profile }));
+      if (profile) {
+        setProfileUser((prev) => ({ ...prev, ...profile }));
+        if (Array.isArray(profile.work_experiences)) {
+          setWorkExperiences(profile.work_experiences);
+        }
+      }
       if (fetchedStats) setStats(fetchedStats);
 
       // Filter strictly to current user's posts only
@@ -920,6 +1046,83 @@ export default function ProfileScreen({
               </View>
             </>
           ) : null}
+        </View>
+
+        {/* 5b. LinkedIn-Style Experience Section (Current & Previous Companies) */}
+        <View style={styles.aboutCard}>
+          <View style={styles.aboutHeaderRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.aboutHeading}>Experience</Text>
+              <Text style={styles.expSubHeading}>Current &amp; previous companies (optional)</Text>
+            </View>
+            <TouchableOpacity style={styles.expAddBtn} onPress={openAddExperience} activeOpacity={0.8}>
+              <Feather name="plus" size={14} color="#5321E8" />
+              <Text style={styles.expAddBtnText}>Add</Text>
+            </TouchableOpacity>
+          </View>
+
+          {workExperiences.length > 0 ? (
+            <View style={styles.expListWrap}>
+              {workExperiences.map((exp, idx) => {
+                const durationLine = formatExperienceDateRange(exp);
+                const isLast = idx === workExperiences.length - 1;
+                return (
+                  <View key={exp.id} style={[styles.expRowCard, !isLast && styles.expRowDivider]}>
+                    <View style={styles.expIconBadge}>
+                      <Feather name="briefcase" size={17} color="#5321E8" />
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <View style={styles.expRowHeader}>
+                        <View style={{ flex: 1, paddingRight: 6 }}>
+                          <View style={styles.expTitleLine}>
+                            <Text style={styles.expRoleTitle}>{exp.title}</Text>
+                            {exp.is_current ? (
+                              <View style={styles.expCurrentBadge}>
+                                <Text style={styles.expCurrentText}>Current</Text>
+                              </View>
+                            ) : null}
+                          </View>
+                          <Text style={styles.expCompanyName}>
+                            {exp.company_name}
+                            {exp.employment_type ? ` · ${exp.employment_type}` : ''}
+                          </Text>
+                        </View>
+                        <View style={styles.expActionIcons}>
+                          <TouchableOpacity
+                            style={styles.expMiniActionBtn}
+                            onPress={() => openEditExperience(exp)}
+                          >
+                            <Feather name="edit-2" size={13} color="#475569" />
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={styles.expMiniActionBtn}
+                            onPress={() => handleDeleteExperience(exp.id)}
+                          >
+                            <Feather name="trash-2" size={13} color="#DC2626" />
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                      {(durationLine || exp.location) ? (
+                        <Text style={styles.expMetaText}>
+                          {[durationLine, exp.location].filter(Boolean).join(' • ')}
+                        </Text>
+                      ) : null}
+                      {exp.description ? (
+                        <Text style={styles.expDescText}>{exp.description}</Text>
+                      ) : null}
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          ) : (
+            <TouchableOpacity style={styles.expEmptyBox} onPress={openAddExperience} activeOpacity={0.8}>
+              <Text style={styles.expEmptyText}>
+                Add your past &amp; current companies so leaders can see your journey.
+              </Text>
+              <Text style={styles.expEmptyCta}>+ Add Company Experience</Text>
+            </TouchableOpacity>
+          )}
         </View>
 
         {/* 6. Dynamic Content Section with Tabs */}
@@ -1696,6 +1899,218 @@ export default function ProfileScreen({
         onClose={() => setEditModalOpen(false)}
         onSaved={handleProfileUpdated}
       />
+
+      {/* Add / Edit Company Experience Modal */}
+      <Modal
+        visible={expModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setExpModalVisible(false)}
+      >
+        <View style={styles.editPostBackdrop}>
+          <View style={[styles.editPostCard, { maxHeight: '88%' }]}>
+            <View style={styles.editPostHeader}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Feather name="briefcase" size={18} color="#5321E8" />
+                <Text style={styles.editPostModalTitle}>
+                  {editingExpId ? 'Edit Experience' : 'Add Experience'}
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setExpModalVisible(false)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Feather name="x" size={20} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: 460 }}>
+              <Text style={styles.editInputLabel}>Role / Title *</Text>
+              <TextInput
+                style={styles.editTagsInput}
+                placeholder="e.g. Senior Leader, Business Partner"
+                placeholderTextColor="#94A3B8"
+                value={expForm.title}
+                onChangeText={(t) => setExpForm({ ...expForm, title: t })}
+              />
+
+              <Text style={styles.editInputLabel}>Company / Brand Name *</Text>
+              <TextInput
+                style={styles.editTagsInput}
+                placeholder="e.g. Forever Living, Vestige, Own Venture"
+                placeholderTextColor="#94A3B8"
+                value={expForm.company_name}
+                onChangeText={(t) => setExpForm({ ...expForm, company_name: t })}
+              />
+
+              <Text style={styles.editInputLabel}>Work Type (optional)</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={{ marginBottom: 12 }}
+                contentContainerStyle={{ gap: 6 }}
+              >
+                {EMPLOYMENT_TYPES.map((typeName) => {
+                  const active = expForm.employment_type === typeName;
+                  return (
+                    <TouchableOpacity
+                      key={typeName}
+                      style={[styles.expTypeChip, active && styles.expTypeChipActive]}
+                      onPress={() =>
+                        setExpForm({
+                          ...expForm,
+                          employment_type: active ? '' : typeName,
+                        })
+                      }
+                    >
+                      <Text style={[styles.expTypeChipText, active && styles.expTypeChipTextActive]}>
+                        {typeName}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+
+              <Text style={styles.editInputLabel}>Location (optional)</Text>
+              <TextInput
+                style={styles.editTagsInput}
+                placeholder="e.g. Indore, MP"
+                placeholderTextColor="#94A3B8"
+                value={expForm.location}
+                onChangeText={(t) => setExpForm({ ...expForm, location: t })}
+              />
+
+              <TouchableOpacity
+                style={styles.expCheckboxRow}
+                onPress={() =>
+                  setExpForm({
+                    ...expForm,
+                    is_current: !expForm.is_current,
+                    end_month: !expForm.is_current ? null : expForm.end_month,
+                    end_year: !expForm.is_current ? '' : expForm.end_year,
+                  })
+                }
+                activeOpacity={0.8}
+              >
+                <View style={[styles.expCheckboxBox, expForm.is_current && styles.expCheckboxBoxChecked]}>
+                  {expForm.is_current ? <Feather name="check" size={12} color="#FFFFFF" /> : null}
+                </View>
+                <Text style={styles.expCheckboxLabel}>I am currently working in this role</Text>
+              </TouchableOpacity>
+
+              <Text style={styles.editInputLabel}>Start Month (optional)</Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={{ marginBottom: 10 }}
+                contentContainerStyle={{ gap: 6 }}
+              >
+                {MONTH_OPTIONS.map((m) => {
+                  const active = Number(expForm.start_month) === m.value;
+                  return (
+                    <TouchableOpacity
+                      key={`sm-${m.value}`}
+                      style={[styles.expMonthChip, active && styles.expMonthChipActive]}
+                      onPress={() =>
+                        setExpForm({ ...expForm, start_month: active ? null : m.value })
+                      }
+                    >
+                      <Text style={[styles.expMonthText, active && styles.expMonthTextActive]}>
+                        {m.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+
+              <Text style={styles.editInputLabel}>Start Year *</Text>
+              <TextInput
+                style={styles.editTagsInput}
+                placeholder="e.g. 2022"
+                placeholderTextColor="#94A3B8"
+                keyboardType="number-pad"
+                maxLength={4}
+                value={expForm.start_year}
+                onChangeText={(t) => setExpForm({ ...expForm, start_year: t.replace(/\D/g, '') })}
+              />
+
+              {!expForm.is_current && (
+                <>
+                  <Text style={styles.editInputLabel}>End Month (optional)</Text>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    style={{ marginBottom: 10 }}
+                    contentContainerStyle={{ gap: 6 }}
+                  >
+                    {MONTH_OPTIONS.map((m) => {
+                      const active = Number(expForm.end_month) === m.value;
+                      return (
+                        <TouchableOpacity
+                          key={`em-${m.value}`}
+                          style={[styles.expMonthChip, active && styles.expMonthChipActive]}
+                          onPress={() =>
+                            setExpForm({ ...expForm, end_month: active ? null : m.value })
+                          }
+                        >
+                          <Text style={[styles.expMonthText, active && styles.expMonthTextActive]}>
+                            {m.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+
+                  <Text style={styles.editInputLabel}>End Year</Text>
+                  <TextInput
+                    style={styles.editTagsInput}
+                    placeholder="e.g. 2024"
+                    placeholderTextColor="#94A3B8"
+                    keyboardType="number-pad"
+                    maxLength={4}
+                    value={expForm.end_year}
+                    onChangeText={(t) => setExpForm({ ...expForm, end_year: t.replace(/\D/g, '') })}
+                  />
+                </>
+              )}
+
+              <Text style={styles.editInputLabel}>Highlights / Achievements (optional)</Text>
+              <TextInput
+                style={[styles.editPostInput, { minHeight: 80 }]}
+                placeholder="Share team milestones, awards, or key responsibilities..."
+                placeholderTextColor="#94A3B8"
+                multiline
+                maxLength={600}
+                value={expForm.description}
+                onChangeText={(t) => setExpForm({ ...expForm, description: t })}
+                textAlignVertical="top"
+              />
+            </ScrollView>
+
+            <View style={styles.editPostActions}>
+              <TouchableOpacity
+                style={styles.editCancelBtn}
+                onPress={() => setExpModalVisible(false)}
+                disabled={savingExp}
+              >
+                <Text style={styles.editCancelText}>Cancel</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.editSaveBtn}
+                onPress={handleSaveExperience}
+                disabled={savingExp}
+              >
+                {savingExp ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" />
+                ) : (
+                  <Text style={styles.editSaveText}>Save Experience</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -2410,4 +2825,100 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   editSaveText: { fontSize: 13, fontWeight: '700', color: '#FFFFFF' },
+
+  /* LinkedIn-style Experience Section */
+  expSubHeading: { fontSize: 11.5, color: '#64748B', marginTop: 1 },
+  expAddBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: '#F5F3FF',
+    borderWidth: 1,
+    borderColor: '#DDD6FE',
+  },
+  expAddBtnText: { fontSize: 12, fontWeight: '700', color: '#5321E8' },
+  expListWrap: { gap: 10, marginTop: 4 },
+  expRowCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingBottom: 10 },
+  expRowDivider: { borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
+  expIconBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    backgroundColor: '#F3EEFE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  expRowHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
+  expTitleLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
+  expRoleTitle: { fontSize: 13.5, fontWeight: '700', color: '#1E1B4B' },
+  expCurrentBadge: {
+    backgroundColor: '#DCFCE7',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 10,
+  },
+  expCurrentText: { fontSize: 10, fontWeight: '700', color: '#15803D' },
+  expCompanyName: { fontSize: 12.5, fontWeight: '600', color: '#5321E8', marginTop: 1 },
+  expMetaText: { fontSize: 11.5, color: '#64748B', marginTop: 3 },
+  expDescText: { fontSize: 12, color: '#334155', lineHeight: 17, marginTop: 4 },
+  expActionIcons: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  expMiniActionBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  expEmptyBox: {
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: '#DDD6FE',
+    backgroundColor: '#FAF8FF',
+    borderRadius: 12,
+    padding: 12,
+    gap: 6,
+  },
+  expEmptyText: { fontSize: 12, color: '#475569', lineHeight: 17 },
+  expEmptyCta: { fontSize: 12.5, fontWeight: '700', color: '#5321E8' },
+  expTypeChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 14,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  expTypeChipActive: { backgroundColor: '#EDE9FE', borderColor: '#5321E8' },
+  expTypeChipText: { fontSize: 11.5, fontWeight: '600', color: '#475569' },
+  expTypeChipTextActive: { color: '#5321E8', fontWeight: '700' },
+  expCheckboxRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
+  expCheckboxBox: {
+    width: 18,
+    height: 18,
+    borderRadius: 5,
+    borderWidth: 1.5,
+    borderColor: '#94A3B8',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFFFF',
+  },
+  expCheckboxBoxChecked: { backgroundColor: '#5321E8', borderColor: '#5321E8' },
+  expCheckboxLabel: { fontSize: 12.5, fontWeight: '600', color: '#1E293B' },
+  expMonthChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  expMonthChipActive: { backgroundColor: '#5321E8', borderColor: '#5321E8' },
+  expMonthText: { fontSize: 11.5, fontWeight: '600', color: '#475569' },
+  expMonthTextActive: { color: '#FFFFFF', fontWeight: '700' },
 });

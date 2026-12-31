@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { FaRegThumbsUp, FaThumbsUp, FaRegComment, FaVolumeMute, FaVolumeUp } from 'react-icons/fa';
 import { RiShareForwardLine } from 'react-icons/ri';
-import { FiImage, FiVideo, FiBarChart2, FiGift } from 'react-icons/fi';
+import { FiImage, FiVideo, FiBarChart2, FiGift, FiSend, FiGlobe, FiEdit3, FiX, FiMaximize2 } from 'react-icons/fi';
 import './UserDashboard.css';
 import UserHeader from '../../components/layout/UserHeader';
 import UserSidebar from '../../components/layout/UserSidebar';
@@ -998,6 +998,7 @@ export default function UserDashboard() {
   const [opportunitiesList, setOpportunitiesList] = useState([]);
 
   const [isCreatePostModalOpen, setIsCreatePostModalOpen] = useState(false);
+  const [isPostPreviewModalOpen, setIsPostPreviewModalOpen] = useState(false);
   const [isInviteTeamModalOpen, setIsInviteTeamModalOpen] = useState(false);
   const [heartAnimPostIds, setHeartAnimPostIds] = useState({});
   const lastTapTimes = useRef({});
@@ -1408,6 +1409,7 @@ export default function UserDashboard() {
       setPollQuestion('');
       setPollOptions(['', '']);
       setIsCreatePostModalOpen(false);
+      setIsPostPreviewModalOpen(false);
       setStats((prev) => ({
         ...prev,
         totalPosts: (Number(prev.totalPosts) || 0) + 1,
@@ -1426,6 +1428,155 @@ export default function UserDashboard() {
     } finally {
       setSubmittingPost(false);
     }
+  };
+
+  const firstName = (profile?.name || '').trim().split(/\s+/)[0] || '';
+  const hasComposerContent = Boolean(postText.trim() || postImageFile || postVideoFile || showPollCreator);
+
+  const renderComposerAttachments = (variant = 'desktop') => {
+    const isMobile = variant === 'mobile';
+    return (
+      <>
+        {showPollCreator && (
+          <div className={`ud-cp-poll-box ${isMobile ? 'is-mobile' : ''}`}>
+            <div className="ud-cp-poll-head">
+              <span className="ud-cp-poll-badge">
+                <FiBarChart2 size={14} /> Create a Poll
+              </span>
+              <button
+                type="button"
+                className="ud-cp-poll-close"
+                onClick={() => {
+                  setShowPollCreator(false);
+                  setPollQuestion('');
+                  setPollOptions(['', '']);
+                }}
+                title="Cancel poll"
+              >
+                <FiX size={13} />
+              </button>
+            </div>
+            <input
+              type="text"
+              className="ud-cp-poll-q-input"
+              placeholder="Ask a question..."
+              value={pollQuestion}
+              onChange={(e) => setPollQuestion(e.target.value)}
+            />
+            <div className="ud-cp-poll-opts">
+              {pollOptions.map((opt, oIdx) => (
+                <div key={oIdx} className="ud-cp-poll-opt-row">
+                  <span className="ud-cp-poll-opt-num">{oIdx + 1}.</span>
+                  <input
+                    type="text"
+                    className="ud-cp-poll-opt-input"
+                    placeholder={`Option ${oIdx + 1}`}
+                    value={opt}
+                    onChange={(e) => {
+                      const newOpts = [...pollOptions];
+                      newOpts[oIdx] = e.target.value;
+                      setPollOptions(newOpts);
+                    }}
+                  />
+                  {pollOptions.length > 2 && (
+                    <button
+                      type="button"
+                      className="ud-cp-poll-del-opt"
+                      onClick={() => setPollOptions(pollOptions.filter((_, i) => i !== oIdx))}
+                      title="Remove option"
+                    >
+                      <FiX size={13} />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+            {pollOptions.length < 4 && (
+              <button
+                type="button"
+                className="ud-cp-poll-add-btn"
+                onClick={() => setPollOptions([...pollOptions, ''])}
+              >
+                + Add Option
+              </button>
+            )}
+          </div>
+        )}
+
+        {postImagePreview && (
+          <div className={`ud-cp-media-preview ${isMobile ? 'is-mobile' : 'is-desktop'}`}>
+            <div className="ud-cp-media-toolbar">
+              <span className="ud-cp-media-status">
+                <FiImage size={13} /> Photo ready
+              </span>
+              <div className="ud-cp-media-toolbar-actions">
+                <button
+                  type="button"
+                  className="ud-cp-media-expand-btn"
+                  onClick={() => setIsPostPreviewModalOpen(true)}
+                >
+                  <FiMaximize2 size={11} /> Full Preview
+                </button>
+                <button
+                  type="button"
+                  className="ud-cp-media-remove"
+                  aria-label="Remove photo"
+                  onClick={() => {
+                    setPostImageFile(null);
+                    setPostImagePreview(null);
+                  }}
+                >
+                  <FiX size={14} />
+                </button>
+              </div>
+            </div>
+            <img
+              src={postImagePreview}
+              alt="Selected upload preview"
+              className="ud-cp-media-img"
+              onClick={() => setIsPostPreviewModalOpen(true)}
+            />
+          </div>
+        )}
+
+        {postVideoPreview && (
+          <div className={`ud-cp-media-preview is-video ${isMobile ? 'is-mobile' : 'is-desktop'}`}>
+            <div className="ud-cp-media-toolbar">
+              <span className="ud-cp-media-status">
+                <FiVideo size={13} /> Video ready
+              </span>
+              <div className="ud-cp-media-toolbar-actions">
+                <button
+                  type="button"
+                  className="ud-cp-media-expand-btn"
+                  onClick={() => setIsPostPreviewModalOpen(true)}
+                >
+                  <FiMaximize2 size={11} /> Full Preview
+                </button>
+                <button
+                  type="button"
+                  className="ud-cp-media-remove"
+                  aria-label="Remove video"
+                  onClick={() => {
+                    setPostVideoFile(null);
+                    setPostVideoPreview(null);
+                  }}
+                >
+                  <FiX size={14} />
+                </button>
+              </div>
+            </div>
+            <video src={postVideoPreview} controls playsInline className="ud-cp-media-video" />
+          </div>
+        )}
+
+        {postUploadError && (
+          <div role="alert" className={`ud-cp-error-alert ${isMobile ? 'is-mobile' : ''}`}>
+            {postUploadError}
+          </div>
+        )}
+      </>
+    );
   };
 
   // Vote on an Interactive Poll in Feed
@@ -1664,13 +1815,16 @@ export default function UserDashboard() {
               {/* Create a Post Box */}
               <div className="ud-create-post-card">
                 <div className="ud-cp-header">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#232356" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="ud-cp-title-icon">
-                      <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                      <circle cx="12" cy="7" r="4" />
-                    </svg>
+                  <div className="ud-cp-title-wrap">
+                    <span className="ud-cp-title-badge">
+                      <FiEdit3 size={14} />
+                    </span>
                     <span className="ud-cp-title">Create a Post</span>
                   </div>
+                  <span className="ud-cp-audience-pill">
+                    <FiGlobe size={12} />
+                    <span>Anyone</span>
+                  </span>
                 </div>
                 <div className="ud-cp-input-row">
                   <img src={profile.avatarUrl || userAvatarImg} alt="" className="ud-cp-avatar" />
@@ -1678,163 +1832,17 @@ export default function UserDashboard() {
                     ref={postInputRef}
                     className="ud-cp-textarea"
                     rows={2}
-                    placeholder={showPollCreator ? "Add a description or note with your poll..." : "Share your thoughts, business opportunity or updates..."}
+                    placeholder={
+                      showPollCreator
+                        ? 'Add context or a note with your poll...'
+                        : `What's on your mind${firstName ? `, ${firstName}` : ''}? Share updates, wins or opportunities...`
+                    }
                     value={postText}
                     onChange={(e) => setPostText(e.target.value)}
                   />
                 </div>
 
-                {/* Poll Creator Box */}
-                {showPollCreator && (
-                  <div className="ud-cp-poll-box">
-                    <div className="ud-cp-poll-head">
-                      <span className="ud-cp-poll-badge">📊 Create a Poll</span>
-                      <button
-                        type="button"
-                        className="ud-cp-poll-close"
-                        onClick={() => {
-                          setShowPollCreator(false);
-                          setPollQuestion('');
-                          setPollOptions(['', '']);
-                        }}
-                        title="Cancel poll"
-                      >
-                        ✕
-                      </button>
-                    </div>
-                    <input
-                      type="text"
-                      className="ud-cp-poll-q-input"
-                      placeholder="Ask a question..."
-                      value={pollQuestion}
-                      onChange={(e) => setPollQuestion(e.target.value)}
-                    />
-                    <div className="ud-cp-poll-opts">
-                      {pollOptions.map((opt, oIdx) => (
-                        <div key={oIdx} className="ud-cp-poll-opt-row">
-                          <span className="ud-cp-poll-opt-num">{oIdx + 1}.</span>
-                          <input
-                            type="text"
-                            className="ud-cp-poll-opt-input"
-                            placeholder={`Option ${oIdx + 1}`}
-                            value={opt}
-                            onChange={(e) => {
-                              const newOpts = [...pollOptions];
-                              newOpts[oIdx] = e.target.value;
-                              setPollOptions(newOpts);
-                            }}
-                          />
-                          {pollOptions.length > 2 && (
-                            <button
-                              type="button"
-                              className="ud-cp-poll-del-opt"
-                              onClick={() => {
-                                setPollOptions(pollOptions.filter((_, i) => i !== oIdx));
-                              }}
-                              title="Remove option"
-                            >
-                              ✕
-                            </button>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                    {pollOptions.length < 4 && (
-                      <button
-                        type="button"
-                        className="ud-cp-poll-add-btn"
-                        onClick={() => setPollOptions([...pollOptions, ''])}
-                      >
-                        + Add Option
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                {/* Photo Preview if attached */}
-                {postImagePreview && (
-                  <div style={{ position: 'relative', margin: '8px 0 8px 50px', borderRadius: '8px', overflow: 'hidden' }}>
-                    <img
-                      src={postImagePreview}
-                      alt="Preview"
-                      style={{ width: '100%', maxHeight: '180px', objectFit: 'cover', borderRadius: '8px' }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPostImageFile(null);
-                        setPostImagePreview(null);
-                      }}
-                      style={{
-                        position: 'absolute',
-                        top: '6px',
-                        right: '6px',
-                        background: 'rgba(0,0,0,0.6)',
-                        color: '#fff',
-                        border: 'none',
-                        borderRadius: '50%',
-                        width: '24px',
-                        height: '24px',
-                        cursor: 'pointer',
-                        fontSize: '12px',
-                      }}
-                    >
-                      ✕
-                    </button>
-                  </div>
-                )}
-
-                {/* Video Preview if attached */}
-                {postVideoPreview && (
-                  <div style={{ position: 'relative', margin: '8px 0 8px 50px', borderRadius: '8px', overflow: 'hidden', background: '#000' }}>
-                    <video
-                      src={postVideoPreview}
-                      controls
-                      playsInline
-                      style={{ width: '100%', maxHeight: '200px', display: 'block', borderRadius: '8px' }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPostVideoFile(null);
-                        setPostVideoPreview(null);
-                      }}
-                      style={{
-                        position: 'absolute',
-                        top: '6px',
-                        right: '6px',
-                        background: 'rgba(0,0,0,0.7)',
-                        color: '#fff',
-                        border: 'none',
-                        borderRadius: '50%',
-                        width: '24px',
-                        height: '24px',
-                        cursor: 'pointer',
-                        fontSize: '12px',
-                      }}
-                    >
-                      ✕
-                    </button>
-                  </div>
-                )}
-
-                {postUploadError && (
-                  <div
-                    role="alert"
-                    style={{
-                      margin: '8px 0 4px 50px',
-                      padding: '8px 12px',
-                      borderRadius: '8px',
-                      background: '#FEF2F2',
-                      border: '1px solid #FECACA',
-                      color: '#B91C1C',
-                      fontSize: '12.5px',
-                      fontWeight: 600,
-                    }}
-                  >
-                    {postUploadError}
-                  </div>
-                )}
+                {renderComposerAttachments('desktop')}
 
                 <div className="ud-cp-actions-row">
                   <div className="ud-cp-tags">
@@ -1843,30 +1851,40 @@ export default function UserDashboard() {
                       className={`ud-cp-tag ud-cp-tag-photo ${postImagePreview ? 'active' : ''}`}
                       onClick={() => photoInputRef.current?.click()}
                     >
-                      📷 Photo
+                      <span className="ud-cp-tag-icon">
+                        <FiImage size={13} />
+                      </span>
+                      <span>Photo</span>
                     </button>
                     <button
                       type="button"
                       className={`ud-cp-tag ud-cp-tag-video ${postVideoPreview ? 'active' : ''}`}
                       onClick={() => videoInputRef.current?.click()}
                     >
-                      🎥 Video
+                      <span className="ud-cp-tag-icon">
+                        <FiVideo size={13} />
+                      </span>
+                      <span>Video</span>
                     </button>
                     <button
                       type="button"
                       className={`ud-cp-tag ud-cp-tag-poll ${showPollCreator ? 'active' : ''}`}
                       onClick={() => setShowPollCreator(!showPollCreator)}
                     >
-                      📊 Poll
+                      <span className="ud-cp-tag-icon">
+                        <FiBarChart2 size={13} />
+                      </span>
+                      <span>Poll</span>
                     </button>
                   </div>
                   <button
                     type="button"
                     className="ud-cp-btn-post"
                     onClick={handleCreatePost}
-                    disabled={submittingPost}
+                    disabled={submittingPost || !hasComposerContent}
                   >
-                    {submittingPost ? 'Posting...' : 'Post'}
+                    <FiSend size={13} />
+                    <span>{submittingPost ? 'Posting...' : 'Post'}</span>
                   </button>
                 </div>
               </div>
@@ -2274,31 +2292,67 @@ export default function UserDashboard() {
             </div>
             <div className="ud-services-list">
               {servicesList.length === 0 ? (
-                <div style={{ padding: '14px 8px', fontSize: 13, color: '#6B7280', textAlign: 'center' }}>
-                  No services listed yet.
+                <div className="ud-services-empty">
+                  <p>No services listed yet. Explore or offer your business services on Fortaa.</p>
                 </div>
-              ) : servicesList.map((srv, idx) => (
-                <div key={srv.id || idx} className="ud-service-item">
-                  <img src={srv.thumb || srv.thumb_url || oppDigitalImg} alt={srv.title} className="ud-service-thumb" />
-                  <div className="ud-service-content">
-                    <h4 className="ud-service-name">{srv.title}</h4>
-                    <p className="ud-service-desc">{srv.desc || srv.description}</p>
-                    <div className="ud-service-meta-row">
-                      {!!srv.location && <span className="ud-service-loc">📍 {srv.location}</span>}
-                      <div className="ud-service-socials">
-                        <span>💬</span>
-                        <span>📷</span>
-                        <span>🌐</span>
+              ) : (
+                servicesList.slice(0, 5).map((srv, idx) => {
+                  const targetUrl =
+                    srv.targetRoute ||
+                    (srv.provider_id && srv.offering_id
+                      ? `/services/offering/${srv.provider_id}/${srv.offering_id}`
+                      : srv.provider_id
+                      ? `/services/provider/${srv.provider_id}`
+                      : '/services');
+                  const fallbackThumb = `https://ui-avatars.com/api/?name=${encodeURIComponent(
+                    srv.provider_name || srv.title || 'S'
+                  )}&background=6D28D9&color=fff&size=120`;
+                  return (
+                    <div
+                      key={srv.id || idx}
+                      className="ud-service-item"
+                      onClick={() => navigate(targetUrl)}
+                      style={{ cursor: 'pointer' }}
+                    >
+                      <img
+                        src={srv.thumb || srv.thumb_url || fallbackThumb}
+                        alt={srv.title}
+                        className="ud-service-thumb"
+                        onError={(e) => {
+                          e.currentTarget.src = fallbackThumb;
+                        }}
+                      />
+                      <div className="ud-service-content">
+                        <h4 className="ud-service-name" title={srv.title}>
+                          {srv.title}
+                        </h4>
+                        <p className="ud-service-desc" title={srv.desc || srv.description}>
+                          {srv.provider_name ? `${srv.provider_name} · ` : ''}
+                          {srv.desc || srv.description || srv.category || 'Business Service'}
+                        </p>
+                        <div className="ud-service-meta-row">
+                          {!!srv.location && <span className="ud-service-loc">📍 {srv.location}</span>}
+                          {!!srv.price && <span className="ud-service-price-chip">{srv.price}</span>}
+                        </div>
                       </div>
+                      <button
+                        type="button"
+                        className="ud-btn-view-details"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          navigate(targetUrl);
+                        }}
+                      >
+                        View →
+                      </button>
                     </div>
-                  </div>
-                  <button className="ud-btn-view-details" onClick={() => navigate('/services')}>
-                    View Details →
-                  </button>
-                </div>
-              ))}
+                  );
+                })
+              )}
             </div>
-            <button className="ud-btn-view-all-wide" onClick={() => navigate('/services')}>View All →</button>
+            <button className="ud-btn-view-all-wide" onClick={() => navigate('/services')}>
+              View All Services →
+            </button>
           </div>
 
           {/* Google AdSense / Sponsored Sidebar Card */}
@@ -2427,193 +2481,80 @@ export default function UserDashboard() {
 
           {/* Create Post Strip - Positioned Below Stories */}
           <div className="ud-mob-create-post-strip">
+            <div className="ud-mob-cp-head">
+              <div className="ud-mob-cp-head-left">
+                <span className="ud-mob-cp-head-badge">
+                  <FiEdit3 size={12} />
+                </span>
+                <span className="ud-mob-cp-head-title">Create Post</span>
+              </div>
+              <span className="ud-mob-cp-audience">
+                <FiGlobe size={11} />
+                <span>Anyone</span>
+              </span>
+            </div>
+
             <div className="ud-mob-cp-top">
               <img src={profile.avatarUrl || userAvatarImg} alt="" className="ud-mob-cp-avatar" />
-              <input
-                type="text"
+              <textarea
+                rows={2}
                 className="ud-mob-cp-input"
-                placeholder="Share your thoughts, success, opportunity or updates.."
+                placeholder={
+                  showPollCreator
+                    ? 'Add a note for your poll...'
+                    : 'Share updates, ideas or opportunities...'
+                }
                 value={postText}
                 onChange={(e) => setPostText(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleCreatePost();
-                }}
               />
             </div>
 
-            {/* Mobile Media Preview if attached */}
-            {postImagePreview && (
-              <div style={{ position: 'relative', margin: '6px 12px 10px', borderRadius: '8px', overflow: 'hidden' }}>
-                <img
-                  src={postImagePreview}
-                  alt="Preview"
-                  style={{ width: '100%', maxHeight: '160px', objectFit: 'cover', borderRadius: '8px', display: 'block' }}
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPostImageFile(null);
-                    setPostImagePreview(null);
-                  }}
-                  style={{
-                    position: 'absolute',
-                    top: '6px',
-                    right: '6px',
-                    background: 'rgba(0,0,0,0.6)',
-                    color: '#fff',
-                    border: 'none',
-                    borderRadius: '50%',
-                    width: '22px',
-                    height: '22px',
-                    cursor: 'pointer',
-                    fontSize: '11px',
-                  }}
-                >
-                  ✕
-                </button>
-              </div>
-            )}
-            {postVideoPreview && (
-              <div style={{ position: 'relative', margin: '6px 12px 10px', borderRadius: '8px', overflow: 'hidden', background: '#000' }}>
-                <video
-                  src={postVideoPreview}
-                  controls
-                  playsInline
-                  style={{ width: '100%', maxHeight: '180px', display: 'block', borderRadius: '8px' }}
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPostVideoFile(null);
-                    setPostVideoPreview(null);
-                  }}
-                  style={{
-                    position: 'absolute',
-                    top: '6px',
-                    right: '6px',
-                    background: 'rgba(0,0,0,0.7)',
-                    color: '#fff',
-                    border: 'none',
-                    borderRadius: '50%',
-                    width: '22px',
-                    height: '22px',
-                    cursor: 'pointer',
-                    fontSize: '11px',
-                  }}
-                >
-                  ✕
-                </button>
-              </div>
-            )}
-
-            {/* Mobile Poll Creator Box */}
-            {showPollCreator && (
-              <div className="ud-cp-poll-box" style={{ margin: '6px 12px 10px' }}>
-                <div className="ud-cp-poll-head">
-                  <span className="ud-cp-poll-badge">📊 Create a Poll</span>
-                  <button
-                    type="button"
-                    className="ud-cp-poll-close"
-                    onClick={() => {
-                      setShowPollCreator(false);
-                      setPollQuestion('');
-                      setPollOptions(['', '']);
-                    }}
-                    title="Cancel poll"
-                  >
-                    ✕
-                  </button>
-                </div>
-                <input
-                  type="text"
-                  className="ud-cp-poll-q-input"
-                  placeholder="Ask a question..."
-                  value={pollQuestion}
-                  onChange={(e) => setPollQuestion(e.target.value)}
-                />
-                <div className="ud-cp-poll-opts">
-                  {pollOptions.map((opt, oIdx) => (
-                    <div key={oIdx} className="ud-cp-poll-opt-row">
-                      <span className="ud-cp-poll-opt-num">{oIdx + 1}.</span>
-                      <input
-                        type="text"
-                        className="ud-cp-poll-opt-input"
-                        placeholder={`Option ${oIdx + 1}`}
-                        value={opt}
-                        onChange={(e) => {
-                          const newOpts = [...pollOptions];
-                          newOpts[oIdx] = e.target.value;
-                          setPollOptions(newOpts);
-                        }}
-                      />
-                      {pollOptions.length > 2 && (
-                        <button
-                          type="button"
-                          className="ud-cp-poll-del-opt"
-                          onClick={() => {
-                            setPollOptions(pollOptions.filter((_, i) => i !== oIdx));
-                          }}
-                          title="Remove option"
-                        >
-                          ✕
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                </div>
-                {pollOptions.length < 4 && (
-                  <button
-                    type="button"
-                    className="ud-cp-poll-add-btn"
-                    onClick={() => setPollOptions([...pollOptions, ''])}
-                  >
-                    + Add Option
-                  </button>
-                )}
-              </div>
-            )}
-
-            {postUploadError && (
-              <div
-                role="alert"
-                style={{
-                  margin: '8px 0 4px',
-                  padding: '8px 10px',
-                  borderRadius: '8px',
-                  background: '#FEF2F2',
-                  border: '1px solid #FECACA',
-                  color: '#B91C1C',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                }}
-              >
-                {postUploadError}
-              </div>
-            )}
+            {renderComposerAttachments('mobile')}
 
             <div className="ud-mob-cp-pills">
-              <button type="button" className={`ud-mob-cp-pill ${postImagePreview ? 'active' : ''}`} onClick={() => photoInputRef.current?.click()}>
-                <FiImage size={14} />
-                <span>Photo</span>
-              </button>
+              <div className="ud-mob-cp-media-group">
+                <button
+                  type="button"
+                  className={`ud-mob-cp-pill ud-mob-cp-pill-photo ${postImagePreview ? 'active' : ''}`}
+                  onClick={() => photoInputRef.current?.click()}
+                >
+                  <span className="ud-mob-cp-pill-icon">
+                    <FiImage size={12} />
+                  </span>
+                  <span>Photo</span>
+                </button>
 
-              <button type="button" className={`ud-mob-cp-pill ${postVideoPreview ? 'active' : ''}`} onClick={() => videoInputRef.current?.click()}>
-                <FiVideo size={14} />
-                <span>Video</span>
-              </button>
+                <button
+                  type="button"
+                  className={`ud-mob-cp-pill ud-mob-cp-pill-video ${postVideoPreview ? 'active' : ''}`}
+                  onClick={() => videoInputRef.current?.click()}
+                >
+                  <span className="ud-mob-cp-pill-icon">
+                    <FiVideo size={12} />
+                  </span>
+                  <span>Video</span>
+                </button>
 
-              <button type="button" className={`ud-mob-cp-pill ${showPollCreator ? 'active' : ''}`} onClick={() => setShowPollCreator(!showPollCreator)}>
-                <FiBarChart2 size={14} />
-                <span>Poll</span>
-              </button>
+                <button
+                  type="button"
+                  className={`ud-mob-cp-pill ud-mob-cp-pill-poll ${showPollCreator ? 'active' : ''}`}
+                  onClick={() => setShowPollCreator(!showPollCreator)}
+                >
+                  <span className="ud-mob-cp-pill-icon">
+                    <FiBarChart2 size={12} />
+                  </span>
+                  <span>Poll</span>
+                </button>
+              </div>
 
               <button
                 type="button"
                 className="ud-mob-cp-post-btn"
                 onClick={handleCreatePost}
-                disabled={submittingPost || (!postText.trim() && !postImageFile && !postVideoFile && !showPollCreator)}
+                disabled={submittingPost || !hasComposerContent}
               >
-                {submittingPost ? '...' : 'Post'}
+                <FiSend size={12} />
+                <span>{submittingPost ? '...' : 'Post'}</span>
               </button>
             </div>
           </div>
@@ -3319,6 +3260,67 @@ export default function UserDashboard() {
                 disabled={submittingPost || (!postText.trim() && !postImageFile && !postVideoFile && !showPollCreator)}
               >
                 {submittingPost ? 'Publishing...' : 'Post'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ───────────────── FULL POST PREVIEW LIGHTBOX MODAL ───────────────── */}
+      {isPostPreviewModalOpen && (
+        <div className="ud-modal-backdrop" onClick={() => setIsPostPreviewModalOpen(false)}>
+          <div className="ud-post-preview-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="ud-cpm-header">
+              <h3 className="ud-cpm-title">Post Preview</h3>
+              <button
+                type="button"
+                className="ud-cpm-close-btn"
+                onClick={() => setIsPostPreviewModalOpen(false)}
+                aria-label="Close preview"
+              >
+                <FiX size={16} />
+              </button>
+            </div>
+
+            <div className="ud-pp-body">
+              <div className="ud-pp-author">
+                <img src={profile.avatarUrl || userAvatarImg} alt={profile.name} className="ud-pp-avatar" />
+                <div>
+                  <div className="ud-pp-name">{profile.name || 'Fortaa Member'}</div>
+                  <div className="ud-pp-meta">{profile.role || 'Leader'} · Preview before posting</div>
+                </div>
+              </div>
+
+              {postText.trim() && <p className="ud-pp-caption">{postText}</p>}
+
+              {postImagePreview && (
+                <div className="ud-pp-media-wrap">
+                  <img src={postImagePreview} alt="Full post preview" className="ud-pp-img" />
+                </div>
+              )}
+
+              {postVideoPreview && (
+                <div className="ud-pp-media-wrap">
+                  <video src={postVideoPreview} controls playsInline className="ud-pp-video" />
+                </div>
+              )}
+            </div>
+
+            <div className="ud-cpm-footer">
+              <button
+                type="button"
+                className="ud-cpm-cancel-btn"
+                onClick={() => setIsPostPreviewModalOpen(false)}
+              >
+                Back to Edit
+              </button>
+              <button
+                type="button"
+                className="ud-cpm-submit-btn"
+                onClick={handleCreatePost}
+                disabled={submittingPost || !hasComposerContent}
+              >
+                {submittingPost ? 'Publishing...' : 'Publish Post'}
               </button>
             </div>
           </div>

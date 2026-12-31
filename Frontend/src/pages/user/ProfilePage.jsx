@@ -10,7 +10,7 @@ import PostComments from '../../components/posts/PostComments';
 import ShareModal from '../../components/posts/ShareModal';
 import { FaRegThumbsUp, FaThumbsUp, FaRegComment } from 'react-icons/fa';
 import { RiShareForwardLine } from 'react-icons/ri';
-import { FiEdit3, FiTrash2, FiUsers, FiFolderPlus, FiCompass, FiUpload } from 'react-icons/fi';
+import { FiEdit3, FiTrash2, FiUsers, FiFolderPlus, FiCompass, FiUpload, FiBriefcase, FiPlus } from 'react-icons/fi';
 
 // User, Follow & Dashboard Services
 import {
@@ -18,7 +18,16 @@ import {
   fetchUserProfile,
   updateUserProfile as apiUpdateUserProfile,
   changeUserPassword,
+  addUserExperience,
+  updateUserExperience,
+  deleteUserExperience,
 } from '../../services/user.service';
+import {
+  MONTH_OPTIONS,
+  EMPLOYMENT_TYPES,
+  getExperienceYearOptions,
+  formatExperienceDateRange,
+} from '../../utils/experience';
 import { uploadSingleImage } from '../../services/upload.service';
 import { fetchPosts, fetchDashboardOverview, likePostApi, updatePostApi, deletePostApi, votePollApi } from '../../services/dashboard.service';
 import {
@@ -126,6 +135,113 @@ export default function ProfilePage() {
   const [isCoverModalOpen, setIsCoverModalOpen] = useState(false);
   const [isShareProfileOpen, setIsShareProfileOpen] = useState(false);
   const [isFullAvatarOpen, setIsFullAvatarOpen] = useState(false);
+
+  // LinkedIn-style Work Experiences (Optional Current & Previous Companies)
+  const EMPTY_EXP_FORM = {
+    title: '',
+    company_name: '',
+    employment_type: '',
+    location: '',
+    start_month: '',
+    start_year: String(new Date().getFullYear()),
+    end_month: '',
+    end_year: '',
+    is_current: false,
+    description: '',
+  };
+  const [workExperiences, setWorkExperiences] = useState([]);
+  const [isExpModalOpen, setIsExpModalOpen] = useState(false);
+  const [editingExpId, setEditingExpId] = useState(null);
+  const [savingExp, setSavingExp] = useState(false);
+  const [expForm, setExpForm] = useState(EMPTY_EXP_FORM);
+  const yearOptions = getExperienceYearOptions();
+
+  const openAddExpModal = () => {
+    setEditingExpId(null);
+    setExpForm({
+      ...EMPTY_EXP_FORM,
+      company_name: workExperiences.length === 0 ? (userProfile.company || '') : '',
+      title: workExperiences.length === 0 ? (userProfile.userRole || '') : '',
+    });
+    setIsExpModalOpen(true);
+  };
+
+  const openEditExpModal = (exp) => {
+    setEditingExpId(exp.id);
+    setExpForm({
+      title: exp.title || '',
+      company_name: exp.company_name || '',
+      employment_type: exp.employment_type || '',
+      location: exp.location || '',
+      start_month: exp.start_month ? String(exp.start_month) : '',
+      start_year: exp.start_year ? String(exp.start_year) : String(new Date().getFullYear()),
+      end_month: exp.end_month ? String(exp.end_month) : '',
+      end_year: exp.end_year ? String(exp.end_year) : '',
+      is_current: Boolean(exp.is_current),
+      description: exp.description || '',
+    });
+    setIsExpModalOpen(true);
+  };
+
+  const handleSaveExperience = async (e) => {
+    e.preventDefault();
+    const uid = currentUserId || storedUser.id || storedUser._id;
+    if (!uid) {
+      toast.error('Please login again to save experience');
+      return;
+    }
+    if (!expForm.title.trim() || !expForm.company_name.trim()) {
+      toast.error('Please enter both Role / Title and Company Name');
+      return;
+    }
+    if (!expForm.start_year) {
+      toast.error('Please select Start Year');
+      return;
+    }
+    if (!expForm.is_current && expForm.end_year && Number(expForm.end_year) < Number(expForm.start_year)) {
+      toast.error('End year cannot be earlier than start year');
+      return;
+    }
+
+    setSavingExp(true);
+    try {
+      const payload = {
+        title: expForm.title.trim(),
+        company_name: expForm.company_name.trim(),
+        employment_type: expForm.employment_type.trim(),
+        location: expForm.location.trim(),
+        start_month: expForm.start_month ? Number(expForm.start_month) : null,
+        start_year: Number(expForm.start_year),
+        end_month: expForm.is_current || !expForm.end_month ? null : Number(expForm.end_month),
+        end_year: expForm.is_current || !expForm.end_year ? null : Number(expForm.end_year),
+        is_current: Boolean(expForm.is_current),
+        description: expForm.description.trim(),
+      };
+      const updatedList = editingExpId
+        ? await updateUserExperience(uid, editingExpId, payload)
+        : await addUserExperience(uid, payload);
+      setWorkExperiences(updatedList);
+      setIsExpModalOpen(false);
+      toast.success(editingExpId ? 'Experience updated!' : 'Experience added to your profile!');
+    } catch (err) {
+      toast.error(err.message || 'Could not save experience');
+    } finally {
+      setSavingExp(false);
+    }
+  };
+
+  const handleDeleteExperience = async (expId) => {
+    const uid = currentUserId || storedUser.id || storedUser._id;
+    if (!uid || !expId) return;
+    if (!window.confirm('Remove this company experience from your profile?')) return;
+    try {
+      const updatedList = await deleteUserExperience(uid, expId);
+      setWorkExperiences(updatedList);
+      toast.success('Experience removed');
+    } catch (err) {
+      toast.error(err.message || 'Failed to delete experience');
+    }
+  };
 
   // Stored user profile state
   const storedUser = JSON.parse(localStorage.getItem('fortaa_user') || '{}');
@@ -374,6 +490,7 @@ export default function ProfilePage() {
         };
         setUserProfile(loadedProfile);
         setFormData(loadedProfile);
+        setWorkExperiences(Array.isArray(dbProfile.work_experiences) ? dbProfile.work_experiences : []);
       }
 
       // 2. Live counts
@@ -1706,6 +1823,95 @@ export default function ProfilePage() {
                     ))}
                   </div>
                 </div>
+              </div>
+
+              {/* 3b. LinkedIn-Style Experience (Current & Previous Companies — Optional) */}
+              <div className="prof-exp-card">
+                <div className="prof-exp-head">
+                  <div>
+                    <h3 className="prof-section-heading">Experience</h3>
+                    <p className="prof-exp-sub">Add your current &amp; previous companies (optional)</p>
+                  </div>
+                  <button
+                    type="button"
+                    className="prof-exp-add-btn"
+                    onClick={openAddExpModal}
+                  >
+                    <FiPlus size={14} />
+                    <span>Add Experience</span>
+                  </button>
+                </div>
+
+                {workExperiences.length > 0 ? (
+                  <div className="prof-exp-timeline">
+                    {workExperiences.map((exp) => {
+                      const durationLine = formatExperienceDateRange(exp);
+                      return (
+                        <div key={exp.id} className="prof-exp-row">
+                          <div className="prof-exp-icon-badge">
+                            <FiBriefcase size={18} />
+                          </div>
+                          <div className="prof-exp-row-body">
+                            <div className="prof-exp-row-top">
+                              <div>
+                                <h4 className="prof-exp-role">
+                                  {exp.title}
+                                  {exp.is_current && (
+                                    <span className="prof-exp-current-badge">Current</span>
+                                  )}
+                                </h4>
+                                <p className="prof-exp-company">
+                                  {exp.company_name}
+                                  {exp.employment_type ? ` · ${exp.employment_type}` : ''}
+                                </p>
+                              </div>
+                              <div className="prof-exp-row-actions">
+                                <button
+                                  type="button"
+                                  className="prof-exp-icon-btn"
+                                  onClick={() => openEditExpModal(exp)}
+                                  title="Edit experience"
+                                >
+                                  <FiEdit3 size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="prof-exp-icon-btn danger"
+                                  onClick={() => handleDeleteExperience(exp.id)}
+                                  title="Delete experience"
+                                >
+                                  <FiTrash2 size={13} />
+                                </button>
+                              </div>
+                            </div>
+                            {(durationLine || exp.location) && (
+                              <p className="prof-exp-meta">
+                                {[durationLine, exp.location].filter(Boolean).join(' • ')}
+                              </p>
+                            )}
+                            {exp.description && (
+                              <p className="prof-exp-desc">{exp.description}</p>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="prof-exp-empty">
+                    <p className="prof-exp-empty-text">
+                      Highlight your past companies, leadership roles &amp; milestones so connections trust your journey.
+                    </p>
+                    <button
+                      type="button"
+                      className="prof-exp-add-btn"
+                      onClick={openAddExpModal}
+                    >
+                      <FiPlus size={14} />
+                      <span>Add Company</span>
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* 4. Tabs Bar */}
@@ -3042,6 +3248,192 @@ export default function ProfilePage() {
               onClick={(e) => e.stopPropagation()}
             />
           </div>
+        </div>
+      )}
+
+      {/* Add / Edit Work Experience Modal */}
+      {isExpModalOpen && (
+        <div className="prof-insta-modal-backdrop" onClick={() => setIsExpModalOpen(false)}>
+          <form
+            className="prof-exp-modal-card"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleSaveExperience}
+          >
+            <div className="prof-exp-modal-header">
+              <h3>{editingExpId ? 'Edit Experience' : 'Add Experience'}</h3>
+              <button
+                type="button"
+                className="prof-insta-modal-close"
+                onClick={() => setIsExpModalOpen(false)}
+                aria-label="Close"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="prof-exp-modal-body">
+              <div className="prof-edit-group">
+                <label className="prof-edit-label">
+                  Role / Title<span className="prof-edit-star">*</span>
+                </label>
+                <input
+                  type="text"
+                  className="prof-edit-input"
+                  placeholder="e.g. Senior Leader, Team Mentor, Franchise Owner"
+                  value={expForm.title}
+                  onChange={(e) => setExpForm({ ...expForm, title: e.target.value })}
+                  required
+                />
+              </div>
+
+              <div className="prof-edit-group">
+                <label className="prof-edit-label">
+                  Company / Brand Name<span className="prof-edit-star">*</span>
+                </label>
+                <input
+                  type="text"
+                  className="prof-edit-input"
+                  placeholder="e.g. Forever Living, Vestige, Own Venture"
+                  value={expForm.company_name}
+                  onChange={(e) => setExpForm({ ...expForm, company_name: e.target.value })}
+                  required
+                />
+              </div>
+
+              <div className="prof-exp-grid-2">
+                <div className="prof-edit-group">
+                  <label className="prof-edit-label">Work Type</label>
+                  <select
+                    className="prof-edit-input"
+                    value={expForm.employment_type}
+                    onChange={(e) => setExpForm({ ...expForm, employment_type: e.target.value })}
+                  >
+                    <option value="">Select type</option>
+                    {EMPLOYMENT_TYPES.map((t) => (
+                      <option key={t} value={t}>{t}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="prof-edit-group">
+                  <label className="prof-edit-label">Location</label>
+                  <input
+                    type="text"
+                    className="prof-edit-input"
+                    placeholder="e.g. Indore, MP"
+                    value={expForm.location}
+                    onChange={(e) => setExpForm({ ...expForm, location: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <label className="prof-exp-checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={expForm.is_current}
+                  onChange={(e) =>
+                    setExpForm({
+                      ...expForm,
+                      is_current: e.target.checked,
+                      end_month: e.target.checked ? '' : expForm.end_month,
+                      end_year: e.target.checked ? '' : expForm.end_year,
+                    })
+                  }
+                />
+                <span>I am currently working in this role</span>
+              </label>
+
+              <div className="prof-exp-grid-2">
+                <div className="prof-edit-group">
+                  <label className="prof-edit-label">Start Month</label>
+                  <select
+                    className="prof-edit-input"
+                    value={expForm.start_month}
+                    onChange={(e) => setExpForm({ ...expForm, start_month: e.target.value })}
+                  >
+                    <option value="">Month</option>
+                    {MONTH_OPTIONS.map((m) => (
+                      <option key={m.value} value={m.value}>{m.label}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="prof-edit-group">
+                  <label className="prof-edit-label">
+                    Start Year<span className="prof-edit-star">*</span>
+                  </label>
+                  <select
+                    className="prof-edit-input"
+                    value={expForm.start_year}
+                    onChange={(e) => setExpForm({ ...expForm, start_year: e.target.value })}
+                    required
+                  >
+                    {yearOptions.map((y) => (
+                      <option key={y} value={y}>{y}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {!expForm.is_current && (
+                <div className="prof-exp-grid-2">
+                  <div className="prof-edit-group">
+                    <label className="prof-edit-label">End Month</label>
+                    <select
+                      className="prof-edit-input"
+                      value={expForm.end_month}
+                      onChange={(e) => setExpForm({ ...expForm, end_month: e.target.value })}
+                    >
+                      <option value="">Month</option>
+                      {MONTH_OPTIONS.map((m) => (
+                        <option key={m.value} value={m.value}>{m.label}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="prof-edit-group">
+                    <label className="prof-edit-label">End Year</label>
+                    <select
+                      className="prof-edit-input"
+                      value={expForm.end_year}
+                      onChange={(e) => setExpForm({ ...expForm, end_year: e.target.value })}
+                    >
+                      <option value="">Year</option>
+                      {yearOptions.map((y) => (
+                        <option key={y} value={y}>{y}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              <div className="prof-edit-group">
+                <label className="prof-edit-label">Highlights / Achievements</label>
+                <textarea
+                  rows={3}
+                  className="prof-edit-textarea"
+                  placeholder="Share team size built, milestones, or key responsibilities..."
+                  maxLength={600}
+                  value={expForm.description}
+                  onChange={(e) => setExpForm({ ...expForm, description: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <div className="prof-exp-modal-footer">
+              <button
+                type="button"
+                className="prof-btn-cancel"
+                onClick={() => setIsExpModalOpen(false)}
+                disabled={savingExp}
+              >
+                Cancel
+              </button>
+              <button type="submit" className="prof-btn-save" disabled={savingExp}>
+                {savingExp ? 'Saving...' : 'Save Experience'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

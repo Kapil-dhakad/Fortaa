@@ -263,6 +263,8 @@ export default function LeadersPage() {
           const followersCount = typeof u.followers_count === 'number' ? u.followers_count : 0;
           const followingCount = typeof u.following_count === 'number' ? u.following_count : 0;
           const postsCount = typeof u.posts_count === 'number' ? u.posts_count : 0;
+          const profileVisitorsCount = Number(u.profile_visitors_count) || 0;
+          const profileViewsCount = Number(u.profile_views_count) || 0;
           const formattedFollowers = followersCount >= 1000 ? `${(followersCount / 1000).toFixed(1)}k` : `${followersCount}`;
           const formattedFollowing = followingCount >= 1000 ? `${(followingCount / 1000).toFixed(1)}k` : `${followingCount}`;
 
@@ -303,6 +305,9 @@ export default function LeadersPage() {
             followers: formattedFollowers,
             followersCount: followersCount,
             following: formattedFollowing,
+            followingCount: followingCount,
+            profileVisitorsCount: profileVisitorsCount,
+            profileViewsCount: profileViewsCount,
             posts: String(postsCount),
             bio: displayBio,
             tags: displayTags,
@@ -314,9 +319,22 @@ export default function LeadersPage() {
           };
         });
 
-        setLeaders(mapped);
-        const sortedTop = [...mapped].sort((a, b) => (b.followersCount || 0) - (a.followersCount || 0));
-        setTopPerforming(sortedTop.slice(0, 6));
+        const compareLeadersByPopularity = (a, b) => {
+          const vDiff = (b.profileVisitorsCount || 0) - (a.profileVisitorsCount || 0);
+          if (vDiff !== 0) return vDiff;
+          const totalA = (a.followersCount || 0) + (a.followingCount || 0);
+          const totalB = (b.followersCount || 0) + (b.followingCount || 0);
+          if (totalB !== totalA) return totalB - totalA;
+          const fDiff = (b.followersCount || 0) - (a.followersCount || 0);
+          if (fDiff !== 0) return fDiff;
+          const fgDiff = (b.followingCount || 0) - (a.followingCount || 0);
+          if (fgDiff !== 0) return fgDiff;
+          return (b.profileViewsCount || 0) - (a.profileViewsCount || 0);
+        };
+
+        const rankedMapped = [...mapped].sort(compareLeadersByPopularity);
+        setLeaders(rankedMapped);
+        setTopPerforming(rankedMapped.slice(0, 6));
       })
       .catch((err) => console.log('fetchLeaders error:', err));
 
@@ -402,7 +420,7 @@ export default function LeadersPage() {
   // Filtered leaders calculation
   const filteredLeaders = useMemo(() => {
     const myId = currentUserId || resolvedUserId || storedUser.id || storedUser._id;
-    return leaders.filter((leader) => {
+    const filtered = leaders.filter((leader) => {
       // Exclude self from leaders directory
       if (myId && (String(leader.id) === String(myId) || String(leader._id) === String(myId))) return false;
       if (storedUser?.email && leader.email && storedUser.email.toLowerCase() === leader.email.toLowerCase()) return false;
@@ -448,7 +466,30 @@ export default function LeadersPage() {
 
       return true;
     });
-  }, [leaders, activeTab, searchQuery, locationFilter, roleFilter, dismissedIds, currentUserId, resolvedUserId, storedUser.id, storedUser._id, storedUser.email]);
+
+    return [...filtered].sort((a, b) => {
+      if (sortOption === 'Highest Followers') {
+        const fDiff = (b.followersCount || 0) - (a.followersCount || 0);
+        if (fDiff !== 0) return fDiff;
+        const totalDiff = ((b.followersCount || 0) + (b.followingCount || 0)) - ((a.followersCount || 0) + (a.followingCount || 0));
+        if (totalDiff !== 0) return totalDiff;
+        return (b.profileVisitorsCount || 0) - (a.profileVisitorsCount || 0);
+      }
+      if (sortOption === 'Newest') {
+        return (Number(b.id) || 0) - (Number(a.id) || 0);
+      }
+      // Default ('Most Viewed'): Unique profile visitors first, then followers + following
+      const vDiff = (b.profileVisitorsCount || 0) - (a.profileVisitorsCount || 0);
+      if (vDiff !== 0) return vDiff;
+      const totalDiff = ((b.followersCount || 0) + (b.followingCount || 0)) - ((a.followersCount || 0) + (a.followingCount || 0));
+      if (totalDiff !== 0) return totalDiff;
+      const fDiff = (b.followersCount || 0) - (a.followersCount || 0);
+      if (fDiff !== 0) return fDiff;
+      const fgDiff = (b.followingCount || 0) - (a.followingCount || 0);
+      if (fgDiff !== 0) return fgDiff;
+      return (b.profileViewsCount || 0) - (a.profileViewsCount || 0);
+    });
+  }, [leaders, activeTab, searchQuery, locationFilter, roleFilter, dismissedIds, sortOption, currentUserId, resolvedUserId, storedUser.id, storedUser._id, storedUser.email]);
 
   // Paginated leaders
   const totalPages = Math.ceil(filteredLeaders.length / itemsPerPage) || 1;

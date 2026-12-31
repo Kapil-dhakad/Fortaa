@@ -7,6 +7,7 @@ import UserMobileBottomNav from '../../components/layout/UserMobileBottomNav';
 import AuthGateModal from '../../components/auth/AuthGateModal';
 import ShareModal from '../../components/posts/ShareModal';
 import { fetchCurrentUser, fetchUserProfile } from '../../services/user.service';
+import { formatExperienceDateRange } from '../../utils/experience';
 import {
   sendFollowRequest,
   unfollowUser,
@@ -91,6 +92,7 @@ const getInitialLeaderState = (targetId, fallbackState = null) => {
       quote: fallbackState.quote || fallbackState.bio || '',
       bio: fallbackState.bio || '',
       experience: fallbackState.experience || '',
+      workExperiences: Array.isArray(fallbackState.work_experiences) ? fallbackState.work_experiences : [],
       specialization: fallbackState.skills || fallbackState.specialization || '',
       language: fallbackState.language || '',
       website: sanitizeWebsite(fallbackState.website || fallbackState.website_social || ''),
@@ -115,6 +117,7 @@ const getInitialLeaderState = (targetId, fallbackState = null) => {
     quote: '',
     bio: '',
     experience: '',
+    workExperiences: [],
     specialization: '',
     language: '',
     website: '',
@@ -302,6 +305,7 @@ export default function LeaderProfilePage() {
               location: fetched.location || (fetched.company_brand ? `${fetched.company_brand}, India` : 'India'),
               bio: fetched.bio || '',
               experience: fetched.experience || '',
+              workExperiences: Array.isArray(fetched.work_experiences) ? fetched.work_experiences : [],
               specialization: fetched.skills || '',
               company: fetched.company_brand || fetched.business_name || 'Fortaa',
               avatar: cleanAv,
@@ -538,6 +542,70 @@ export default function LeaderProfilePage() {
         },
       },
     });
+  };
+
+  const renderLeaderExperienceItems = (isMobileLayout = false) => {
+    const items = Array.isArray(leader.workExperiences) ? leader.workExperiences : [];
+    const itemClass = isMobileLayout ? 'lp-li-exp-item' : 'lp-exp-item';
+    const iconClass = isMobileLayout ? 'lp-li-exp-icon' : 'lp-exp-icon-box';
+    const bodyClass = isMobileLayout ? 'lp-li-exp-body' : 'lp-exp-details';
+    const roleClass = isMobileLayout ? 'lp-li-exp-role' : 'lp-exp-role';
+    const compClass = isMobileLayout ? 'lp-li-exp-company' : 'lp-exp-company';
+    const dateClass = isMobileLayout ? 'lp-li-exp-date' : 'lp-exp-duration';
+    const descClass = isMobileLayout ? 'lp-li-exp-desc' : 'lp-exp-desc';
+
+    if (items.length > 0) {
+      return (
+        <div className="lp-exp-timeline">
+          {items.map((exp) => {
+            const rangeText = formatExperienceDateRange(exp);
+            return (
+              <div key={exp.id} className={itemClass}>
+                <div className={iconClass}>
+                  <FaMedal size={isMobileLayout ? 18 : 20} color="#7C3AED" />
+                </div>
+                <div className={bodyClass}>
+                  <h4 className={roleClass}>
+                    {exp.title}
+                    {exp.is_current && <span className="lp-exp-current-pill">Current</span>}
+                  </h4>
+                  <p className={compClass}>
+                    {exp.company_name}
+                    {exp.employment_type ? ` · ${exp.employment_type}` : ''}
+                  </p>
+                  {(rangeText || exp.location) && (
+                    <span className={dateClass}>
+                      <FaCalendarAlt size={isMobileLayout ? 11 : 12} />{' '}
+                      {[rangeText, exp.location].filter(Boolean).join(' • ')}
+                    </span>
+                  )}
+                  {exp.description && <p className={descClass}>{exp.description}</p>}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      );
+    }
+
+    return (
+      <div className={itemClass}>
+        <div className={iconClass}>
+          <FaMedal size={isMobileLayout ? 20 : 22} color="#7C3AED" />
+        </div>
+        <div className={bodyClass}>
+          <h4 className={roleClass}>{leader.levelTitle || leader.level || leader.role || 'Leader'}</h4>
+          <p className={compClass}>{leader.company || 'Fortaa'}</p>
+          <span className={dateClass}>
+            <FaCalendarAlt size={isMobileLayout ? 11 : 12} /> {leader.joinedDate || 'Active Member'}
+          </span>
+          <p className={descClass}>
+            {leader.experience ||
+              `Active ${leader.level || 'Leader'} committed to team building, network expansion, and business growth.`}
+          </p>
+        </div>
+      </div>
+    );
   };
 
   return (
@@ -825,21 +893,7 @@ export default function LeaderProfilePage() {
                           </div>
 
                           <div className="lp-exp-card-body">
-                            <div className="lp-exp-item">
-                              <div className="lp-exp-icon-box">
-                                <FaMedal size={22} color="#7C3AED" />
-                              </div>
-                              <div className="lp-exp-details">
-                                <h4 className="lp-exp-role">{leader.levelTitle || leader.level || 'Leader'}</h4>
-                                <p className="lp-exp-company">{leader.company || 'Fortaa'}</p>
-                                <span className="lp-exp-duration">
-                                  <FaCalendarAlt size={12} /> {leader.joinedDate || 'Active Member'}
-                                </span>
-                                <p className="lp-exp-desc">
-                                  {leader.experience || `Active ${leader.level || 'Leader'} committed to team building, network expansion, and business growth.`}
-                                </p>
-                              </div>
-                            </div>
+                            {renderLeaderExperienceItems(false)}
                           </div>
                         </div>
 
@@ -1772,21 +1826,7 @@ export default function LeaderProfilePage() {
                 {/* Card 2: Professional Background & Experience */}
                 <div className="lp-li-card">
                   <h3 className="lp-li-card-heading">Experience</h3>
-                  <div className="lp-li-exp-item">
-                    <div className="lp-li-exp-icon">
-                      <FaMedal size={20} color="#7C3AED" />
-                    </div>
-                    <div className="lp-li-exp-body">
-                      <h4 className="lp-li-exp-role">{leader.levelTitle || leader.role || 'Business Leader'}</h4>
-                      <p className="lp-li-exp-company">{leader.company || 'Fortaa'}</p>
-                      <span className="lp-li-exp-date">
-                        <FaCalendarAlt size={11} /> {leader.joinedDate || 'Active Leader'}
-                      </span>
-                      <p className="lp-li-exp-desc">
-                        {leader.experience || `Actively growing business networks, mentoring leaders, and driving growth.`}
-                      </p>
-                    </div>
-                  </div>
+                  {renderLeaderExperienceItems(true)}
                 </div>
 
                 {/* Card 3: Skills */}

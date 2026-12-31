@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   StyleSheet,
   Text,
@@ -36,6 +36,8 @@ export default function UserHeader({
   messageCount = 0,
 }) {
   const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const searchInputRef = useRef(null);
   const [leadersList, setLeadersList] = useState([]);
   const [unreadNotifCount, setUnreadNotifCount] = useState(notificationCount || 0);
   const [unreadMsgCount, setUnreadMsgCount] = useState(messageCount || 0);
@@ -102,8 +104,26 @@ export default function UserHeader({
             </View>
           </View>
 
-          {/* Right Action Icons: Bell, Message, Avatar */}
+          {/* Right Action Icons: Search, Bell, Message, Avatar */}
           <View style={styles.rightActions}>
+            <TouchableOpacity
+              style={styles.iconBtn}
+              onPress={() => {
+                if (mobileSearchOpen) {
+                  setMobileSearchOpen(false);
+                  if (onSearchChange) onSearchChange('');
+                } else {
+                  setMobileSearchOpen(true);
+                  setTimeout(() => {
+                    searchInputRef.current?.focus();
+                  }, 60);
+                }
+              }}
+              activeOpacity={0.7}
+              accessibilityLabel={mobileSearchOpen ? 'Close search' : 'Open search'}
+            >
+              <Feather name={mobileSearchOpen ? 'x' : 'search'} size={19} color="#FFFFFF" />
+            </TouchableOpacity>
             <TouchableOpacity
               style={styles.iconBtn}
               onPress={() => {
@@ -160,25 +180,33 @@ export default function UserHeader({
           </View>
         </View>
 
-        {/* Global Search Bar */}
-        <View style={styles.searchContainer}>
-          <Feather name="search" size={17} color="#64748B" style={styles.searchIcon} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search people, posts, companies, products, opportunities..."
-            placeholderTextColor="#94A3B8"
-            value={searchQuery}
-            onChangeText={onSearchChange}
-          />
-          {searchQuery ? (
-            <TouchableOpacity onPress={() => onSearchChange && onSearchChange('')}>
-              <Feather name="x" size={15} color="#94A3B8" />
+        {/* Expandable Global Search Bar */}
+        {mobileSearchOpen && (
+          <View style={[styles.searchContainer, { marginTop: 10 }]}>
+            <Feather name="search" size={17} color="#64748B" style={styles.searchIcon} />
+            <TextInput
+              ref={searchInputRef}
+              style={styles.searchInput}
+              placeholder="Search people, posts, companies, products, opportunities..."
+              placeholderTextColor="#94A3B8"
+              value={searchQuery}
+              onChangeText={onSearchChange}
+              returnKeyType="search"
+            />
+            <TouchableOpacity
+              onPress={() => {
+                if (onSearchChange) onSearchChange('');
+                setMobileSearchOpen(false);
+              }}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Feather name="x" size={16} color="#64748B" />
             </TouchableOpacity>
-          ) : null}
-        </View>
+          </View>
+        )}
 
         {/* Search Results Dropdown (Matching User's Screenshot 2) */}
-        {searchQuery.trim().length > 0 && (
+        {mobileSearchOpen && searchQuery.trim().length > 0 && (
           <View style={styles.searchDropdownCard}>
             {searchResults.length > 0 ? (
               <>
@@ -194,6 +222,7 @@ export default function UserHeader({
                     key={person.id}
                     style={styles.searchDropdownItem}
                     onPress={() => {
+                      setMobileSearchOpen(false);
                       if (onSearchChange) onSearchChange('');
                       if (onSelectLeader) onSelectLeader(person);
                     }}
@@ -226,6 +255,7 @@ export default function UserHeader({
                 <TouchableOpacity
                   style={styles.searchDropdownFooter}
                   onPress={() => {
+                    setMobileSearchOpen(false);
                     if (onViewAllLeaders) onViewAllLeaders(searchQuery);
                     if (onSearchChange) onSearchChange('');
                   }}
@@ -347,13 +377,13 @@ const styles = StyleSheet.create({
   gradientBg: {
     paddingTop: safeHeaderTopPadding,
     paddingHorizontal: 14,
-    paddingBottom: 12,
+    paddingBottom: 11,
   },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 10,
+    marginBottom: 0,
   },
   brandPill: {
     flexDirection: 'row',

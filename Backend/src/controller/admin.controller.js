@@ -1876,6 +1876,188 @@ async function updateAdminServiceProviderStatus(req, res) {
   }
 }
 
+async function ensureBlogsTable() {
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS blogs (
+      id SERIAL PRIMARY KEY,
+      title VARCHAR(220) NOT NULL,
+      slug VARCHAR(260) UNIQUE NOT NULL,
+      category VARCHAR(80) DEFAULT 'Business Growth',
+      summary TEXT DEFAULT '',
+      content TEXT NOT NULL,
+      cover_image TEXT,
+      author_name VARCHAR(120) DEFAULT 'Fortaa Editorial',
+      read_time VARCHAR(40) DEFAULT '4 min read',
+      status VARCHAR(30) DEFAULT 'published',
+      is_featured BOOLEAN DEFAULT false,
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+}
+
+function slugifyBlogTitle(title) {
+  const base = String(title || 'fortaa-blog')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 120);
+  return `${base || 'blog'}-${Date.now().toString(36)}`;
+}
+
+async function getAdminBlogs(req, res) {
+  try {
+    if (!db.isDBConnected()) {
+      return res.status(200).json({
+        success: true,
+        blogs: [],
+        stats: { total: 0, published: 0, draft: 0, featured: 0 },
+      });
+    }
+    await ensureBlogsTable();
+    const listRes = await db.query(
+      `SELECT id, title, slug, category, summary, content, cover_image,
+              author_name, read_time, status, is_featured, created_at, updated_at
+       FROM blogs
+       ORDER BY is_featured DESC, created_at DESC, id DESC`
+    );
+    const blogs = listRes.rows || [];
+    const stats = {
+      total: blogs.length,
+      published: blogs.filter((b) => b.status === 'published').length,
+      draft: blogs.filter((b) => b.status !== 'published').length,
+      featured: blogs.filter((b) => b.is_featured).length,
+    };
+    return res.status(200).json({ success: true, blogs, stats });
+  } catch (error) {
+    console.error('getAdminBlogs error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load blogs' });
+  }
+}
+
+async function createAdminBlog(req, res) {
+  try {
+    const title = String(req.body?.title || '').trim().slice(0, 220);
+    const content = String(req.body?.content || '').trim();
+    if (!title || !content) {
+      return res.status(400).json({ success: false, message: 'Blog title and content are required' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+    await ensureBlogsTable();
+
+    const category = String(req.body?.category || 'Business Growth').trim().slice(0, 80);
+    const rawSummary = String(req.body?.summary || '').trim();
+    const summary = rawSummary || content.replace(/\s+/g, ' ').slice(0, 180);
+    const cover_image = req.body?.coverImage || req.body?.cover_image || null;
+    const author_name = String(req.body?.authorName || req.body?.author_name || 'Fortaa Admin').trim().slice(0, 120);
+    const read_time = String(req.body?.readTime || req.body?.read_time || '4 min read').trim().slice(0, 40);
+    const status = req.body?.status === 'draft' ? 'draft' : 'published';
+    const is_featured = Boolean(req.body?.isFeatured ?? req.body?.is_featured);
+    const slug = slugifyBlogTitle(title);
+
+    const ins = await db.query(
+      `INSERT INTO blogs
+        (title, slug, category, summary, content, cover_image, author_name, read_time, status, is_featured)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       RETURNING *`,
+      [title, slug, category, summary, content, cover_image, author_name, read_time, status, is_featured]
+    );
+
+    return res.status(201).json({ success: true, blog: ins.rows[0], message: 'Blog published successfully' });
+  } catch (error) {
+    console.error('createAdminBlog error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to create blog' });
+  }
+}
+
+async function updateAdminBlog(req, res) {
+  try {
+    const blogId = parseInt(req.params.id, 10);
+    if (!blogId || isNaN(blogId)) {
+      return res.status(400).json({ success: false, message: 'Invalid blog ID' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+    await ensureBlogsTable();
+    const cur = await db.query('SELECT * FROM blogs WHERE id = $1', [blogId]);
+    if (cur.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Blog not found' });
+    }
+    const existing = cur.rows[0];
+    const title = req.body?.title !== undefined ? String(req.body.title).trim().slice(0, 220) : existing.title;
+    const content = req.body?.content !== undefined ? String(req.body.content).trim() : existing.content;
+    if (!title || !content) {
+      return res.status(400).json({ success: false, message: 'Title and content cannot be empty' });
+    }
+    const category = req.body?.category !== undefined ? String(req.body.category).trim().slice(0, 80) : existing.category;
+    const summary = req.body?.summary !== undefined
+      ? String(req.body.summary).trim() || content.replace(/\s+/g, ' ').slice(0, 180)
+      : existing.summary;
+    const cover_image =
+      req.body?.coverImage !== undefined
+        ? req.body.coverImage
+        : req.body?.cover_image !== undefined
+        ? req.body.cover_image
+        : existing.cover_image;
+    const author_name =
+      req.body?.authorName !== undefined
+        ? String(req.body.authorName).trim().slice(0, 120)
+        : req.body?.author_name !== undefined
+        ? String(req.body.author_name).trim().slice(0, 120)
+        : existing.author_name;
+    const read_time =
+      req.body?.readTime !== undefined
+        ? String(req.body.readTime).trim().slice(0, 40)
+        : req.body?.read_time !== undefined
+        ? String(req.body.read_time).trim().slice(0, 40)
+        : existing.read_time;
+    const status = req.body?.status !== undefined ? (req.body.status === 'draft' ? 'draft' : 'published') : existing.status;
+    const is_featured =
+      req.body?.isFeatured !== undefined
+        ? Boolean(req.body.isFeatured)
+        : req.body?.is_featured !== undefined
+        ? Boolean(req.body.is_featured)
+        : existing.is_featured;
+
+    const upd = await db.query(
+      `UPDATE blogs
+       SET title = $1, category = $2, summary = $3, content = $4, cover_image = $5,
+           author_name = $6, read_time = $7, status = $8, is_featured = $9, updated_at = NOW()
+       WHERE id = $10
+       RETURNING *`,
+      [title, category, summary, content, cover_image, author_name, read_time, status, is_featured, blogId]
+    );
+    return res.status(200).json({ success: true, blog: upd.rows[0], message: 'Blog updated successfully' });
+  } catch (error) {
+    console.error('updateAdminBlog error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to update blog' });
+  }
+}
+
+async function deleteAdminBlog(req, res) {
+  try {
+    const blogId = parseInt(req.params.id, 10);
+    if (!blogId || isNaN(blogId)) {
+      return res.status(400).json({ success: false, message: 'Invalid blog ID' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+    await ensureBlogsTable();
+    const del = await db.query('DELETE FROM blogs WHERE id = $1 RETURNING id', [blogId]);
+    if (del.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Blog not found' });
+    }
+    return res.status(200).json({ success: true, message: 'Blog deleted successfully' });
+  } catch (error) {
+    console.error('deleteAdminBlog error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to delete blog' });
+  }
+}
+
 module.exports = {
   adminLogin,
   getAdminDashboardStats,
@@ -1908,4 +2090,8 @@ module.exports = {
   deleteAdminServicePortfolioItem,
   getAdminModerationSettings,
   updateAdminModerationSettings,
+  getAdminBlogs,
+  createAdminBlog,
+  updateAdminBlog,
+  deleteAdminBlog,
 };

@@ -66,7 +66,7 @@ export default function AdminShell({
       location.pathname.includes('/admin/leaders') ||
       location.pathname.includes('/admin/opportunities') ||
       location.pathname.includes('/admin/services'),
-    content: false,
+    content: location.pathname.includes('/admin/blogs'),
     user: location.pathname.includes('/admin/users') || location.pathname.includes('/admin/messages'),
     marketing: false,
     settings: false,
@@ -133,6 +133,7 @@ export default function AdminShell({
   const isLeaders = location.pathname === '/admin/leaders';
   const isOpportunities = location.pathname === '/admin/opportunities';
   const isServices = location.pathname === '/admin/services';
+  const isBlogs = location.pathname === '/admin/blogs';
   const isMessages = location.pathname === '/admin/messages';
 
   return (
@@ -362,6 +363,13 @@ export default function AdminShell({
               </button>
               {openSections.content && (
                 <div className="adm-nav-sublist">
+                  <Link
+                    to="/admin/blogs"
+                    className={`adm-nav-sublink ${isBlogs ? 'active' : ''}`}
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    <FiFileText size={14} className="adm-sub-icon" /> Blogs
+                  </Link>
                   <Link to="/admin#news" className="adm-nav-sublink"><FiFileText size={14} className="adm-sub-icon" /> News</Link>
                   <Link to="/admin#events" className="adm-nav-sublink"><FiCalendar size={14} className="adm-sub-icon" /> Events</Link>
                   <Link to="/admin#promotions" className="adm-nav-sublink"><FiTag size={14} className="adm-sub-icon" /> Promotions</Link>

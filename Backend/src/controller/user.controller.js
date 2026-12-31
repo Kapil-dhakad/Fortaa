@@ -257,6 +257,85 @@ async function loginUser(req, res) {
   }
 }
 
+async function ensureUserExperiencesTable() {
+  await db.query(`
+    CREATE TABLE IF NOT EXISTS user_experiences (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      title VARCHAR(150) NOT NULL,
+      company_name VARCHAR(150) NOT NULL,
+      employment_type VARCHAR(80) DEFAULT '',
+      location VARCHAR(150) DEFAULT '',
+      start_month SMALLINT,
+      start_year SMALLINT NOT NULL,
+      end_month SMALLINT,
+      end_year SMALLINT,
+      is_current BOOLEAN DEFAULT false,
+      description TEXT DEFAULT '',
+      created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+      updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+}
+
+async function fetchUserExperiencesList(userId) {
+  if (!db.isDBConnected() || !userId) return [];
+  try {
+    await ensureUserExperiencesTable();
+    const res = await db.query(
+      `SELECT id, user_id, title, company_name, employment_type, location,
+              start_month, start_year, end_month, end_year, is_current, description, created_at
+       FROM user_experiences
+       WHERE user_id = $1
+       ORDER BY is_current DESC, start_year DESC, COALESCE(start_month, 12) DESC, id DESC`,
+      [Number(userId)]
+    );
+    return res.rows || [];
+  } catch (err) {
+    console.warn('[fetchUserExperiencesList Warning]:', err.message);
+    return [];
+  }
+}
+
+function normalizeExperienceInput(body = {}) {
+  const title = String(body.title || body.role || '').trim().slice(0, 150);
+  const company_name = String(body.company_name || body.companyName || body.company || '').trim().slice(0, 150);
+  const employment_type = String(body.employment_type || body.employmentType || '').trim().slice(0, 80);
+  const location = String(body.location || '').trim().slice(0, 150);
+  const description = String(body.description || '').trim().slice(0, 1000);
+  const is_current = Boolean(body.is_current ?? body.isCurrent);
+
+  const rawStartMonth = body.start_month ?? body.startMonth;
+  const start_month = rawStartMonth !== undefined && rawStartMonth !== null && rawStartMonth !== ''
+    ? Math.min(12, Math.max(1, parseInt(rawStartMonth, 10)))
+    : null;
+  const start_year = parseInt(body.start_year ?? body.startYear, 10);
+
+  let end_month = null;
+  let end_year = null;
+  if (!is_current) {
+    const rawEndMonth = body.end_month ?? body.endMonth;
+    end_month = rawEndMonth !== undefined && rawEndMonth !== null && rawEndMonth !== ''
+      ? Math.min(12, Math.max(1, parseInt(rawEndMonth, 10)))
+      : null;
+    const parsedEndYear = parseInt(body.end_year ?? body.endYear, 10);
+    end_year = !isNaN(parsedEndYear) ? parsedEndYear : null;
+  }
+
+  return {
+    title,
+    company_name,
+    employment_type,
+    location,
+    start_month: start_month && !isNaN(start_month) ? start_month : null,
+    start_year,
+    end_month: end_month && !isNaN(end_month) ? end_month : null,
+    end_year,
+    is_current,
+    description,
+  };
+}
+
 /**
  * Get Current User Profile (Protected)
  */
@@ -270,6 +349,8 @@ async function getMe(req, res) {
         message: 'User not found',
       });
     }
+
+    const workExperiences = await fetchUserExperiencesList(user.id || user._id);
 
     return res.status(200).json({
       success: true,
@@ -293,6 +374,7 @@ async function getMe(req, res) {
         businessCategory: user.business_category,
         designation: user.designation,
         experience: user.experience,
+        workExperiences,
         websiteSocial: user.website_social,
         profileVisibility: user.profile_visibility || 'public',
         userSettings: user.user_settings || {},
@@ -480,7 +562,11 @@ async function getUserProfile(req, res) {
         });
       }
 
-      return res.status(200).json({ success: true, profile: result.rows[0] });
+      const work_experiences = await fetchUserExperiencesList(userId);
+      return res.status(200).json({
+        success: true,
+        profile: { ...result.rows[0], work_experiences },
+      });
     }
 
     return res.status(200).json({
@@ -1286,6 +1372,192 @@ async function sendPlatformInvite(req, res) {
   }
 }
 
+/**
+ * LinkedIn-Style Work Experiences CRUD
+ */
+async function getUserExperiences(req, res) {
+  try {
+    const userId = parseInt(req.params.id, 10);
+    if (!userId || isNaN(userId)) {
+      return res.status(400).json({ success: false, message: 'Invalid user ID' });
+    }
+    const experiences = await fetchUserExperiencesList(userId);
+    return res.status(200).json({ success: true, experiences });
+  } catch (err) {
+    console.error('[getUserExperiences Error]:', err);
+    return res.status(500).json({ success: false, message: 'Failed to load work experiences' });
+  }
+}
+
+async function addUserExperience(req, res) {
+  try {
+    const userId = parseInt(req.params.id, 10);
+    if (!userId || isNaN(userId)) {
+      return res.status(400).json({ success: false, message: 'Invalid user ID' });
+    }
+    if (req.userId && Number(req.userId) !== Number(userId)) {
+      return res.status(403).json({ success: false, message: 'Not authorized to modify this profile' });
+    }
+
+    const exp = normalizeExperienceInput(req.body);
+    if (!exp.title || !exp.company_name) {
+      return res.status(400).json({ success: false, message: 'Role/title and company name are required' });
+    }
+    if (!exp.start_year || isNaN(exp.start_year) || exp.start_year < 1950 || exp.start_year > new Date().getFullYear() + 1) {
+      return res.status(400).json({ success: false, message: 'Please select a valid start year' });
+    }
+    if (!exp.is_current && exp.end_year && exp.end_year < exp.start_year) {
+      return res.status(400).json({ success: false, message: 'End year cannot be earlier than start year' });
+    }
+
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+
+    await ensureUserExperiencesTable();
+    const insertRes = await db.query(
+      `INSERT INTO user_experiences
+        (user_id, title, company_name, employment_type, location, start_month, start_year, end_month, end_year, is_current, description)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+       RETURNING *`,
+      [
+        userId,
+        exp.title,
+        exp.company_name,
+        exp.employment_type,
+        exp.location,
+        exp.start_month,
+        exp.start_year,
+        exp.end_month,
+        exp.end_year,
+        exp.is_current,
+        exp.description,
+      ]
+    );
+
+    const experiences = await fetchUserExperiencesList(userId);
+    return res.status(201).json({
+      success: true,
+      experience: insertRes.rows[0],
+      experiences,
+      message: 'Experience added successfully',
+    });
+  } catch (err) {
+    console.error('[addUserExperience Error]:', err);
+    return res.status(500).json({ success: false, message: 'Failed to add experience' });
+  }
+}
+
+async function updateUserExperience(req, res) {
+  try {
+    const userId = parseInt(req.params.id, 10);
+    const expId = parseInt(req.params.expId, 10);
+    if (!userId || isNaN(userId) || !expId || isNaN(expId)) {
+      return res.status(400).json({ success: false, message: 'Invalid user or experience ID' });
+    }
+    if (req.userId && Number(req.userId) !== Number(userId)) {
+      return res.status(403).json({ success: false, message: 'Not authorized to modify this profile' });
+    }
+
+    const exp = normalizeExperienceInput(req.body);
+    if (!exp.title || !exp.company_name) {
+      return res.status(400).json({ success: false, message: 'Role/title and company name are required' });
+    }
+    if (!exp.start_year || isNaN(exp.start_year) || exp.start_year < 1950 || exp.start_year > new Date().getFullYear() + 1) {
+      return res.status(400).json({ success: false, message: 'Please select a valid start year' });
+    }
+    if (!exp.is_current && exp.end_year && exp.end_year < exp.start_year) {
+      return res.status(400).json({ success: false, message: 'End year cannot be earlier than start year' });
+    }
+
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+
+    await ensureUserExperiencesTable();
+    const updateRes = await db.query(
+      `UPDATE user_experiences
+       SET title = $1,
+           company_name = $2,
+           employment_type = $3,
+           location = $4,
+           start_month = $5,
+           start_year = $6,
+           end_month = $7,
+           end_year = $8,
+           is_current = $9,
+           description = $10,
+           updated_at = NOW()
+       WHERE id = $11 AND user_id = $12
+       RETURNING *`,
+      [
+        exp.title,
+        exp.company_name,
+        exp.employment_type,
+        exp.location,
+        exp.start_month,
+        exp.start_year,
+        exp.end_month,
+        exp.end_year,
+        exp.is_current,
+        exp.description,
+        expId,
+        userId,
+      ]
+    );
+
+    if (updateRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Experience entry not found' });
+    }
+
+    const experiences = await fetchUserExperiencesList(userId);
+    return res.status(200).json({
+      success: true,
+      experience: updateRes.rows[0],
+      experiences,
+      message: 'Experience updated successfully',
+    });
+  } catch (err) {
+    console.error('[updateUserExperience Error]:', err);
+    return res.status(500).json({ success: false, message: 'Failed to update experience' });
+  }
+}
+
+async function deleteUserExperience(req, res) {
+  try {
+    const userId = parseInt(req.params.id, 10);
+    const expId = parseInt(req.params.expId, 10);
+    if (!userId || isNaN(userId) || !expId || isNaN(expId)) {
+      return res.status(400).json({ success: false, message: 'Invalid user or experience ID' });
+    }
+    if (req.userId && Number(req.userId) !== Number(userId)) {
+      return res.status(403).json({ success: false, message: 'Not authorized to modify this profile' });
+    }
+    if (!db.isDBConnected()) {
+      return res.status(503).json({ success: false, message: 'Database unavailable' });
+    }
+
+    await ensureUserExperiencesTable();
+    const delRes = await db.query(
+      'DELETE FROM user_experiences WHERE id = $1 AND user_id = $2 RETURNING id',
+      [expId, userId]
+    );
+    if (delRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Experience entry not found' });
+    }
+
+    const experiences = await fetchUserExperiencesList(userId);
+    return res.status(200).json({
+      success: true,
+      experiences,
+      message: 'Experience deleted successfully',
+    });
+  } catch (err) {
+    console.error('[deleteUserExperience Error]:', err);
+    return res.status(500).json({ success: false, message: 'Failed to delete experience' });
+  }
+}
+
 module.exports = {
   registerUser,
   loginUser,
@@ -1297,6 +1569,10 @@ module.exports = {
   checkMobile,
   getUserProfile,
   updateUserProfile,
+  getUserExperiences,
+  addUserExperience,
+  updateUserExperience,
+  deleteUserExperience,
   getUserTeam,
   forgotPassword,
   verifyResetOtp,

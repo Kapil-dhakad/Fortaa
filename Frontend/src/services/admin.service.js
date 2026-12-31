@@ -387,3 +387,38 @@ export async function deleteAdminServicePortfolioItem(itemId) {
   });
   return await res.json();
 }
+
+export async function fetchAdminBlogs() {
+  try {
+    const res = await fetch(`${BASE_URL}/blogs`);
+    return await res.json();
+  } catch (err) {
+    console.error('fetchAdminBlogs error:', err);
+    return { success: false, blogs: [], stats: {} };
+  }
+}
+
+export async function createAdminBlog(payload) {
+  const res = await fetch(`${BASE_URL}/blogs`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return await res.json();
+}
+
+export async function updateAdminBlog(blogId, payload) {
+  const res = await fetch(`${BASE_URL}/blogs/${blogId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return await res.json();
+}
+
+export async function deleteAdminBlog(blogId) {
+  const res = await fetch(`${BASE_URL}/blogs/${blogId}`, {
+    method: 'DELETE',
+  });
+  return await res.json();
+}

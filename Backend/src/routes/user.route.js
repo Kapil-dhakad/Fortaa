@@ -11,6 +11,10 @@ const {
   checkMobile,
   getUserProfile,
   updateUserProfile,
+  getUserExperiences,
+  addUserExperience,
+  updateUserExperience,
+  deleteUserExperience,
   getUserTeam,
   forgotPassword,
   verifyResetOtp,
@@ -63,6 +67,10 @@ router.get('/stats', getUserStats);
 router.post('/invite', authMiddleware, sendPlatformInvite);
 router.get('/profile/:id', getUserProfile);
 router.put('/profile/:id', updateUserProfile);
+router.get('/profile/:id/experiences', getUserExperiences);
+router.post('/profile/:id/experiences', authMiddleware.optionalAuth, addUserExperience);
+router.put('/profile/:id/experiences/:expId', authMiddleware.optionalAuth, updateUserExperience);
+router.delete('/profile/:id/experiences/:expId', authMiddleware.optionalAuth, deleteUserExperience);
 router.get('/team/:id', getUserTeam);
 
 module.exports = router;

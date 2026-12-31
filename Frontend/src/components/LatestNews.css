@@ -117,13 +117,35 @@
   gap: 14px;
 }
 
-.fl-story-avatar-box {
-  width: 68px;
-  height: 68px;
+.fl-story-animate {
+  animation: flStorySlideIn 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes flStorySlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.fl-story-avatar-ring {
+  padding: 3px;
   border-radius: 50%;
-  border: 2.5px solid #DDD6FE;
-  overflow: hidden;
+  background: linear-gradient(135deg, #4F46E5, #9333EA, #EC4899);
   flex-shrink: 0;
+  box-shadow: 0 6px 16px rgba(109, 40, 217, 0.2);
+}
+
+.fl-story-avatar-box {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 2.5px solid #FFFFFF;
+  overflow: hidden;
   background: #F5F3FF;
 }
 
@@ -140,18 +162,25 @@
   gap: 5px;
 }
 
-.fl-story-stars {
-  display: flex;
+.fl-story-milestone-pill {
+  align-self: flex-start;
+  display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #F5F3FF;
+  border: 1px solid #DDD6FE;
+  color: #5B21B6;
+  font-size: 11px;
+  font-weight: 700;
 }
 
 .fl-story-quote {
   margin: 0;
   font-size: 12.5px;
   line-height: 1.45;
-  color: #2B244D;
-  font-style: italic;
+  color: #334155;
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
@@ -161,13 +190,23 @@
 .fl-story-author-line {
   display: flex;
   flex-direction: column;
-  font-size: 12px;
+  font-size: 13.5px;
   color: #16113A;
 }
 
 .fl-story-author-line span {
-  font-size: 11px;
-  color: #645B8C;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #6D28D9;
+}
+
+.fl-event-live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #15803D;
 }
 
 .fl-story-dots {

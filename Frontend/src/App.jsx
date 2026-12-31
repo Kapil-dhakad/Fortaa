@@ -26,6 +26,7 @@ const AdminUserDashboard = lazy(() => import('./pages/admin/AdminUserDashboard')
 const AdminLeaderManagement = lazy(() => import('./pages/admin/AdminLeaderManagement'));
 const AdminOpportunityManagement = lazy(() => import('./pages/admin/AdminOpportunityManagement'));
 const AdminServiceManagement = lazy(() => import('./pages/admin/AdminServiceManagement'));
+const AdminBlogManagement = lazy(() => import('./pages/admin/AdminBlogManagement'));
 const AdminMessagesPage = lazy(() => import('./pages/admin/AdminMessagesPage'));
 const AdminLoginPage = lazy(() => import('./pages/admin/AdminLoginPage'));
 const PromotionsPage = lazy(() => import('./pages/user/PromotionsPage'));
@@ -245,6 +246,7 @@ export default function App() {
           <Route path="/admin/leaders" element={<AdminProtectedRoute><AdminLeaderManagement /></AdminProtectedRoute>} />
           <Route path="/admin/opportunities" element={<AdminProtectedRoute><AdminOpportunityManagement /></AdminProtectedRoute>} />
           <Route path="/admin/services" element={<AdminProtectedRoute><AdminServiceManagement /></AdminProtectedRoute>} />
+          <Route path="/admin/blogs" element={<AdminProtectedRoute><AdminBlogManagement /></AdminProtectedRoute>} />
           <Route path="/admin/messages" element={<AdminProtectedRoute><AdminMessagesPage /></AdminProtectedRoute>} />
           <Route path="*" element={<LandingPage />} />
         </Routes>

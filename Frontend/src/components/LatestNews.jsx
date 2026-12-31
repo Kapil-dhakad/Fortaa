@@ -1,22 +1,47 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { FiArrowRight, FiChevronLeft, FiChevronRight, FiClock, FiGlobe } from 'react-icons/fi';
-import { FaStar, FaRocket } from 'react-icons/fa';
+import { FiArrowRight, FiChevronLeft, FiChevronRight, FiClock, FiGlobe, FiAward } from 'react-icons/fi';
+import { FaTrophy, FaRocket } from 'react-icons/fa';
 import promoteWomanBlazer from '../assets/landing/promote_woman_blazer.jpg';
 import { buildInitialsAvatarDataUri, handleAvatarImageError } from '../utils/avatarFallback';
 import { navigateProtected } from '../utils/auth';
 import './LatestNews.css';
 
-export default function LatestNews({ stories = [], events = [], loading = false }) {
+export default function LatestNews({
+  stories = [],
+  events = [],
+  loading = false,
+  onOpenDirectory,
+}) {
   const navigate = useNavigate();
   const [activeStoryIdx, setActiveStoryIdx] = useState(0);
   const [activeEventIdx, setActiveEventIdx] = useState(0);
+  const [storyPaused, setStoryPaused] = useState(false);
+  const [eventPaused, setEventPaused] = useState(false);
 
   const safeStoryIdx = stories.length > 0 ? activeStoryIdx % stories.length : 0;
   const currentStory = stories[safeStoryIdx] || null;
 
   const safeEventIdx = events.length > 0 ? activeEventIdx % events.length : 0;
   const currentEvent = events[safeEventIdx] || null;
+
+  // Automatic carousel slide for Leader Achievements
+  useEffect(() => {
+    if (storyPaused || stories.length <= 1) return undefined;
+    const timer = setInterval(() => {
+      setActiveStoryIdx((prev) => (prev + 1) % stories.length);
+    }, 4200);
+    return () => clearInterval(timer);
+  }, [storyPaused, stories.length]);
+
+  // Automatic carousel slide for Upcoming Events
+  useEffect(() => {
+    if (eventPaused || events.length <= 1) return undefined;
+    const timer = setInterval(() => {
+      setActiveEventIdx((prev) => (prev + 1) % events.length);
+    }, 5200);
+    return () => clearInterval(timer);
+  }, [eventPaused, events.length]);
 
   const handlePrevStory = () => {
     if (stories.length <= 1) return;
@@ -31,29 +56,33 @@ export default function LatestNews({ stories = [], events = [], loading = false 
   return (
     <section className="fl-triple-section">
       <div className="fl-triple-container">
-        {/* COL 1: Success Stories */}
+        {/* COL 1: Success Stories -> Leader Achievements */}
         <div className="fl-triple-col" id="stories">
           <div className="fl-triple-head">
             <div>
-              <h2 className="fl-triple-title">Success Stories</h2>
-              <p className="fl-triple-sub">Real People. Real Growth.</p>
+              <h2 className="fl-triple-title">Leader Achievements</h2>
+              <p className="fl-triple-sub">Milestones, ranks &amp; real leadership growth.</p>
             </div>
             <button
               type="button"
               className="fl-triple-link"
-              onClick={() => navigate('/success-stories')}
+              onClick={() => (onOpenDirectory ? onOpenDirectory('stories') : navigate('/success-stories'))}
             >
               <span>View All Stories</span>
               <FiArrowRight size={13} />
             </button>
           </div>
 
-          <div className="fl-story-card">
+          <div
+            className="fl-story-card"
+            onMouseEnter={() => setStoryPaused(true)}
+            onMouseLeave={() => setStoryPaused(false)}
+          >
             {loading && !currentStory ? (
-              <div className="fl-story-loading">Loading member stories...</div>
+              <div className="fl-story-loading">Loading leader achievements...</div>
             ) : !currentStory ? (
               <div className="fl-story-loading">
-                No verified member stories yet. Share your Fortaa journey!
+                Leader achievements and milestones will appear here as members grow.
               </div>
             ) : (
               <>
@@ -61,31 +90,46 @@ export default function LatestNews({ stories = [], events = [], loading = false 
                   type="button"
                   className="fl-story-arrow left"
                   onClick={handlePrevStory}
-                  aria-label="Previous story"
+                  aria-label="Previous achievement"
                 >
                   <FiChevronLeft size={16} />
                 </button>
 
-                <div className="fl-story-body">
-                  <div className="fl-story-avatar-box">
-                    <img
-                      src={currentStory.avatarUrl || buildInitialsAvatarDataUri(currentStory.author)}
-                      alt={currentStory.author}
-                      referrerPolicy="no-referrer"
-                      onError={(e) => handleAvatarImageError(e, currentStory.author)}
-                    />
+                <div
+                  key={currentStory.id || safeStoryIdx}
+                  className="fl-story-body fl-story-animate"
+                  onClick={() =>
+                    onOpenDirectory
+                      ? onOpenDirectory('stories')
+                      : navigateProtected(navigate, `/leaders/${currentStory.leaderId}`)
+                  }
+                  style={{ cursor: 'pointer' }}
+                >
+                  <div className="fl-story-avatar-ring">
+                    <div className="fl-story-avatar-box">
+                      <img
+                        src={currentStory.avatarUrl || buildInitialsAvatarDataUri(currentStory.author)}
+                        alt={currentStory.author}
+                        referrerPolicy="no-referrer"
+                        onError={(e) => handleAvatarImageError(e, currentStory.author)}
+                      />
+                    </div>
                   </div>
                   <div className="fl-story-content">
-                    <div className="fl-story-stars" aria-label="5 out of 5 stars">
-                      {[1, 2, 3, 4, 5].map((s) => (
-                        <FaStar key={s} size={13} color="#F59E0B" />
-                      ))}
-                    </div>
-                    <p className="fl-story-quote">&ldquo;{currentStory.quote}&rdquo;</p>
+                    <span className="fl-story-milestone-pill">
+                      <FaTrophy size={11} />
+                      <span>{currentStory.highlightMetric || 'Verified Leader Achievement'}</span>
+                    </span>
                     <div className="fl-story-author-line">
-                      <strong>&ndash; {currentStory.author}</strong>
-                      <span>{currentStory.role || 'Fortaa Member'}</span>
+                      <strong>{currentStory.author}</strong>
+                      <span>
+                        {currentStory.role || 'Fortaa Leader'}
+                        {currentStory.companyBrand ? ` · ${currentStory.companyBrand}` : ''}
+                      </span>
                     </div>
+                    <p className="fl-story-quote">
+                      {currentStory.achievement || currentStory.quote}
+                    </p>
                   </div>
                 </div>
 
@@ -93,7 +137,7 @@ export default function LatestNews({ stories = [], events = [], loading = false 
                   type="button"
                   className="fl-story-arrow right"
                   onClick={handleNextStory}
-                  aria-label="Next story"
+                  aria-label="Next achievement"
                 >
                   <FiChevronRight size={16} />
                 </button>
@@ -102,11 +146,11 @@ export default function LatestNews({ stories = [], events = [], loading = false 
 
             {stories.length > 1 && (
               <div className="fl-story-dots">
-                {stories.slice(0, 5).map((st, idx) => (
+                {stories.slice(0, 6).map((st, idx) => (
                   <button
                     key={st.id || idx}
                     type="button"
-                    aria-label={`Story ${idx + 1}`}
+                    aria-label={`Achievement ${idx + 1}`}
                     className={`fl-story-dot ${safeStoryIdx === idx ? 'active' : ''}`}
                     onClick={() => setActiveStoryIdx(idx)}
                   />
@@ -126,14 +170,18 @@ export default function LatestNews({ stories = [], events = [], loading = false 
             <button
               type="button"
               className="fl-triple-link"
-              onClick={() => navigate('/events')}
+              onClick={() => (onOpenDirectory ? onOpenDirectory('events') : navigate('/events'))}
             >
               <span>View All Events</span>
               <FiArrowRight size={13} />
             </button>
           </div>
 
-          <div className="fl-event-card">
+          <div
+            className="fl-event-card"
+            onMouseEnter={() => setEventPaused(true)}
+            onMouseLeave={() => setEventPaused(false)}
+          >
             {loading && !currentEvent ? (
               <div className="fl-story-loading">Loading upcoming events...</div>
             ) : !currentEvent ? (
@@ -142,7 +190,11 @@ export default function LatestNews({ stories = [], events = [], loading = false 
                 <button
                   type="button"
                   className="fl-event-register-btn"
-                  onClick={() => navigateProtected(navigate, '/opportunities')}
+                  onClick={() =>
+                    onOpenDirectory
+                      ? onOpenDirectory('opportunities')
+                      : navigateProtected(navigate, '/opportunities')
+                  }
                 >
                   <span>Explore Opportunities</span>
                   <FiArrowRight size={14} />
@@ -150,7 +202,7 @@ export default function LatestNews({ stories = [], events = [], loading = false 
               </div>
             ) : (
               <>
-                <div className="fl-event-main">
+                <div key={currentEvent.id || safeEventIdx} className="fl-event-main fl-story-animate">
                   <div className="fl-event-date-box">
                     <span className="fl-event-month">{currentEvent.month || 'SOON'}</span>
                     <strong className="fl-event-day">{currentEvent.date || 'LIVE'}</strong>
@@ -198,7 +250,9 @@ export default function LatestNews({ stories = [], events = [], loading = false 
                       </button>
                     </div>
                   ) : (
-                    <span />
+                    <span className="fl-event-live-pill">
+                      <FiAward size={12} /> Open Registration
+                    </span>
                   )}
 
                   <button

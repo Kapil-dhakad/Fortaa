@@ -63,6 +63,7 @@ function NativeStoryVideo({ uri, muted = false }) {
   const player = useVideoPlayer(uri || null, (p) => {
     if (p) {
       p.loop = true;
+      p.volume = 1.0;
       p.muted = muted;
       try {
         p.play();
@@ -73,6 +74,7 @@ function NativeStoryVideo({ uri, muted = false }) {
   useEffect(() => {
     if (!player) return undefined;
     try {
+      player.volume = 1.0;
       player.muted = muted;
       player.play();
     } catch (e) {}
@@ -96,6 +98,46 @@ function NativeStoryVideo({ uri, muted = false }) {
   );
 }
 
+function WebStoryVideo({ uri, muted = false, onAutoplayMuted }) {
+  const videoRef = useRef(null);
+
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    el.volume = 1.0;
+    el.muted = muted;
+    el.play?.().catch((err) => {
+      if (err?.name === 'NotAllowedError' && !el.muted) {
+        el.muted = true;
+        el.play?.().catch(() => {});
+        onAutoplayMuted?.();
+      }
+    });
+  }, [uri, muted, onAutoplayMuted]);
+
+  return (
+    <video
+      ref={videoRef}
+      data-story-viewer="true"
+      src={uri}
+      autoPlay
+      muted={muted}
+      playsInline
+      preload="auto"
+      loop
+      style={{
+        width: '100%',
+        height: '100%',
+        objectFit: 'contain',
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        backgroundColor: '#000',
+      }}
+    />
+  );
+}
+
 export default function StoriesBar({
   user,
   onStoryModalOpenChange,
@@ -112,7 +154,23 @@ export default function StoriesBar({
   const [activeStoryIndex, setActiveStoryIndex] = useState(0);
   const [isLiked, setIsLiked] = useState(false);
   const [isStoryMuted, setIsStoryMuted] = useState(false);
+  const [storyAutoplayBlocked, setStoryAutoplayBlocked] = useState(false);
+  const userMutedStoryRef = useRef(false);
   const [replyText, setReplyText] = useState('');
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !storyAutoplayBlocked || typeof window === 'undefined') return;
+    const unlock = () => {
+      setStoryAutoplayBlocked(false);
+      if (!userMutedStoryRef.current) setIsStoryMuted(false);
+    };
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, [storyAutoplayBlocked]);
   const [showHeartBurst, setShowHeartBurst] = useState(false);
 
   // Share Sheet States (Web Parity)
@@ -931,6 +989,8 @@ export default function StoriesBar({
   const userInitial = (user?.name || 'Y')[0].toUpperCase();
   const myAvatar = user?.avatarUrl || user?.avatar_url;
   const myGroupIndex = storyGroups.findIndex((g) => Number(g.userId) === Number(user?.id));
+  const myStories = myGroupIndex !== -1 ? storyGroups[myGroupIndex]?.stories || [] : [];
+  const myHasUnviewed = myStories.some((s) => !s.is_viewed);
 
   // Active Story Group and current story item
   const currentGroup = activeGroupIndex !== null ? storyGroups[activeGroupIndex] : null;
@@ -948,45 +1008,59 @@ export default function StoriesBar({
         renderItem={({ item, index }) => {
           if (item.isAdd) {
             return (
-              <View style={styles.storyCard}>
-                <LinearGradient
-                  colors={['#181A4E', '#101239']}
-                  style={styles.storyCardGrad}
-                >
-                  <TouchableOpacity
-                    style={{ alignItems: 'center', width: '100%', flex: 1, justifyContent: 'space-between' }}
-                    onPress={() => {
-                      if (myGroupIndex !== -1) {
-                        handleOpenGroup(myGroupIndex);
-                      } else {
-                        setCreateStoryModalOpen(true);
-                      }
-                    }}
-                    activeOpacity={0.85}
+              <TouchableOpacity
+                style={styles.storyItem}
+                onPress={() => {
+                  if (myGroupIndex !== -1) {
+                    handleOpenGroup(myGroupIndex);
+                  } else {
+                    setCreateStoryModalOpen(true);
+                  }
+                }}
+                activeOpacity={0.85}
+              >
+                <View style={styles.storyAvatarWrap}>
+                  <LinearGradient
+                    colors={
+                      myStories.length > 0
+                        ? myHasUnviewed
+                          ? ['#FEDA75', '#FA7E1E', '#D62976', '#962FBF', '#4F5BD5']
+                          : ['#CBD5E1', '#CBD5E1']
+                        : ['#E2E8F0', '#E2E8F0']
+                    }
+                    start={{ x: 0, y: 1 }}
+                    end={{ x: 1, y: 0 }}
+                    style={[
+                      styles.storyRainbowRing,
+                      !(myStories.length > 0 && myHasUnviewed) && styles.storyViewedRing,
+                    ]}
                   >
-                    <View style={styles.storyAvatarWrap}>
+                    <View style={styles.storyAvatarWhiteGap}>
                       {myAvatar ? (
-                        <Image source={{ uri: myAvatar }} style={styles.storyCardAvatarImg} />
+                        <Image source={{ uri: myAvatar }} style={styles.storyCircleAvatarImg} />
                       ) : (
-                        <LinearGradient colors={['#DC3AEE', '#5321E8']} style={styles.storyCardAvatarFallback}>
+                        <LinearGradient colors={['#DC3AEE', '#5321E8']} style={styles.storyCircleAvatarFallback}>
                           <Text style={styles.storyCardInitial}>{userInitial}</Text>
                         </LinearGradient>
                       )}
                     </View>
-                    <Text style={styles.storyCardLabel} numberOfLines={1}>
-                      {myGroupIndex !== -1 ? 'Your Story' : 'Add Story'}
-                    </Text>
-                  </TouchableOpacity>
+                  </LinearGradient>
                   <TouchableOpacity
                     style={styles.storyAddBadge}
                     hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    onPress={() => setCreateStoryModalOpen(true)}
+                    onPress={(e) => {
+                      e.stopPropagation?.();
+                      setCreateStoryModalOpen(true);
+                    }}
                     activeOpacity={0.8}
                   >
                     <Feather name="plus" size={12} color="#FFFFFF" />
                   </TouchableOpacity>
-                </LinearGradient>
-              </View>
+                </View>
+                <Text style={styles.storyItemLabel} numberOfLines={1}>
+                  Your story
+                </Text>
+              </TouchableOpacity>
             );
           }
 
@@ -995,51 +1069,53 @@ export default function StoriesBar({
 
           const unviewedCount = (item.stories || []).filter((s) => !s.is_viewed).length;
           const hasUnviewed = unviewedCount > 0;
+          const displayName = item.userUsername || item.userName || 'Leader';
 
           return (
             <TouchableOpacity
-              style={styles.storyCard}
+              style={styles.storyItem}
               onPress={() => handleOpenGroup(realIndex)}
               activeOpacity={0.85}
             >
-              <LinearGradient
-                colors={['#181A4E', '#101239']}
-                style={styles.storyCardGrad}
-              >
-                <View style={styles.storyAvatarWrap}>
-                  <LinearGradient
-                    colors={
-                      hasUnviewed
-                        ? ['#FEDA75', '#FA7E1E', '#D62976', '#962FBF', '#4F5BD5']
-                        : ['rgba(255,255,255,0.22)', 'rgba(255,255,255,0.22)']
-                    }
-                    start={{ x: 0, y: 1 }}
-                    end={{ x: 1, y: 0 }}
-                    style={[
-                      styles.storyRainbowRing,
-                      !hasUnviewed && styles.storyViewedRing,
-                    ]}
-                  >
+              <View style={styles.storyAvatarWrap}>
+                <LinearGradient
+                  colors={
+                    hasUnviewed
+                      ? ['#FEDA75', '#FA7E1E', '#D62976', '#962FBF', '#4F5BD5']
+                      : ['#CBD5E1', '#CBD5E1']
+                  }
+                  start={{ x: 0, y: 1 }}
+                  end={{ x: 1, y: 0 }}
+                  style={[
+                    styles.storyRainbowRing,
+                    !hasUnviewed && styles.storyViewedRing,
+                  ]}
+                >
+                  <View style={styles.storyAvatarWhiteGap}>
                     {item.userAvatar ? (
-                      <Image source={{ uri: item.userAvatar }} style={styles.storyCardAvatarImgRinged} />
+                      <Image source={{ uri: item.userAvatar }} style={styles.storyCircleAvatarImg} />
                     ) : (
-                      <View style={styles.storyCardAvatarFallbackRinged}>
+                      <LinearGradient
+                        colors={['#6220FE', '#8B17F8']}
+                        style={styles.storyCircleAvatarFallback}
+                      >
                         <Text style={styles.storyCardInitialRinged}>
                           {(item.userName || 'U')[0].toUpperCase()}
                         </Text>
-                      </View>
+                      </LinearGradient>
                     )}
-                  </LinearGradient>
-                  {unviewedCount > 0 && (
-                    <View style={styles.storyCountBadge}>
-                      <Text style={styles.storyCountBadgeText}>{unviewedCount}</Text>
-                    </View>
-                  )}
-                </View>
-                <Text style={styles.storyCardLabel} numberOfLines={1}>
-                  {item.userName ? item.userName.split(' ')[0] : 'Leader'}
-                </Text>
-              </LinearGradient>
+                  </View>
+                </LinearGradient>
+              </View>
+              <Text
+                style={[
+                  styles.storyItemLabel,
+                  hasUnviewed ? styles.storyItemLabelUnviewed : styles.storyItemLabelViewed,
+                ]}
+                numberOfLines={1}
+              >
+                {displayName}
+              </Text>
             </TouchableOpacity>
           );
         }}
@@ -1074,22 +1150,13 @@ export default function StoriesBar({
               /\.(mp4|m4v|webm|mov|mkv|3gp)(\?.*)?$/i.test(currentStory.media_url) ||
               currentStory.media_url.includes('/video/') ? (
                 Platform.OS === 'web' ? (
-                  <video
+                  <WebStoryVideo
                     key={String(currentStory.id || currentStory.media_url)}
-                    src={currentStory.media_url}
-                    autoPlay
+                    uri={currentStory.media_url}
                     muted={isStoryMuted}
-                    playsInline
-                    preload="auto"
-                    loop
-                    style={{
-                      width: '100%',
-                      height: '100%',
-                      objectFit: 'contain',
-                      position: 'absolute',
-                      top: 0,
-                      left: 0,
-                      backgroundColor: '#000',
+                    onAutoplayMuted={() => {
+                      setIsStoryMuted(true);
+                      if (!userMutedStoryRef.current) setStoryAutoplayBlocked(true);
                     }}
                   />
                 ) : (
@@ -1249,7 +1316,14 @@ export default function StoriesBar({
                 {(currentStory.media_type === 'video' ||
                   /\.(mp4|m4v|webm|mov|mkv|3gp)(\?.*)?$/i.test(currentStory.media_url || '')) && (
                   <TouchableOpacity
-                    onPress={() => setIsStoryMuted((prev) => !prev)}
+                    onPress={() =>
+                      setIsStoryMuted((prev) => {
+                        const next = !prev;
+                        userMutedStoryRef.current = next;
+                        if (next) setStoryAutoplayBlocked(false);
+                        return next;
+                      })
+                    }
                     style={styles.viewerHeaderIconBtn}
                     activeOpacity={0.8}
                   >
@@ -1640,131 +1714,102 @@ export default function StoriesBar({
 }
 
 const styles = StyleSheet.create({
-  storiesList: { backgroundColor: '#F8FAFC', borderBottomWidth: 1, borderBottomColor: '#E2E8F0' },
-  storiesContainer: { paddingHorizontal: 12, paddingVertical: 10, gap: 10, flexDirection: 'row' },
-  storyCard: {
-    width: 76,
-    height: 90,
-    borderRadius: 14,
-    overflow: 'hidden',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.12)',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.18,
-    shadowRadius: 5,
-    elevation: 3,
+  storiesList: {
+    backgroundColor: '#FFFFFF',
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1EEF8',
   },
-  storyCardGrad: {
-    flex: 1,
+  storiesContainer: {
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    paddingBottom: 12,
+    gap: 14,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  storyItem: {
+    width: 72,
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 8,
-    paddingHorizontal: 4,
+    gap: 5,
   },
   storyAvatarWrap: {
     position: 'relative',
-    width: 46,
-    height: 46,
+    width: 68,
+    height: 68,
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 2,
   },
-  storyCardAvatarImg: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-    backgroundColor: '#334155',
-  },
-  storyCardAvatarFallback: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+  storyRainbowRing: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    padding: 2.6,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
+  },
+  storyViewedRing: {
+    padding: 1.6,
+  },
+  storyAvatarWhiteGap: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 32,
+    padding: 2.4,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  storyCircleAvatarImg: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 30,
+    backgroundColor: '#F1F5F9',
+  },
+  storyCircleAvatarFallback: {
+    width: '100%',
+    height: '100%',
+    borderRadius: 30,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   storyCardInitial: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: '800',
     color: '#FFFFFF',
   },
   storyAddBadge: {
     position: 'absolute',
-    top: 30,
-    right: 12,
+    bottom: 0,
+    right: 0,
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: '#5A2CE4',
-    borderWidth: 2,
+    backgroundColor: '#6220FE',
+    borderWidth: 2.2,
     borderColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 10,
   },
-  storyRainbowRing: {
-    padding: 2.5,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  storyViewedRing: {
-    padding: 1.5,
-  },
-  storyCountBadge: {
-    position: 'absolute',
-    bottom: -2,
-    right: -2,
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: '#7C3AED',
-    borderWidth: 1.5,
-    borderColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 3.5,
-  },
-  storyCountBadgeText: {
-    fontSize: 9,
-    fontWeight: '800',
-    color: '#FFFFFF',
-    lineHeight: 11,
-  },
-  storyCardAvatarImgRinged: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    borderWidth: 2,
-    borderColor: '#101239',
-    backgroundColor: '#334155',
-  },
-  storyCardAvatarFallbackRinged: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#5321E8',
-    borderWidth: 2,
-    borderColor: '#101239',
-  },
   storyCardInitialRinged: {
-    fontSize: 16,
+    fontSize: 20,
     fontWeight: '800',
     color: '#FFFFFF',
   },
-  storyCardLabel: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: '#FFFFFF',
+  storyItemLabel: {
+    width: '100%',
+    fontSize: 11.5,
+    fontWeight: '500',
+    color: '#1E1B4B',
     textAlign: 'center',
-    letterSpacing: 0.2,
-    marginBottom: 2,
+  },
+  storyItemLabelUnviewed: {
+    fontWeight: '600',
+    color: '#0F172A',
+  },
+  storyItemLabelViewed: {
+    fontWeight: '500',
+    color: '#64748B',
   },
 
   // ─── INSTAGRAM STORY VIEWER ───

@@ -9,12 +9,14 @@ import LatestNews from '../../components/LatestNews';
 import EditorialShowcase from '../../components/EditorialShowcase';
 import CTABanner from '../../components/CTABanner';
 import Footer from '../../components/Footer';
+import LandingDirectoryModal from '../../components/LandingDirectoryModal';
 import { fetchLandingOverviewApi } from '../../services/dashboard.service';
 
 export default function LandingPage() {
   const navigate = useNavigate();
   const [landingData, setLandingData] = useState(null);
   const [loadingLanding, setLoadingLanding] = useState(true);
+  const [directoryModal, setDirectoryModal] = useState({ isOpen: false, type: 'companies' });
 
   // If already logged in, redirect to Dashboard automatically so user is never logged out unexpectedly
   useEffect(() => {
@@ -42,27 +44,53 @@ export default function LandingPage() {
     };
   }, []);
 
+  const openDirectory = (type) => {
+    setDirectoryModal({ isOpen: true, type });
+  };
+
+  const directoryItemsMap = {
+    companies: landingData?.companies || [],
+    leaders: landingData?.leaders || [],
+    opportunities: landingData?.opportunities || [],
+    services: landingData?.services || [],
+    events: landingData?.events || [],
+    stories: landingData?.stories || [],
+  };
+
   return (
     <>
       <Navbar />
       <main>
         <HeroSection stats={landingData?.stats} loading={loadingLanding} />
-        <ExploreCategories />
-        <FeaturedCompanies companies={landingData?.companies} loading={loadingLanding} />
+        <ExploreCategories onOpenDirectory={openDirectory} />
+        <FeaturedCompanies
+          companies={landingData?.companies}
+          loading={loadingLanding}
+          onOpenDirectory={openDirectory}
+        />
         <BusinessOpportunity
           opportunities={landingData?.opportunities}
           leaders={landingData?.leaders}
           loading={loadingLanding}
+          onOpenDirectory={openDirectory}
         />
         <LatestNews
           stories={landingData?.stories}
           events={landingData?.events}
           loading={loadingLanding}
+          onOpenDirectory={openDirectory}
         />
-        <EditorialShowcase />
+        <EditorialShowcase blogs={landingData?.blogs} loading={loadingLanding} />
         <CTABanner />
       </main>
       <Footer />
+
+      <LandingDirectoryModal
+        isOpen={directoryModal.isOpen}
+        type={directoryModal.type}
+        items={directoryItemsMap[directoryModal.type] || []}
+        onClose={() => setDirectoryModal((prev) => ({ ...prev, isOpen: false }))}
+      />
     </>
   );
 }

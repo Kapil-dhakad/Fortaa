@@ -63,6 +63,24 @@ export default function StoryViewerModal({
   // Optimistic poll voting state: { [storyId]: { optionId, pollData } }
   const [pollStates, setPollStates] = useState({});
   const [isVideoBuffering, setIsVideoBuffering] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
+  const userMutedRef = useRef(false);
+  const isMutedRef = useRef(isMuted);
+
+  useEffect(() => {
+    if (!autoplayBlocked || typeof window === 'undefined') return;
+    const unlock = () => {
+      setAutoplayBlocked(false);
+      if (!userMutedRef.current) setIsMuted(false);
+    };
+    window.addEventListener('pointerdown', unlock, { once: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, [autoplayBlocked]);
 
   // Story Ads state (Instagram-style Sponsored Story Slides between story groups)
   const [adBundle, setAdBundle] = useState({ config: null, campaigns: [] });
@@ -273,11 +291,16 @@ export default function StoryViewerModal({
         }
       });
 
-      // Attempt to play story video unmuted by default
-      vid.muted = false;
-      vid.play().catch(() => {
-        vid.muted = true;
-        vid.play().catch(() => {});
+      // Sync mute state cleanly whenever story opens
+      vid.volume = 1.0;
+      vid.muted = isMutedRef.current;
+      vid.play().catch((err) => {
+        if (err?.name === 'NotAllowedError' && !vid.muted) {
+          vid.muted = true;
+          setIsMuted(true);
+          if (!userMutedRef.current) setAutoplayBlocked(true);
+          vid.play().catch(() => {});
+        }
       });
 
       return () => {
@@ -306,6 +329,15 @@ export default function StoryViewerModal({
       clearInterval(intervalId);
     };
   }, [isOpen, currentStory?.id, currentStory?.media_type, activeStoryAd, isPaused, showViewersSheet, showShareSheet, showMenu, replyText, handleNext]);
+
+  // Keep DOM video mute property synced immediately when speaker button is toggled
+  useEffect(() => {
+    isMutedRef.current = isMuted;
+    const vid = videoRef.current;
+    if (!vid || currentStory?.media_type !== 'video') return;
+    vid.volume = 1.0;
+    vid.muted = isMuted;
+  }, [isMuted, currentStory?.id, currentStory?.media_type]);
 
   if (!isOpen || !currentStory) return null;
 
@@ -707,6 +739,37 @@ export default function StoryViewerModal({
           </div>
 
           <div className="svm-header-right">
+            {currentStory.media_type === 'video' && (
+              <button
+                type="button"
+                className="svm-icon-btn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsMuted((prev) => {
+                    const next = !prev;
+                    userMutedRef.current = next;
+                    if (next) setAutoplayBlocked(false);
+                    return next;
+                  });
+                }}
+                title={isMuted ? 'Unmute video' : 'Mute video'}
+                aria-label={isMuted ? 'Unmute video' : 'Mute video'}
+              >
+                {isMuted ? (
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                    <line x1="23" y1="9" x2="17" y2="15" />
+                    <line x1="17" y1="9" x2="23" y2="15" />
+                  </svg>
+                ) : (
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                  </svg>
+                )}
+              </button>
+            )}
             {/* Three dots menu for Story Owner -> Contains Delete */}
             {isOwner && (
               <div className="svm-menu-wrapper" style={{ position: 'relative' }}>

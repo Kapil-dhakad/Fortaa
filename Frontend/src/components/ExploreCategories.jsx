@@ -7,7 +7,7 @@ import {
   FaBullhorn,
   FaCalendarAlt,
   FaTrophy,
-  FaComments,
+  FaNewspaper,
 } from 'react-icons/fa';
 import { FiArrowRight } from 'react-icons/fi';
 import { navigateProtected } from '../utils/auth';
@@ -23,20 +23,18 @@ const FEATURES = [
     tint: '#4F46E5',
     bg: 'linear-gradient(180deg, #F5F4FF 0%, #FFFFFF 100%)',
     iconBg: '#EDE9FE',
-    targetId: 'companies',
-    route: '/services',
+    directoryType: 'companies',
   },
   {
     id: 'leaders',
-    title: 'Leaders',
-    desc: 'Connect with industry leaders',
+    title: 'Leaders & Network',
+    desc: 'Follow & connect with top leaders',
     cta: 'View Leaders',
     Icon: FaStar,
     tint: '#16A34A',
     bg: 'linear-gradient(180deg, #F0FDF4 0%, #FFFFFF 100%)',
     iconBg: '#DCFCE7',
-    targetId: 'leaders',
-    route: '/leaders',
+    directoryType: 'leaders',
   },
   {
     id: 'opportunities',
@@ -47,8 +45,7 @@ const FEATURES = [
     tint: '#EA580C',
     bg: 'linear-gradient(180deg, #FFF7ED 0%, #FFFFFF 100%)',
     iconBg: '#FFEDD5',
-    targetId: 'opportunities',
-    route: '/opportunities',
+    directoryType: 'opportunities',
   },
   {
     id: 'services',
@@ -59,7 +56,7 @@ const FEATURES = [
     tint: '#2563EB',
     bg: 'linear-gradient(180deg, #EFF6FF 0%, #FFFFFF 100%)',
     iconBg: '#DBEAFE',
-    route: '/services',
+    directoryType: 'services',
   },
   {
     id: 'promotions',
@@ -70,50 +67,60 @@ const FEATURES = [
     tint: '#9333EA',
     bg: 'linear-gradient(180deg, #FAF5FF 0%, #FFFFFF 100%)',
     iconBg: '#F3E8FF',
-    targetId: 'promotions',
     route: '/promotions',
   },
   {
+    id: 'news',
+    title: 'News & Blogs',
+    desc: 'Read latest insights & updates',
+    cta: 'Read Blogs',
+    Icon: FaNewspaper,
+    tint: '#0284C7',
+    bg: 'linear-gradient(180deg, #F0F9FF 0%, #FFFFFF 100%)',
+    iconBg: '#E0F2FE',
+    scrollToId: 'blogs',
+  },
+  {
     id: 'events',
-    title: 'News & Events',
-    desc: 'Stay updated with latest news',
-    cta: 'Read More',
+    title: 'Events',
+    desc: 'Join upcoming workshops & meets',
+    cta: 'View Events',
     Icon: FaCalendarAlt,
     tint: '#16A34A',
     bg: 'linear-gradient(180deg, #F0FDF4 0%, #FFFFFF 100%)',
     iconBg: '#DCFCE7',
-    targetId: 'events',
-    route: '/articles',
+    directoryType: 'events',
   },
   {
     id: 'stories',
     title: 'Success Stories',
-    desc: 'Get inspired by real stories',
-    cta: 'Read Stories',
+    desc: 'Explore real leader achievements',
+    cta: 'View Stories',
     Icon: FaTrophy,
     tint: '#DB2777',
     bg: 'linear-gradient(180deg, #FDF2F8 0%, #FFFFFF 100%)',
     iconBg: '#FCE7F3',
-    targetId: 'stories',
-    route: '/success-stories',
-  },
-  {
-    id: 'networking',
-    title: 'Networking',
-    desc: 'Follow & message professionals',
-    cta: 'Connect',
-    Icon: FaComments,
-    tint: '#2563EB',
-    bg: 'linear-gradient(180deg, #EFF6FF 0%, #FFFFFF 100%)',
-    iconBg: '#DBEAFE',
-    route: '/leaders',
+    directoryType: 'stories',
   },
 ];
 
-export default function ExploreCategories() {
+export default function ExploreCategories({ onOpenDirectory }) {
   const navigate = useNavigate();
 
   const handleFeatureNav = (item) => {
+    if (item.directoryType && onOpenDirectory) {
+      onOpenDirectory(item.directoryType);
+      return;
+    }
+    if (item.scrollToId) {
+      const el = document.getElementById(item.scrollToId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+      navigate('/articles');
+      return;
+    }
     const target = item.route || '/opportunities';
     navigateProtected(navigate, target);
   };

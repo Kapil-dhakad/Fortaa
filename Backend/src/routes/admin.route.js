@@ -32,6 +32,10 @@ const {
   deleteAdminServicePortfolioItem,
   getAdminModerationSettings,
   updateAdminModerationSettings,
+  getAdminBlogs,
+  createAdminBlog,
+  updateAdminBlog,
+  deleteAdminBlog,
 } = require('../controller/admin.controller');
 
 // Admin Login Endpoint
@@ -88,5 +92,11 @@ router.patch('/service-providers/:id/status', updateAdminServiceProviderStatus);
 router.delete('/service-offerings/:offeringId', deleteAdminServiceOffering);
 router.delete('/service-reviews/:reviewId', deleteAdminServiceReview);
 router.delete('/service-portfolio/:itemId', deleteAdminServicePortfolioItem);
+
+// Admin Blog CMS Routes
+router.get('/blogs', getAdminBlogs);
+router.post('/blogs', createAdminBlog);
+router.patch('/blogs/:id', updateAdminBlog);
+router.delete('/blogs/:id', deleteAdminBlog);
 
 module.exports = router;

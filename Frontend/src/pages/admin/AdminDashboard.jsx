@@ -548,6 +548,7 @@ export default function AdminDashboard() {
                   <Link to="/admin/leaders" className="adm-nav-sublink"><FiUsers size={14} className="adm-sub-icon" /> Leaders</Link>
                   <a href="#products" className="adm-nav-sublink"><FiPackage size={14} className="adm-sub-icon" /> Products</a>
                   <Link to="/admin/opportunities" className="adm-nav-sublink"><FiTrendingUp size={14} className="adm-sub-icon" /> Opportunities</Link>
+                  <Link to="/admin/services" className="adm-nav-sublink"><FiBriefcase size={14} className="adm-sub-icon" /> Services</Link>
                 </div>
               )}
             </div>
@@ -569,6 +570,7 @@ export default function AdminDashboard() {
               </button>
               {openSections.content && (
                 <div className="adm-nav-sublist">
+                  <Link to="/admin/blogs" className="adm-nav-sublink"><FiFileText size={14} className="adm-sub-icon" /> Blogs</Link>
                   <a href="#news" className="adm-nav-sublink"><FiFileText size={14} className="adm-sub-icon" /> News</a>
                   <a href="#events" className="adm-nav-sublink"><FiCalendar size={14} className="adm-sub-icon" /> Events</a>
                   <a href="#promotions" className="adm-nav-sublink"><FiTag size={14} className="adm-sub-icon" /> Promotions</a>

@@ -114,3 +114,59 @@ export async function sendPlatformInvite({ email, message = '' }) {
   }
   return data;
 }
+
+function authJsonHeaders() {
+  const token = localStorage.getItem('fortaa_token');
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return headers;
+}
+
+export async function fetchUserExperiences(userId) {
+  try {
+    const res = await fetch(`${BASE_URL}/profile/${userId}/experiences`);
+    const data = await res.json();
+    return data?.success && Array.isArray(data.experiences) ? data.experiences : [];
+  } catch (err) {
+    console.error('fetchUserExperiences error:', err);
+    return [];
+  }
+}
+
+export async function addUserExperience(userId, payload) {
+  const res = await fetch(`${BASE_URL}/profile/${userId}/experiences`, {
+    method: 'POST',
+    headers: authJsonHeaders(),
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.message || 'Failed to add experience');
+  }
+  return data.experiences || [];
+}
+
+export async function updateUserExperience(userId, expId, payload) {
+  const res = await fetch(`${BASE_URL}/profile/${userId}/experiences/${expId}`, {
+    method: 'PUT',
+    headers: authJsonHeaders(),
+    body: JSON.stringify(payload),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.message || 'Failed to update experience');
+  }
+  return data.experiences || [];
+}
+
+export async function deleteUserExperience(userId, expId) {
+  const res = await fetch(`${BASE_URL}/profile/${userId}/experiences/${expId}`, {
+    method: 'DELETE',
+    headers: authJsonHeaders(),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success) {
+    throw new Error(data.message || 'Failed to delete experience');
+  }
+  return data.experiences || [];
+}

@@ -1,183 +1,256 @@
 /* ==========================================================================
-   STORIES BAR - INSTAGRAM / FIGMA FRAME STYLE
+   STORIES BAR - CLEAN INSTAGRAM CIRCULAR TRAY (DESKTOP & MOBILE WEB)
    ========================================================================== */
 
+.sb-shell {
+  position: relative;
+  width: 100%;
+  margin-bottom: 10px;
+}
+
+.sb-shell-desktop {
+  margin-bottom: 14px;
+  background: #ffffff;
+  border: 1px solid #eae6f3;
+  border-radius: 14px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  padding: 12px 14px 10px;
+}
+
+.sb-shell-mobile {
+  margin-bottom: 6px;
+  padding: 8px 0 6px;
+  border-bottom: 1px solid #f1eef8;
+}
+
 .sb-container {
-  display: flex !important;
-  align-items: center !important;
-  gap: 8px !important;
-  overflow-x: auto !important;
-  scrollbar-width: none !important;
-  padding: 4px 0 10px !important;
-  margin-bottom: 8px !important;
-  width: 100% !important;
-  box-sizing: border-box !important;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-behavior: smooth;
+  padding: 2px 4px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.sb-shell-mobile .sb-container {
+  gap: 12px;
+  padding: 2px 10px;
 }
 
 .sb-container::-webkit-scrollbar {
-  display: none !important;
+  display: none;
 }
 
-/* Individual Story Card (Matching User's Screenshot & Frame 188) */
-.sb-card {
-  width: 72px !important;
-  height: 86px !important;
-  border-radius: 12px !important;
-  background: linear-gradient(180deg, #181A4E 0%, #101239 100%) !important;
-  display: flex !important;
-  flex-direction: column !important;
-  align-items: center !important;
-  justify-content: space-between !important;
-  padding: 8px 4px 6px !important;
-  flex-shrink: 0 !important;
-  cursor: pointer !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15) !important;
-  transition: transform 0.18s ease, box-shadow 0.18s ease !important;
-  box-sizing: border-box !important;
+/* Individual Instagram Circular Story Item */
+.sb-item {
+  width: 72px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  user-select: none;
+  transition: transform 0.16s ease;
 }
 
-.sb-card:hover {
-  transform: translateY(-2px) !important;
-  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.25) !important;
+.sb-shell-desktop .sb-item {
+  width: 76px;
 }
 
-/* Card 1: Add Story Card */
-.sb-card-my {
-  background: linear-gradient(180deg, #1C1952 0%, #0F0E33 100%) !important;
+.sb-item:hover .sb-avatar-wrap {
+  transform: scale(1.04);
+}
+
+.sb-item:active {
+  transform: scale(0.95);
 }
 
 .sb-avatar-wrap {
-  position: relative !important;
-  width: 44px !important;
-  height: 44px !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
+  position: relative;
+  width: 66px;
+  height: 66px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.18s ease;
 }
 
-.sb-avatar-img {
-  width: 40px !important;
-  height: 40px !important;
-  border-radius: 50% !important;
-  object-fit: cover !important;
-  background: #334155 !important;
-  display: block !important;
+.sb-shell-desktop .sb-avatar-wrap {
+  width: 72px;
+  height: 72px;
 }
 
-/* Active Instagram Rainbow Gradient Ring for Unseen Stories */
+/* Outer Ring: Rainbow Gradient for Unseen, Soft Gray for Seen */
 .sb-ring-wrap {
-  padding: 2.5px !important;
-  border-radius: 50% !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  transition: background 0.25s ease, box-shadow 0.25s ease !important;
+  width: 100%;
+  height: 100%;
+  padding: 2.5px;
+  border-radius: 50%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.25s ease, filter 0.2s ease;
 }
 
 .ring-rainbow {
-  background: linear-gradient(45deg, #FEDA75 0%, #FA7E1E 25%, #D62976 50%, #962FBF 75%, #4F5BD5 100%) !important;
-  box-shadow: 0 0 10px rgba(214, 41, 118, 0.48) !important;
+  background: linear-gradient(
+    45deg,
+    #feda75 0%,
+    #fa7e1e 25%,
+    #d62976 50%,
+    #962fbf 75%,
+    #4f5bd5 100%
+  );
 }
 
-.ring-muted,
 .ring-viewed {
-  padding: 1.5px !important;
-  background: rgba(255, 255, 255, 0.22) !important;
-  box-shadow: none !important;
+  padding: 1.5px;
+  background: #cbd5e1;
 }
 
-.sb-ring-wrap .sb-avatar-img {
-  border: 2px solid #121342 !important;
-  box-sizing: border-box !important;
+.ring-empty {
+  padding: 1.5px;
+  background: #e2e8f0;
 }
 
-.sb-avatar-img.has-ring {
-  border: 2px solid #FFFFFF !important;
+.sb-avatar-inner {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  padding: 2.5px;
+  background: #ffffff;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
-/* Plus Icon Badge on Add Story */
+.sb-avatar-img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #f1f5f9;
+  display: block;
+}
+
+/* Your Story + Badge */
 .sb-add-badge {
-  position: absolute !important;
-  bottom: -2px !important;
-  right: -2px !important;
-  width: 18px !important;
-  height: 18px !important;
-  border-radius: 50% !important;
-  background: #5A2CE4 !important;
-  color: #FFFFFF !important;
-  border: 1.5px solid #FFFFFF !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  font-size: 13px !important;
-  font-weight: 700 !important;
-  cursor: pointer !important;
-  padding: 0 !important;
-  line-height: 1 !important;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3) !important;
-  transition: transform 0.15s ease !important;
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #6220fe 0%, #8b17f8 100%);
+  color: #ffffff;
+  border: 2.5px solid #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  box-shadow: 0 2px 6px rgba(98, 32, 254, 0.35);
+  transition: transform 0.15s ease;
 }
 
 .sb-add-badge:hover {
-  transform: scale(1.15) !important;
-  background: #7C3AED !important;
+  transform: scale(1.12);
 }
 
-/* Story Count Badge (e.g. 3) */
-.sb-count-badge {
-  position: absolute !important;
-  bottom: -2px !important;
-  right: -2px !important;
-  background: #7C3AED !important;
-  color: #FFFFFF !important;
-  font-size: 9.5px !important;
-  font-weight: 700 !important;
-  padding: 1px 4.5px !important;
-  border-radius: 8px !important;
-  border: 1px solid #FFFFFF !important;
-  line-height: 1 !important;
+/* Clean 1-line Name Below Circle */
+.sb-item-name {
+  width: 100%;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: #1e1b4b;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: -0.01em;
 }
 
-/* Story Author Name Text */
-.sb-card-name {
-  font-size: 10px !important;
-  font-weight: 600 !important;
-  color: #FFFFFF !important;
-  text-align: center !important;
-  white-space: nowrap !important;
-  overflow: hidden !important;
-  text-overflow: ellipsis !important;
-  width: 100% !important;
-  padding: 0 2px !important;
-  letter-spacing: -0.01em !important;
+.sb-item.is-unviewed .sb-item-name {
+  font-weight: 600;
+  color: #0f172a;
 }
 
-/* Desktop Variant Adjustments */
-.sb-desktop {
-  margin-bottom: 14px !important;
-  padding: 8px 12px !important;
-  background: #FFFFFF !important;
-  border: 1px solid #E2E8F0 !important;
-  border-radius: 14px !important;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
+.sb-item.is-viewed .sb-item-name {
+  color: #64748b;
+  font-weight: 500;
 }
 
-.sb-desktop .sb-card {
-  width: 78px !important;
-  height: 94px !important;
+/* Floating Instagram Desktop Navigation Arrows */
+.sb-nav-arrow {
+  position: absolute;
+  top: 38px;
+  z-index: 6;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  background: rgba(255, 255, 255, 0.96);
+  color: #1e1b4b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.18);
+  transition: transform 0.15s ease, background 0.15s ease;
 }
 
-.sb-desktop .sb-avatar-wrap {
-  width: 48px !important;
-  height: 48px !important;
+.sb-nav-arrow:hover {
+  transform: scale(1.08);
+  background: #ffffff;
 }
 
-.sb-desktop .sb-avatar-img {
-  width: 44px !important;
-  height: 44px !important;
+.sb-nav-arrow-left {
+  left: 10px;
 }
 
-.sb-desktop .sb-card-name {
-  font-size: 10.5px !important;
+.sb-nav-arrow-right {
+  right: 10px;
+}
+
+/* Subtle Loading Placeholders */
+.sb-item-skeleton {
+  cursor: default;
+  pointer-events: none;
+}
+
+.sb-skel-circle {
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+  background-size: 200% 100%;
+  animation: sbShimmer 1.4s infinite;
+}
+
+.sb-shell-desktop .sb-skel-circle {
+  width: 72px;
+  height: 72px;
+}
+
+.sb-skel-label {
+  width: 48px;
+  height: 10px;
+  border-radius: 6px;
+  background: #f1f5f9;
+}
+
+@keyframes sbShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
 }

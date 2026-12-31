@@ -613,6 +613,45 @@ CREATE TABLE IF NOT EXISTS story_poll_votes (
   UNIQUE(story_id, user_id)
 );
 
+-- LinkedIn-style User Work Experiences Table (Optional Current & Previous Companies)
+CREATE TABLE IF NOT EXISTS user_experiences (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title VARCHAR(150) NOT NULL,
+  company_name VARCHAR(150) NOT NULL,
+  employment_type VARCHAR(80) DEFAULT '',
+  location VARCHAR(150) DEFAULT '',
+  start_month SMALLINT,
+  start_year SMALLINT NOT NULL,
+  end_month SMALLINT,
+  end_year SMALLINT,
+  is_current BOOLEAN DEFAULT false,
+  description TEXT DEFAULT '',
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_experiences_user_id ON user_experiences(user_id);
+
+-- Blogs Table (Admin-managed blogs displayed publicly on Landing Page & Knowledge Hub)
+CREATE TABLE IF NOT EXISTS blogs (
+  id SERIAL PRIMARY KEY,
+  title VARCHAR(220) NOT NULL,
+  slug VARCHAR(260) UNIQUE NOT NULL,
+  category VARCHAR(80) DEFAULT 'Business Growth',
+  summary TEXT DEFAULT '',
+  content TEXT NOT NULL,
+  cover_image TEXT,
+  author_name VARCHAR(120) DEFAULT 'Fortaa Editorial',
+  read_time VARCHAR(40) DEFAULT '4 min read',
+  status VARCHAR(30) DEFAULT 'published',
+  is_featured BOOLEAN DEFAULT false,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_blogs_status_created ON blogs(status, created_at DESC);
+
 -- Story Likes Table
 CREATE TABLE IF NOT EXISTS story_likes (
   id SERIAL PRIMARY KEY,

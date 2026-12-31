@@ -4,6 +4,7 @@ const { optionalAuth } = require('../middleware/auth.middleware');
 const {
   getDashboardOverview,
   getLandingOverview,
+  getPublicBlogs,
   getPosts,
   createPost,
   votePoll,
@@ -71,6 +72,7 @@ const {
 // Dashboard Overview / Stats & Public Landing Data
 router.get('/overview', getDashboardOverview);
 router.get('/landing', getLandingOverview);
+router.get('/blogs', getPublicBlogs);
 
 // Posts
 router.get('/posts', optionalAuth, getPosts);

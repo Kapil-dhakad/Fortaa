@@ -10,6 +10,7 @@ export default function BusinessOpportunity({
   opportunities = [],
   leaders = [],
   loading = false,
+  onOpenDirectory,
 }) {
   const navigate = useNavigate();
   const visibleLeaders = Array.isArray(leaders) ? leaders.slice(0, 4) : [];
@@ -58,7 +59,11 @@ export default function BusinessOpportunity({
             <button
               type="button"
               className="fl-opp-banner-btn"
-              onClick={() => navigateProtected(navigate, '/opportunities')}
+              onClick={() =>
+                onOpenDirectory
+                  ? onOpenDirectory('opportunities')
+                  : navigateProtected(navigate, '/opportunities')
+              }
             >
               <span>Explore Opportunities</span>
               <FiArrowRight size={15} />
@@ -78,7 +83,11 @@ export default function BusinessOpportunity({
             <button
               type="button"
               className="fl-leaders-view-all"
-              onClick={() => navigateProtected(navigate, '/leaders')}
+              onClick={() =>
+                onOpenDirectory
+                  ? onOpenDirectory('leaders')
+                  : navigateProtected(navigate, '/leaders')
+              }
             >
               <span>View All Leaders</span>
               <FiArrowRight size={14} />

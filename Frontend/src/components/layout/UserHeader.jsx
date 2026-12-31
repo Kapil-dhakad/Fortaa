@@ -92,8 +92,10 @@ export default function UserHeader({
   const [internalSearch, setInternalSearch] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [searchDropdownOpen, setSearchDropdownOpen] = useState(false);
+  const [mobSearchOpen, setMobSearchOpen] = useState(false);
   const searchDropdownRef = useRef(null);
   const mobSearchDropdownRef = useRef(null);
+  const mobSearchInputRef = useRef(null);
 
   const effectiveSearchText = searchQuery !== undefined ? searchQuery : internalSearch;
 
@@ -172,6 +174,7 @@ export default function UserHeader({
   // Handle clicking a searched leader
   const handleSelectLeader = (leader) => {
     setSearchDropdownOpen(false);
+    setMobSearchOpen(false);
     const myId = currentUserId || resolvedUserId || storedUser.id || storedUser._id;
     const isSelf =
       (myId && (String(leader.id) === String(myId) || String(leader._id) === String(myId))) ||
@@ -600,6 +603,35 @@ export default function UserHeader({
           <div className="ud-mob-header-actions">
             <button
               type="button"
+              className="ud-mob-icon-btn ud-mob-search-trigger"
+              title={mobSearchOpen ? 'Close search' : 'Search'}
+              aria-label={mobSearchOpen ? 'Close search' : 'Open search'}
+              onClick={() => {
+                if (mobSearchOpen) {
+                  setMobSearchOpen(false);
+                  setSearchDropdownOpen(false);
+                  handleSearchChange('');
+                } else {
+                  setMobSearchOpen(true);
+                  setTimeout(() => mobSearchInputRef.current?.focus(), 60);
+                }
+              }}
+            >
+              {mobSearchOpen ? (
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="2.4" strokeLinecap="round">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              ) : (
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round">
+                  <circle cx="11" cy="11" r="7.5" />
+                  <line x1="20.5" y1="20.5" x2="16.5" y2="16.5" />
+                </svg>
+              )}
+            </button>
+
+            <button
+              type="button"
               className="ud-mob-icon-btn badge-btn"
               title="Notifications"
               onClick={(e) => {
@@ -727,92 +759,109 @@ export default function UserHeader({
           </div>
         </div>
 
-        {/* Full-width Search Bar */}
-        <form className="ud-mob-search-wrap" onSubmit={handleFormSubmit}>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#232356" strokeWidth="2.2" className="ud-mob-search-icon">
-            <circle cx="11" cy="11" r="8" />
-            <line x1="21" y1="21" x2="16.65" y2="16.65" />
-          </svg>
-          <input
-            type="text"
-            className="ud-mob-search-input"
-            placeholder="Search people, posts, companies, products, opportunities..."
-            value={effectiveSearchText}
-            onChange={(e) => handleSearchChange(e.target.value)}
-            onFocus={() => {
-              if (effectiveSearchText?.trim() && searchResults.length > 0) {
-                setSearchDropdownOpen(true);
-              }
-            }}
-          />
+        {/* Expandable Search Bar (opened via 🔍 icon in header) */}
+        {mobSearchOpen && (
+          <form className="ud-mob-search-wrap" onSubmit={handleFormSubmit}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#232356" strokeWidth="2.2" className="ud-mob-search-icon">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <input
+              ref={mobSearchInputRef}
+              type="text"
+              className="ud-mob-search-input"
+              placeholder="Search people, posts, companies, products, opportunities..."
+              value={effectiveSearchText}
+              onChange={(e) => handleSearchChange(e.target.value)}
+              onFocus={() => {
+                if (effectiveSearchText?.trim() && searchResults.length > 0) {
+                  setSearchDropdownOpen(true);
+                }
+              }}
+            />
+            <button
+              type="button"
+              className="ud-mob-search-close"
+              aria-label="Close search"
+              onClick={() => {
+                handleSearchChange('');
+                setSearchDropdownOpen(false);
+                setMobSearchOpen(false);
+              }}
+            >
+              ✕
+            </button>
 
-          {/* Live Mobile Search Autocomplete Dropdown */}
-          {searchDropdownOpen && (
-            <div className="ud-search-dropdown" ref={mobSearchDropdownRef}>
-              {searchResults.length > 0 ? (
-                <>
-                  <div className="ud-search-dropdown-header">
-                    <span>PEOPLE & LEADERS</span>
-                    <span className="ud-search-count">{searchResults.length} found</span>
-                  </div>
-                  <div className="ud-search-dropdown-list">
-                    {searchResults.map((person) => (
-                      <div
-                        key={person.id}
-                        className="ud-search-dropdown-item"
-                        onMouseDown={(e) => e.stopPropagation()}
-                        onTouchStart={(e) => e.stopPropagation()}
-                        onClick={() => handleSelectLeader(person)}
-                      >
-                        <img
-                          src={person.avatar_url || userAvatarImg}
-                          alt={person.name}
-                          className="ud-search-item-avatar"
-                        />
-                        <div className="ud-search-item-info">
-                          <span className="ud-search-item-name">{person.name}</span>
-                          <span className="ud-search-item-role">
-                            {person.role || person.designation || 'Business Leader'}
-                            {person.company_brand ? ` • ${person.company_brand}` : ''}
-                          </span>
+            {/* Live Mobile Search Autocomplete Dropdown */}
+            {searchDropdownOpen && (
+              <div className="ud-search-dropdown" ref={mobSearchDropdownRef}>
+                {searchResults.length > 0 ? (
+                  <>
+                    <div className="ud-search-dropdown-header">
+                      <span>PEOPLE & LEADERS</span>
+                      <span className="ud-search-count">{searchResults.length} found</span>
+                    </div>
+                    <div className="ud-search-dropdown-list">
+                      {searchResults.map((person) => (
+                        <div
+                          key={person.id}
+                          className="ud-search-dropdown-item"
+                          onMouseDown={(e) => e.stopPropagation()}
+                          onTouchStart={(e) => e.stopPropagation()}
+                          onClick={() => handleSelectLeader(person)}
+                        >
+                          <img
+                            src={person.avatar_url || userAvatarImg}
+                            alt={person.name}
+                            className="ud-search-item-avatar"
+                          />
+                          <div className="ud-search-item-info">
+                            <span className="ud-search-item-name">{person.name}</span>
+                            <span className="ud-search-item-role">
+                              {person.role || person.designation || 'Business Leader'}
+                              {person.company_brand ? ` • ${person.company_brand}` : ''}
+                            </span>
+                          </div>
+                          <span className="ud-search-item-arrow">→</span>
                         </div>
-                        <span className="ud-search-item-arrow">→</span>
-                      </div>
-                    ))}
+                      ))}
+                    </div>
+                    <div
+                      className="ud-search-dropdown-footer"
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onTouchStart={(e) => e.stopPropagation()}
+                      onClick={() => {
+                        setSearchDropdownOpen(false);
+                        setMobSearchOpen(false);
+                        navigate(`/leaders?search=${encodeURIComponent(effectiveSearchText.trim())}`);
+                      }}
+                    >
+                      <span>View all leaders matching "{effectiveSearchText}"</span>
+                      <span>→</span>
+                    </div>
+                  </>
+                ) : effectiveSearchText.trim().length >= 2 ? (
+                  <div className="ud-search-no-results">
+                    <span>No leaders found matching "{effectiveSearchText}"</span>
+                    <button
+                      type="button"
+                      className="ud-search-view-all-btn"
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onTouchStart={(e) => e.stopPropagation()}
+                      onClick={() => {
+                        setSearchDropdownOpen(false);
+                        setMobSearchOpen(false);
+                        navigate(`/leaders?search=${encodeURIComponent(effectiveSearchText.trim())}`);
+                      }}
+                    >
+                      Search in Directory
+                    </button>
                   </div>
-                  <div
-                    className="ud-search-dropdown-footer"
-                    onMouseDown={(e) => e.stopPropagation()}
-                    onTouchStart={(e) => e.stopPropagation()}
-                    onClick={() => {
-                      setSearchDropdownOpen(false);
-                      navigate(`/leaders?search=${encodeURIComponent(effectiveSearchText.trim())}`);
-                    }}
-                  >
-                    <span>View all leaders matching "{effectiveSearchText}"</span>
-                    <span>→</span>
-                  </div>
-                </>
-              ) : effectiveSearchText.trim().length >= 2 ? (
-                <div className="ud-search-no-results">
-                  <span>No leaders found matching "{effectiveSearchText}"</span>
-                  <button
-                    type="button"
-                    className="ud-search-view-all-btn"
-                    onMouseDown={(e) => e.stopPropagation()}
-                    onTouchStart={(e) => e.stopPropagation()}
-                    onClick={() => {
-                      setSearchDropdownOpen(false);
-                      navigate(`/leaders?search=${encodeURIComponent(effectiveSearchText.trim())}`);
-                    }}
-                  >
-                    Search in Directory
-                  </button>
-                </div>
-              ) : null}
-            </div>
-          )}
-        </form>
+                ) : null}
+              </div>
+            )}
+          </form>
+        )}
       </header>
     </>
   );
