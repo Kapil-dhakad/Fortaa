@@ -30,7 +30,7 @@ const MOBILE_MENU_ITEMS = [
   { label: 'Opportunities', path: '/opportunities', isOpportunities: true },
   { label: 'Services', icon: navServicesIcon, path: '/services' },
   // { label: 'Market Place', icon: navMarketplaceIcon, path: '/marketplace' },
-  // { label: 'Companies', icon: navCompaniesIcon, path: '/companies' },
+  { label: 'Companies', icon: navCompaniesIcon, path: '/companies' },
   // { label: 'Products', icon: navProductsIcon, path: '/products' },
   { label: 'Leaders', icon: navLeadersIcon, path: '/leaders' },
   { label: 'Notifications', icon: bellIconImg, path: '/notifications' },

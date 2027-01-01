@@ -51,6 +51,7 @@ import {
   getFullAvatarUrl,
   deletePostApi,
   getPublicAdConfigApi,
+  fetchOnlineUsersApi,
 } from '../services/api';
 
 function shouldRenderFeedAd(postIndex, totalCount, interval = 6) {
@@ -127,6 +128,7 @@ const DashboardPostCard = React.memo(function DashboardPostCard({
   timeAgo,
   onPressAuthor,
   isVideoActive = true,
+  isAuthorOnline = false,
   onPostLayout,
 }) {
   const hasLiked = !!post.has_liked;
@@ -272,8 +274,8 @@ const DashboardPostCard = React.memo(function DashboardPostCard({
                 <Text style={styles.postAuthorAvatarText}>{authorInit}</Text>
               </LinearGradient>
             )}
-            {/* Green Online Status Dot */}
-            <View style={styles.onlineBadge} />
+            {/* Green Online Status Dot — only shown when author is actively online */}
+            {isAuthorOnline && <View style={styles.onlineBadge} />}
           </View>
 
           <View style={styles.postAuthorInfo}>
@@ -514,6 +516,7 @@ export default function DashboardScreen({
   onNavigateToNotifications,
   onNavigateToSettings,
   onNavigateToRefer,
+  onBoostPost,
   onLogout,
 }) {
   const [searchQuery, setSearchQuery] = useState('');
@@ -539,6 +542,7 @@ export default function DashboardScreen({
   const [trainersList, setTrainersList] = useState([]);
   const [leadersList, setLeadersList] = useState([]);
   const [adBundle, setAdBundle] = useState({ config: null, campaigns: [] });
+  const [onlineUserIds, setOnlineUserIds] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [storiesRefreshKey, setStoriesRefreshKey] = useState(0);
@@ -935,6 +939,21 @@ export default function DashboardScreen({
     loadPosts();
   }, [user, feedRefreshKey]);
 
+  useEffect(() => {
+    let mounted = true;
+    const syncOnline = () => {
+      fetchOnlineUsersApi(user?.id).then((ids) => {
+        if (mounted && Array.isArray(ids)) setOnlineUserIds(ids.map(String));
+      }).catch(() => {});
+    };
+    syncOnline();
+    const t = setInterval(syncOnline, 20000);
+    return () => {
+      mounted = false;
+      clearInterval(t);
+    };
+  }, [user?.id]);
+
   // Handle Like / Unlike (Instagram-style optimistic update)
   const handleToggleLike = async (post) => {
     const wasLiked = !!post.has_liked;
@@ -1303,8 +1322,39 @@ export default function DashboardScreen({
               timeAgo={timeAgo}
               onPressAuthor={(author) => setSelectedLeader(author)}
               isVideoActive={!isStoryViewerOpen && activeVideoId === post.id}
+              isAuthorOnline={onlineUserIds.includes(String(post.user_id))}
               onPostLayout={handlePostLayout}
             />
+            {Boolean(onBoostPost && user?.id && Number(post.user_id || post.author_id) === Number(user.id)) && (
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => onBoostPost(post)}
+                style={{
+                  marginHorizontal: 14,
+                  marginTop: -8,
+                  marginBottom: 14,
+                  paddingHorizontal: 14,
+                  paddingVertical: 10,
+                  borderRadius: 12,
+                  backgroundColor: '#F5F3FF',
+                  borderWidth: 1,
+                  borderColor: '#DDD6FE',
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <Feather name="trending-up" size={15} color="#5321E8" />
+                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#3B0764' }}>
+                    Boost this post with Fortaa Ads
+                  </Text>
+                </View>
+                <Text style={{ fontSize: 12, fontWeight: '800', color: '#5321E8' }}>
+                  Boost →
+                </Text>
+              </TouchableOpacity>
+            )}
 
             {/* 1st Slot: Trainers (after 5 posts, or at end if <= 5 posts) */}
             {((pIdx + 1) % 10 === 5 ||

@@ -40,6 +40,7 @@ const loadSupportScreen = () => require('./src/screens/SupportScreen');
 const loadPromotionsScreen = () => require('./src/screens/PromotionsScreen');
 const loadReferAndEarnScreen = () => require('./src/screens/ReferAndEarnScreen');
 const loadServicesScreen = () => require('./src/screens/ServicesScreen');
+const loadCompaniesScreen = () => require('./src/screens/CompaniesScreen');
 const loadMenuBottomSheet = () => require('./src/components/MenuBottomSheet');
 const loadCreatePostModal = () => require('./src/components/CreatePostModal');
 import {
@@ -87,6 +88,7 @@ export default function App() {
   const [currentScreen, setCurrentScreen] = useState('loading');
   const [user, setUser] = useState(null);
   const [pendingReferralCode, setPendingReferralCode] = useState('');
+  const [pendingBoostPost, setPendingBoostPost] = useState(null);
 
   // Restore persistent login session, capture ?ref=/signup URLs in parallel, and initialize AdMob safely
   useEffect(() => {
@@ -270,6 +272,7 @@ export default function App() {
     else if (key === 'profile') setActiveTab('profile');
     else if (key === 'leaders') setActiveTab('network');
     else if (key === 'services') setActiveTab('services');
+    else if (key === 'companies') setActiveTab('companies');
     else if (key === 'messages') setActiveTab('messages');
     else if (key === 'notifications') setActiveTab('notifications');
     else if (key === 'groups') setActiveTab('groups');
@@ -374,6 +377,10 @@ export default function App() {
                 onNavigateToNotifications={() => setActiveTab('notifications')}
                 onNavigateToSettings={() => setActiveTab('settings')}
                 onNavigateToRefer={() => setActiveTab('refer')}
+                onBoostPost={(post) => {
+                  setPendingBoostPost(post);
+                  setActiveTab('promotions');
+                }}
                 onLogout={handleLogout}
               />
             )}
@@ -604,6 +611,8 @@ export default function App() {
               <LazyScreen
                 loader={loadPromotionsScreen}
                 user={user}
+                initialBoostPost={pendingBoostPost}
+                onClearBoostPost={() => setPendingBoostPost(null)}
                 onNavigateToMessages={(partner) => {
                   if (partner && (partner.id || partner.user_id)) {
                     setActiveChatPartner({
@@ -671,6 +680,20 @@ export default function App() {
                 onBack={() => setActiveTab('home')}
               />
             )}
+
+            {/* Screen 13: Companies Directory, My Companies & LinkedIn Profile */}
+            {activeTab === 'companies' && (
+              <LazyScreen
+                loader={loadCompaniesScreen}
+                user={user}
+                onNavigateToMessages={handleOpenChatWithLeader}
+                onNavigateToNotifications={() => setActiveTab('notifications')}
+                onNavigateToProfile={() => setActiveTab('profile')}
+                onNavigateToSettings={() => setActiveTab('settings')}
+                onLogout={handleLogout}
+                onBack={() => setActiveTab('home')}
+              />
+            )}
           </View>
 
           {/* Docked Mobile Bottom Navigation Bar with FAB (+) - hidden inside active chat or live support */}
@@ -681,7 +704,8 @@ export default function App() {
                 activeTab === 'groups' ||
                 activeTab === 'promotions' ||
                 activeTab === 'refer' ||
-                activeTab === 'services'
+                activeTab === 'services' ||
+                activeTab === 'companies'
                   ? 'menu'
                   : activeTab
               }

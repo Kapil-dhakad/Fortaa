@@ -1,19 +1,23 @@
-/* Promotions Page Styles */
+/* ==========================================================================
+   FORTAA ADS – PROMOTE YOUR BRAND (Web & Mobile Responsive)
+   ========================================================================== */
+
 .promo-page-root {
   height: 100vh;
   min-height: 100vh;
-  background-color: #F8F9FD;
+  background: #F5F2F2;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  color: #111A45;
 }
 
 .promo-main-layout {
   display: flex;
   width: 100%;
-  height: calc(100vh - 56px);
+  height: calc(100vh - 51px);
   overflow: hidden;
-  box-sizing: border-box;
 }
 
 .promo-content-container {
@@ -21,260 +25,511 @@
   min-width: 0;
   height: 100%;
   overflow-y: auto;
+  overflow-x: hidden;
+  background: #F5F2F2;
+  padding: 20px 22px 92px;
   box-sizing: border-box;
-  padding: 30px 24px 80px 24px;
+}
+
+.fa-ads-shell {
+  max-width: 1240px;
+  margin: 0 auto;
   display: flex;
-  justify-content: center;
-  align-items: flex-start;
+  flex-direction: column;
+  gap: 18px;
 }
 
-.promo-coming-soon-card {
-  background: #FFFFFF;
-  border-radius: 20px;
-  border: 1px solid #E8EBF5;
-  box-shadow: 0 10px 30px rgba(90, 44, 228, 0.06);
-  max-width: 680px;
-  width: 100%;
-  padding: 40px 32px;
-  text-align: center;
-  box-sizing: border-box;
-  animation: promoFadeIn 0.3s ease-out;
+/* ── HERO & WALLET ROW ── */
+.fa-hero-banner {
+  background: linear-gradient(135deg, #1E0750 0%, #4C1D95 55%, #7135EE 100%);
+  color: #FFFFFF;
+  border-radius: 16px;
+  padding: 26px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
 }
 
-@keyframes promoFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.fa-hero-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 8px;
 }
 
-.promo-pill-badge {
+.fa-hero-title {
+  margin: 0 0 6px;
+  font-size: clamp(22px, 2.8vw, 30px);
+  font-weight: 800;
+}
+
+.fa-hero-sub {
+  margin: 0;
+  font-size: 14.5px;
+  color: rgba(245, 243, 255, 0.9);
+  max-width: 580px;
+  line-height: 1.5;
+}
+
+.fa-hero-cta-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.fa-btn-primary {
+  height: 42px;
+  padding: 0 18px;
+  border-radius: 10px;
+  border: none;
+  background: linear-gradient(270deg, #E26BFE 0%, #6436F9 25%, #5A2CE4 100%);
+  color: #FFFFFF;
+  font-size: 14px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(90, 44, 228, 0.3);
+}
+
+.fa-btn-glass {
+  height: 42px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(255, 255, 255, 0.12);
+  color: #FFFFFF;
+  font-size: 13.5px;
+  font-weight: 600;
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  background: #F3E8FF;
-  color: #6B109F;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.8px;
-  padding: 6px 14px;
-  border-radius: 20px;
-  margin-bottom: 20px;
+  cursor: pointer;
 }
 
-.promo-pulse-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background-color: #6B109F;
-  animation: promoPulse 1.8s infinite;
-}
-
-@keyframes promoPulse {
-  0% {
-    transform: scale(0.95);
-    box-shadow: 0 0 0 0 rgba(107, 16, 159, 0.6);
-  }
-  70% {
-    transform: scale(1);
-    box-shadow: 0 0 0 8px rgba(107, 16, 159, 0);
-  }
-  100% {
-    transform: scale(0.95);
-    box-shadow: 0 0 0 0 rgba(107, 16, 159, 0);
-  }
-}
-
-.promo-icon-wrap {
-  margin-bottom: 16px;
-  display: flex;
-  justify-content: center;
-}
-
-.promo-megaphone-img {
-  width: 85px;
-  height: 85px;
-  object-fit: contain;
-  filter: drop-shadow(0 10px 18px rgba(90, 44, 228, 0.2));
-  animation: promoFloat 3s ease-in-out infinite;
-}
-
-@keyframes promoFloat {
-  0%, 100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-8px);
-  }
-}
-
-.promo-title {
-  font-size: 26px;
-  font-weight: 800;
-  color: #1E1B4B;
-  margin: 0 0 10px 0;
-  line-height: 1.25;
-}
-
-.promo-desc {
-  font-size: 14px;
-  color: #64748B;
-  line-height: 1.6;
-  max-width: 520px;
-  margin: 0 auto 28px auto;
-}
-
-.promo-features-grid {
+/* ── KPI METRICS + WALLET GRID ── */
+.fa-metrics-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
-  margin-bottom: 30px;
-  text-align: left;
 }
 
-.promo-feature-card {
-  background: #FAF7FE;
-  border: 1px solid #ECE3F8;
-  border-radius: 14px;
-  padding: 16px;
-  transition: all 0.2s ease;
+.fa-stat-card {
+  background: #FFFFFF;
+  border: 1px solid #E9EDF5;
+  border-radius: 12px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: 0 3px 10px rgba(23, 42, 81, 0.04);
 }
 
-.promo-feature-card:hover {
-  transform: translateY(-2px);
-  border-color: #D8B4FE;
-  box-shadow: 0 4px 14px rgba(107, 16, 159, 0.08);
+.fa-stat-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #626E8A;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
-.promo-feature-icon {
-  font-size: 22px;
-  display: block;
-  margin-bottom: 6px;
+.fa-stat-value {
+  font-size: 24px;
+  font-weight: 800;
+  color: #111A45;
 }
 
-.promo-feature-name {
+.fa-stat-sub {
+  font-size: 12px;
+  color: #229578;
+  font-weight: 600;
+}
+
+/* ── TABS & CARDS ── */
+.fa-tabs-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.fa-tab-btn {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 9px;
+  border: 1px solid #E9EDF5;
+  background: #FFFFFF;
+  color: #626E8A;
   font-size: 13.5px;
-  font-weight: 700;
-  color: #1E1B4B;
-  margin: 0 0 4px 0;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
 }
 
-.promo-feature-text {
-  font-size: 11.5px;
-  color: #6B7280;
-  margin: 0;
-  line-height: 1.45;
+.fa-tab-btn.active {
+  background: #7135EE;
+  border-color: #7135EE;
+  color: #FFFFFF;
 }
 
-.promo-action-box {
+.fa-panel-card {
+  background: #FFFFFF;
+  border: 1px solid #E9EDF5;
+  border-radius: 14px;
+  padding: 22px;
+  box-shadow: 0 3px 12px rgba(23, 42, 81, 0.05);
+}
+
+/* ── 5-STEP CAMPAIGN WIZARD ── */
+.fa-stepper {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  padding-bottom: 16px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid #F1F5F9;
+}
+
+.fa-step-item {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
+  gap: 6px;
+  text-align: center;
+  cursor: pointer;
 }
 
-.promo-notify-form {
+.fa-step-circle {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #E8E9FE;
+  color: #4C1D95;
+  font-weight: 700;
+  font-size: 14px;
   display: flex;
-  width: 100%;
-  max-width: 440px;
-  background: #FFFFFF;
-  border: 1.5px solid #D8B4FE;
-  border-radius: 12px;
-  padding: 4px;
-  box-shadow: 0 2px 8px rgba(90, 44, 228, 0.08);
+  align-items: center;
+  justify-content: center;
 }
 
-.promo-email-input {
-  flex: 1;
-  border: none;
-  outline: none;
-  padding: 10px 14px;
-  font-size: 13px;
-  color: #1E1B4B;
-  background: transparent;
-}
-
-.promo-email-input::placeholder {
-  color: #94A3B8;
-}
-
-.promo-notify-btn {
-  background: linear-gradient(135deg, #6B109F 0%, #5A2CE4 100%);
+.fa-step-item.active .fa-step-circle {
+  background: #7135EE;
   color: #FFFFFF;
-  border: none;
-  border-radius: 9px;
-  padding: 10px 18px;
-  font-size: 13px;
+}
+
+.fa-step-item.done .fa-step-circle {
+  background: #10B981;
+  color: #FFFFFF;
+}
+
+.fa-step-lbl {
+  font-size: 12.5px;
   font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: opacity 0.2s ease;
+  color: #34285B;
 }
 
-.promo-notify-btn:hover {
-  opacity: 0.92;
+.fa-wizard-split {
+  display: grid;
+  grid-template-columns: 1.25fr 0.95fr;
+  gap: 22px;
+  align-items: start;
 }
 
-.promo-notified-badge {
-  background: #ECFDF5;
-  color: #065F46;
-  border: 1px solid #A7F3D0;
-  padding: 10px 20px;
+.fa-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.fa-field label {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #232356;
+}
+
+.fa-input,
+.fa-select,
+.fa-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #D5CFE6;
+  border-radius: 10px;
+  padding: 10px 13px;
+  font-size: 14px;
+  font-family: inherit;
+  color: #111A45;
+  background: #FFFFFF;
+  outline: none;
+}
+
+.fa-input:focus,
+.fa-select:focus,
+.fa-textarea:focus {
+  border-color: #7135EE;
+}
+
+.fa-textarea {
+  min-height: 92px;
+  resize: vertical;
+}
+
+.fa-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.fa-choice-card {
+  border: 1.5px solid #E9EDF5;
   border-radius: 12px;
-  font-size: 13px;
-  font-weight: 600;
+  padding: 13px;
+  background: #FAF9FF;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.16s ease;
 }
 
-.promo-back-btn {
-  background: transparent;
-  border: none;
-  color: #6B7280;
+.fa-choice-card.active {
+  border-color: #7135EE;
+  background: #F3E8FF;
+  box-shadow: 0 4px 14px rgba(113, 53, 238, 0.14);
+}
+
+.fa-choice-card strong {
+  display: block;
+  font-size: 14px;
+  color: #111A45;
+  margin-bottom: 3px;
+}
+
+.fa-choice-card span {
+  display: block;
+  font-size: 12px;
+  color: #64748B;
+  line-height: 1.4;
+}
+
+/* ── LIVE AD PREVIEW BOX ── */
+.fa-preview-sticky {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 14px;
+  padding: 16px;
+}
+
+.fa-preview-card {
+  background: #FFFFFF;
+  border: 1px solid #E9EDF5;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 6px 18px rgba(17, 26, 69, 0.06);
+}
+
+.fa-preview-head {
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.fa-preview-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #7135EE;
+  color: #FFFFFF;
+  font-weight: 700;
   font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fa-preview-media {
+  width: 100%;
+  max-height: 240px;
+  object-fit: cover;
+  background: #0F172A;
+  display: block;
+}
+
+.fa-preview-reel-box {
+  width: 100%;
+  max-width: 240px;
+  height: 360px;
+  margin: 0 auto 10px;
+  border-radius: 14px;
+  overflow: hidden;
+  position: relative;
+  background: #0B0622;
+}
+
+.fa-preview-body {
+  padding: 12px 14px;
+}
+
+.fa-preview-cta-bar {
+  border-top: 1px solid #F1F5F9;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #FAF9FF;
+}
+
+.fa-preview-cta-btn {
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: none;
+  background: #7135EE;
+  color: #FFFFFF;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+/* ── CAMPAIGNS LIST & STATUS BADGES ── */
+.fa-campaigns-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fa-campaign-row {
+  border: 1px solid #E9EDF5;
+  border-radius: 12px;
+  padding: 16px;
+  background: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fa-campaign-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.fa-status-badge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.fa-status-ACTIVE { background: #E6F8F1; color: #229578; }
+.fa-status-PENDING_REVIEW { background: #FEF3C7; color: #B45309; }
+.fa-status-REJECTED { background: #FEE2E2; color: #B91C1C; }
+.fa-status-PAUSED { background: #E2E8F0; color: #475569; }
+.fa-status-DRAFT { background: #EDE9FE; color: #6D28D9; }
+.fa-status-COMPLETED { background: #DBEAFE; color: #1D4ED8; }
+.fa-status-PENDING_PAYMENT { background: #FFEDD5; color: #C2410C; }
+
+.fa-campaign-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  background: #FAF9FF;
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+
+.fa-campaign-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.fa-sm-btn {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid #DCD2F4;
+  background: #FFFFFF;
+  color: #5B21B6;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  transition: color 0.15s ease;
 }
 
-.promo-back-btn:hover {
-  color: #5A2CE4;
+.fa-sm-btn.solid {
+  background: #7135EE;
+  border-color: #7135EE;
+  color: #FFFFFF;
 }
 
-@media (max-width: 768px) {
-  .promo-content-container {
-    padding: 18px 14px 90px 14px;
-  }
+.fa-compliance-alert {
+  background: #FAF5FF;
+  border: 1px solid #D8B4FE;
+  border-left: 4px solid #7135EE;
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 13px;
+  color: #3B0764;
+  line-height: 1.5;
+}
 
-  .promo-coming-soon-card {
-    padding: 26px 18px;
-    border-radius: 16px;
-  }
+.fa-wizard-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid #F1F5F9;
+}
 
-  .promo-features-grid {
+.fa-btn-outline {
+  height: 42px;
+  padding: 0 18px;
+  border-radius: 10px;
+  border: 1px solid #CBD5E1;
+  background: #FFFFFF;
+  color: #232356;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (max-width: 960px) {
+  .fa-metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .fa-wizard-split {
     grid-template-columns: 1fr;
-    gap: 10px;
   }
+}
 
-  .promo-notify-form {
-    flex-direction: column;
-    background: transparent;
-    border: none;
-    box-shadow: none;
-    gap: 8px;
+@media (max-width: 680px) {
+  .promo-content-container {
+    padding: 12px 12px 96px;
   }
-
-  .promo-email-input {
-    background: #FFFFFF;
-    border: 1.5px solid #D8B4FE;
-    border-radius: 10px;
-    padding: 12px 14px;
+  .fa-hero-banner {
+    padding: 18px 16px;
   }
-
-  .promo-notify-btn {
-    width: 100%;
-    padding: 12px;
+  .fa-stepper {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .fa-choice-grid,
+  .fa-campaign-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

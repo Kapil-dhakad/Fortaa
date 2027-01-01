@@ -19,9 +19,22 @@ function getLogoAttachments() {
   return [];
 }
 
-const SENDER_EMAIL = 'No-reply@fortaa.com';
+function resolveSenderEmail() {
+  if (process.env.SMTP_FROM && process.env.SMTP_FROM.includes('@')) {
+    return process.env.SMTP_FROM.trim();
+  }
+  const smtpUser = String(process.env.SMTP_USER || '').trim();
+  const smtpHost = String(process.env.SMTP_HOST || '').trim().toLowerCase();
+  // Gmail SMTP rejects unaligned custom domain From headers (e.g. No-reply@fortaa.com from a @gmail.com user)
+  if (smtpUser && (!smtpHost || smtpHost.includes('gmail') || /@(gmail|googlemail)\.com$/i.test(smtpUser))) {
+    return smtpUser;
+  }
+  return 'No-reply@fortaa.com';
+}
+
+const SENDER_EMAIL = resolveSenderEmail();
 function getSender(label = 'FORTAA') {
-  return `"${label}" <${SENDER_EMAIL}>`;
+  return `"${label}" <${resolveSenderEmail()}>`;
 }
 
 function escapeHtml(value = '') {

@@ -39,6 +39,7 @@ import {
   addUserExperienceApi,
   updateUserExperienceApi,
   deleteUserExperienceApi,
+  fetchOnlineUsersApi,
 } from '../services/api';
 import {
   MONTH_OPTIONS,
@@ -260,6 +261,7 @@ export default function ProfileScreen({
   const [networkTeamList, setNetworkTeamList] = useState([]);
   const [joinedGroups, setJoinedGroups] = useState([]);
   const [createdGroups, setCreatedGroups] = useState([]);
+  const [onlineUserIds, setOnlineUserIds] = useState([]);
   const [postsLoading, setPostsLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [activeVideoId, setActiveVideoId] = useState(null);
@@ -410,7 +412,7 @@ export default function ProfileScreen({
     if (!currentUid) return;
     try {
       setPostsLoading(true);
-      const [profile, fetchedStats, posts, followers, following, groupsData, teamData] =
+      const [profile, fetchedStats, posts, followers, following, groupsData, teamData, activeOnlineIds] =
         await Promise.all([
           fetchUserProfileApi(currentUid),
           fetchUserStatsApi(currentUid),
@@ -419,7 +421,9 @@ export default function ProfileScreen({
           fetchFollowingApi(currentUid),
           fetchUserGroupsApi(currentUid),
           fetchNetworkTeamApi(currentUid),
+          fetchOnlineUsersApi(currentUid),
         ]);
+      setOnlineUserIds(Array.isArray(activeOnlineIds) ? activeOnlineIds.map(String) : []);
 
       if (profile) {
         setProfileUser((prev) => ({ ...prev, ...profile }));
@@ -1729,7 +1733,9 @@ export default function ProfileScreen({
                             </Text>
                           </View>
                         )}
-                        <View style={styles.onlineBadgeDot} />
+                        {onlineUserIds.includes(String(item.id || item.user_id)) && (
+                          <View style={styles.onlineBadgeDot} />
+                        )}
                       </View>
                       <View style={styles.socialTextWrap}>
                         <Text style={styles.socialUserName}>{item.name}</Text>

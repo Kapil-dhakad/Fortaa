@@ -1,5 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Text, View, Image, TouchableOpacity } from 'react-native';
+import {
+  StyleSheet,
+  Text,
+  View,
+  Image,
+  TouchableOpacity,
+  ScrollView,
+  Dimensions,
+} from 'react-native';
 import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import {
@@ -7,8 +15,10 @@ import {
   isAdMobNativeAvailable,
   resolveAdMobUnitId,
 } from '../services/adMobBridge';
-import { trackAdEventApi } from '../services/api';
+import { trackAdEventApi, trackSelfServeAdEventApi } from '../services/api';
 import { navigateToAdTarget } from '../utils/adNavigation';
+
+const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 function getInitials(name = 'AD') {
   const parts = String(name).trim().split(/\s+/).filter(Boolean);
@@ -124,6 +134,13 @@ export default function FeedGoogleAdCard({
       campaignId: activeCampaign.id || null,
       userId: currentUserId,
     });
+    if (activeCampaign.source_campaign_id) {
+      trackSelfServeAdEventApi({
+        eventType: 'impression',
+        campaignId: activeCampaign.source_campaign_id,
+        userId: currentUserId,
+      });
+    }
   }, [isEnabled, nativeAd, activeCampaign, currentUserId]);
 
   if (!isEnabled) return null;
@@ -206,8 +223,13 @@ export default function FeedGoogleAdCard({
   }
 
   const advertiserName = activeCampaign.advertiser_name || 'Fortaa Partner';
+  const carouselSlides = Array.isArray(activeCampaign.carousel_items)
+    ? activeCampaign.carousel_items.filter((s) => s && (s.imageUrl || s.title))
+    : [];
+  const isCarousel = String(activeCampaign.ad_format || '').toLowerCase() === 'carousel' && carouselSlides.length > 0;
+  const primaryImage = activeCampaign.media_url || activeCampaign.image_url || '';
 
-  const handlePress = () => {
+  const handlePress = (overrideUrl = null) => {
     trackAdEventApi({
       eventType: 'click',
       source: 'sponsored',
@@ -215,8 +237,15 @@ export default function FeedGoogleAdCard({
       campaignId: activeCampaign.id || null,
       userId: currentUserId,
     });
+    if (activeCampaign.source_campaign_id) {
+      trackSelfServeAdEventApi({
+        eventType: 'click',
+        campaignId: activeCampaign.source_campaign_id,
+        userId: currentUserId,
+      });
+    }
     navigateToAdTarget({
-      targetUrl: activeCampaign.target_url,
+      targetUrl: overrideUrl || activeCampaign.target_url,
       onNavigateTab,
     });
   };
@@ -257,16 +286,56 @@ export default function FeedGoogleAdCard({
         </View>
       </View>
 
-      {activeCampaign.media_url ? (
-        <TouchableOpacity activeOpacity={0.9} onPress={handlePress} style={styles.mediaCardWrap}>
+      {isCarousel ? (
+        <ScrollView
+          horizontal
+          pagingEnabled={false}
+          showsHorizontalScrollIndicator={false}
+          style={{ marginBottom: 10 }}
+          contentContainerStyle={{ gap: 10 }}
+        >
+          {carouselSlides.map((slide, sIdx) => (
+            <TouchableOpacity
+              key={sIdx}
+              activeOpacity={0.9}
+              onPress={() => handlePress(slide.targetUrl || activeCampaign.target_url)}
+              style={{
+                width: Math.min(260, SCREEN_WIDTH - 76),
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: '#E2E8F0',
+                overflow: 'hidden',
+                backgroundColor: '#F8FAFC',
+              }}
+            >
+              {!!slide.imageUrl && (
+                <Image
+                  source={{ uri: slide.imageUrl }}
+                  style={{ width: '100%', height: 145 }}
+                  resizeMode="cover"
+                />
+              )}
+              <View style={{ padding: 10, gap: 4 }}>
+                <Text style={{ fontSize: 13, fontWeight: '700', color: '#0F172A' }} numberOfLines={2}>
+                  {slide.title || activeCampaign.headline || activeCampaign.title}
+                </Text>
+                <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#5A2CE4' }}>
+                  {slide.ctaText || activeCampaign.cta_text || 'Learn More'} →
+                </Text>
+              </View>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      ) : primaryImage ? (
+        <TouchableOpacity activeOpacity={0.9} onPress={() => handlePress()} style={styles.mediaCardWrap}>
           <Image
-            source={{ uri: activeCampaign.media_url }}
+            source={{ uri: primaryImage }}
             style={styles.campaignImage}
             resizeMode="cover"
           />
         </TouchableOpacity>
       ) : (
-        <TouchableOpacity activeOpacity={0.9} onPress={handlePress} style={styles.mediaCardWrap}>
+        <TouchableOpacity activeOpacity={0.9} onPress={() => handlePress()} style={styles.mediaCardWrap}>
           <LinearGradient
             colors={['#1E0B4B', '#4C1D95', '#6D28D9']}
             start={{ x: 0, y: 0 }}
@@ -286,7 +355,7 @@ export default function FeedGoogleAdCard({
         </TouchableOpacity>
       )}
 
-      {!!activeCampaign.media_url && (
+      {(Boolean(primaryImage) || isCarousel) && (
         <>
           <Text style={styles.headline}>{activeCampaign.headline || activeCampaign.title}</Text>
           {!!activeCampaign.description && (
@@ -301,7 +370,7 @@ export default function FeedGoogleAdCard({
             ? activeCampaign.target_url.replace(/^https?:\/\//, '').split('/')[0]
             : 'fortaa.com'}
         </Text>
-        <TouchableOpacity activeOpacity={0.85} onPress={handlePress} style={styles.ctaPill}>
+        <TouchableOpacity activeOpacity={0.85} onPress={() => handlePress()} style={styles.ctaPill}>
           <Text style={styles.ctaText}>{activeCampaign.cta_text || 'Learn More'}</Text>
           <Feather name="external-link" size={12} color="#FFFFFF" />
         </TouchableOpacity>

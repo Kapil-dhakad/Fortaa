@@ -1,0 +1,476 @@
+/* ==========================================================================
+   LINKEDIN-STYLE COMPANY DETAIL PAGE (Desktop & Mobile Responsive)
+   ========================================================================== */
+
+.cd-page-root {
+  height: 100vh;
+  min-height: 100vh;
+  background: #F5F2F2;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  color: #111A45;
+}
+
+.cd-main-wrapper {
+  display: flex;
+  width: 100%;
+  height: calc(100vh - 51px);
+  overflow: hidden;
+}
+
+.cd-scroll-container {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: #F5F2F2;
+}
+
+.cd-body-wrapper {
+  max-width: 1128px;
+  margin: 0 auto;
+  padding: 16px 20px 88px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-sizing: border-box;
+}
+
+.cd-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid #E2E8F0;
+  background: #FFFFFF;
+  color: #232356;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ── LINKEDIN HEADER CARD ── */
+.cd-header-card {
+  background: #FFFFFF;
+  border: 1px solid #E9EDF5;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 3px 12px rgba(23, 42, 81, 0.06);
+}
+
+.cd-cover-banner {
+  width: 100%;
+  height: 200px;
+  background: linear-gradient(135deg, #100859 0%, #4C1D95 60%, #7135EE 100%);
+  position: relative;
+  overflow: hidden;
+}
+
+.cd-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cd-header-content {
+  padding: 0 24px 0;
+  position: relative;
+}
+
+.cd-logo-wrap {
+  margin-top: -54px;
+  margin-bottom: 12px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  position: relative;
+  z-index: 2;
+}
+
+.cd-company-logo {
+  width: 108px;
+  height: 108px;
+  border-radius: 16px;
+  object-fit: cover;
+  background: #FFFFFF;
+  border: 4px solid #FFFFFF;
+  box-shadow: 0 8px 20px rgba(17, 26, 69, 0.14);
+}
+
+.cd-status-badge {
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #E6F8F1;
+  color: #229578;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cd-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cd-company-title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 700;
+  color: #111A45;
+}
+
+.cd-tagline {
+  margin: 6px 0 8px;
+  font-size: 15px;
+  color: #475569;
+  font-weight: 500;
+}
+
+.cd-meta-strip {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  color: #64748B;
+  margin-bottom: 16px;
+}
+
+.cd-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cd-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-bottom: 18px;
+}
+
+.cd-btn-follow {
+  height: 38px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: none;
+  background: #7135EE;
+  color: #FFFFFF;
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.cd-btn-follow.active {
+  background: #F3E8FF;
+  color: #5B21B6;
+  border: 1px solid #C4B5FD;
+}
+
+.cd-btn-join {
+  height: 38px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 1.5px solid #7135EE;
+  background: #FFFFFF;
+  color: #7135EE;
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.cd-btn-join.joined {
+  background: #E6F8F1;
+  border-color: #229578;
+  color: #229578;
+}
+
+.cd-btn-outline {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid #CBD5E1;
+  background: #FFFFFF;
+  color: #475569;
+  font-size: 13.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.cd-btn-outline.active {
+  border-color: #7135EE;
+  color: #7135EE;
+  background: #FAF5FF;
+}
+
+/* ── LINKEDIN HORIZONTAL TABS ── */
+.cd-tabs-bar {
+  border-top: 1px solid #E9EDF5;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.cd-tabs-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.cd-tab-item {
+  height: 46px;
+  padding: 0 16px;
+  border: none;
+  border-bottom: 3px solid transparent;
+  background: transparent;
+  color: #626E8A;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cd-tab-item.active {
+  color: #229578;
+  border-bottom-color: #229578;
+}
+
+/* ── TWO-COLUMN LINKEDIN CONTENT GRID ── */
+.cd-content-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.cd-card {
+  background: #FFFFFF;
+  border: 1px solid #E9EDF5;
+  border-radius: 14px;
+  padding: 20px 22px;
+  box-shadow: 0 3px 10px rgba(23, 42, 81, 0.04);
+}
+
+.cd-card-title {
+  margin: 0 0 12px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #111A45;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cd-prose {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: #334155;
+  white-space: pre-line;
+}
+
+.cd-mv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.cd-mv-box {
+  background: #FAF8FF;
+  border: 1px solid #EDE9FE;
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+
+.cd-mv-box h4 {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #5B21B6;
+}
+
+.cd-info-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cd-info-item strong {
+  display: block;
+  font-size: 12px;
+  color: #64748B;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.cd-info-item span,
+.cd-info-item a {
+  font-size: 14px;
+  font-weight: 600;
+  color: #111A45;
+  text-decoration: none;
+  word-break: break-word;
+}
+
+/* ── POSTS / UPDATES ── */
+.cd-composer-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cd-composer-box textarea {
+  width: 100%;
+  min-height: 82px;
+  box-sizing: border-box;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 14px;
+  font-family: inherit;
+  outline: none;
+  resize: vertical;
+}
+
+.cd-composer-box textarea:focus {
+  border-color: #7135EE;
+}
+
+.cd-update-card {
+  border-top: 1px solid #F1F5F9;
+  padding-top: 16px;
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cd-update-author {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.cd-update-author img {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.cd-like-btn {
+  align-self: flex-start;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid #E2E8F0;
+  background: #F8FAFC;
+  color: #475569;
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.cd-like-btn.liked {
+  background: #FAF5FF;
+  border-color: #7135EE;
+  color: #7135EE;
+}
+
+/* ── PRODUCTS & PEOPLE GRIDS ── */
+.cd-products-grid,
+.cd-people-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.cd-product-card,
+.cd-person-card {
+  border: 1px solid #E9EDF5;
+  border-radius: 12px;
+  padding: 14px;
+  background: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cd-person-card {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+}
+
+.cd-person-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.cd-person-left img {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+/* ── RESPONSIVE ── */
+@media (max-width: 900px) {
+  .cd-content-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 680px) {
+  .cd-body-wrapper {
+    padding: 12px 12px 92px;
+  }
+  .cd-cover-banner {
+    height: 140px;
+  }
+  .cd-header-content {
+    padding: 0 16px 0;
+  }
+  .cd-company-logo {
+    width: 78px;
+    height: 78px;
+  }
+  .cd-logo-wrap {
+    margin-top: -38px;
+  }
+  .cd-company-title {
+    font-size: 21px;
+  }
+  .cd-mv-grid,
+  .cd-products-grid,
+  .cd-people-grid {
+    grid-template-columns: 1fr;
+  }
+}

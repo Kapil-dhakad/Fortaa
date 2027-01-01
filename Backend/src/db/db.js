@@ -905,6 +905,191 @@ CREATE TABLE IF NOT EXISTS ad_events (
 
 CREATE INDEX IF NOT EXISTS idx_ad_events_created ON ad_events(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_ad_events_campaign ON ad_events(campaign_id);
+
+-- LinkedIn-style Companies Directory Tables
+CREATE TABLE IF NOT EXISTS companies (
+  id SERIAL PRIMARY KEY,
+  owner_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  name VARCHAR(180) NOT NULL,
+  slug VARCHAR(220) UNIQUE,
+  business_type VARCHAR(120) DEFAULT 'Direct Selling / Network Marketing',
+  category VARCHAR(120) DEFAULT 'Technology & Networking',
+  start_date VARCHAR(40) DEFAULT '',
+  end_date VARCHAR(40) DEFAULT '',
+  about TEXT DEFAULT '',
+  mission TEXT DEFAULT '',
+  vision TEXT DEFAULT '',
+  logo_url TEXT DEFAULT '',
+  cover_url TEXT DEFAULT '',
+  media_urls JSONB DEFAULT '[]'::jsonb,
+  location VARCHAR(160) DEFAULT 'India',
+  website VARCHAR(255) DEFAULT '',
+  team_size VARCHAR(60) DEFAULT '11-50 members',
+  status VARCHAR(30) DEFAULT 'Active',
+  is_popular BOOLEAN DEFAULT FALSE,
+  progress_pct INTEGER DEFAULT 70,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_companies_status_created ON companies(status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_companies_owner ON companies(owner_id);
+
+CREATE TABLE IF NOT EXISTS company_products (
+  id SERIAL PRIMARY KEY,
+  company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  name VARCHAR(180) NOT NULL,
+  description TEXT DEFAULT '',
+  category VARCHAR(120) DEFAULT 'General',
+  image_url TEXT DEFAULT '',
+  price VARCHAR(80) DEFAULT '',
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_company_products_company ON company_products(company_id);
+
+CREATE TABLE IF NOT EXISTS company_memberships (
+  id SERIAL PRIMARY KEY,
+  company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  is_joined BOOLEAN DEFAULT FALSE,
+  is_following BOOLEAN DEFAULT FALSE,
+  is_interested BOOLEAN DEFAULT FALSE,
+  member_code VARCHAR(60) DEFAULT '',
+  placement VARCHAR(120) DEFAULT 'Global',
+  role_title VARCHAR(100) DEFAULT 'Member',
+  joined_at TIMESTAMP WITH TIME ZONE,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(company_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_company_memberships_company ON company_memberships(company_id);
+CREATE INDEX IF NOT EXISTS idx_company_memberships_user ON company_memberships(user_id);
+
+CREATE TABLE IF NOT EXISTS company_updates (
+  id SERIAL PRIMARY KEY,
+  company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  author_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  content TEXT NOT NULL,
+  media_url TEXT DEFAULT '',
+  likes_count INTEGER DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_company_updates_company ON company_updates(company_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS company_update_likes (
+  id SERIAL PRIMARY KEY,
+  update_id INTEGER NOT NULL REFERENCES company_updates(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(update_id, user_id)
+);
+
+-- ============================================================================
+-- FORTAA SELF-SERVICE ADS PLATFORM TABLES (Promotions, KYC, Wallet, Analytics)
+-- ============================================================================
+ALTER TABLE sponsored_campaigns ADD COLUMN IF NOT EXISTS ad_format VARCHAR(30) DEFAULT 'native_feed';
+ALTER TABLE sponsored_campaigns ADD COLUMN IF NOT EXISTS carousel_items JSONB DEFAULT '[]'::jsonb;
+ALTER TABLE sponsored_campaigns ADD COLUMN IF NOT EXISTS source_campaign_id INTEGER;
+
+CREATE TABLE IF NOT EXISTS advertiser_profiles (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  business_name VARCHAR(180) NOT NULL,
+  category VARCHAR(80) NOT NULL,
+  verification_level VARCHAR(30) DEFAULT 'standard',
+  gst_or_reg_number VARCHAR(100) DEFAULT '',
+  website_url TEXT DEFAULT '',
+  doc_proof_url TEXT DEFAULT '',
+  risk_disclosure_accepted BOOLEAN DEFAULT FALSE,
+  kyc_status VARCHAR(30) DEFAULT 'approved',
+  review_note TEXT DEFAULT '',
+  wallet_balance NUMERIC(12, 2) DEFAULT 0.00,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_advertiser_profiles_kyc ON advertiser_profiles(kyc_status, verification_level);
+
+CREATE TABLE IF NOT EXISTS ad_campaigns (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  advertiser_profile_id INTEGER REFERENCES advertiser_profiles(id) ON DELETE SET NULL,
+  sponsored_campaign_id INTEGER REFERENCES sponsored_campaigns(id) ON DELETE SET NULL,
+  boosted_post_id INTEGER REFERENCES posts(id) ON DELETE SET NULL,
+  objective VARCHAR(50) NOT NULL DEFAULT 'brand_awareness',
+  advertiser_category VARCHAR(80) NOT NULL DEFAULT 'Business Services',
+  ad_format VARCHAR(30) NOT NULL DEFAULT 'native_feed',
+  headline VARCHAR(240) NOT NULL DEFAULT '',
+  body_copy TEXT DEFAULT '',
+  cta_label VARCHAR(50) DEFAULT 'Learn More',
+  destination_url TEXT DEFAULT '',
+  whatsapp_number VARCHAR(30) DEFAULT '',
+  media_urls JSONB DEFAULT '[]'::jsonb,
+  targeting_location VARCHAR(160) DEFAULT 'Pan-India',
+  targeting_roles JSONB DEFAULT '[]'::jsonb,
+  placements JSONB DEFAULT '["home_feed", "promotions_feed"]'::jsonb,
+  start_date VARCHAR(30) DEFAULT '',
+  end_date VARCHAR(30) DEFAULT '',
+  run_continuous BOOLEAN DEFAULT FALSE,
+  budget_type VARCHAR(30) DEFAULT 'fixed_package',
+  pricing_model VARCHAR(20) DEFAULT 'fixed',
+  package_id VARCHAR(60) DEFAULT '',
+  daily_budget_inr NUMERIC(12, 2) DEFAULT 0.00,
+  total_budget_inr NUMERIC(12, 2) DEFAULT 499.00,
+  spent_amount_inr NUMERIC(12, 2) DEFAULT 0.00,
+  estimated_reach INTEGER DEFAULT 5000,
+  estimated_clicks INTEGER DEFAULT 150,
+  payment_method VARCHAR(30) DEFAULT '',
+  payment_status VARCHAR(30) DEFAULT 'unpaid',
+  invoice_number VARCHAR(80) DEFAULT '',
+  status VARCHAR(30) NOT NULL DEFAULT 'DRAFT',
+  rejection_reason TEXT DEFAULT '',
+  impressions_count INTEGER DEFAULT 0,
+  clicks_count INTEGER DEFAULT 0,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_ad_campaigns_user ON ad_campaigns(user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ad_campaigns_status ON ad_campaigns(status, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS ad_wallet_transactions (
+  id SERIAL PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  campaign_id INTEGER REFERENCES ad_campaigns(id) ON DELETE SET NULL,
+  tx_type VARCHAR(30) NOT NULL,
+  amount_inr NUMERIC(12, 2) NOT NULL,
+  balance_after NUMERIC(12, 2) DEFAULT 0.00,
+  payment_order_id INTEGER REFERENCES payment_orders(id) ON DELETE SET NULL,
+  gateway_ref VARCHAR(140) DEFAULT '',
+  invoice_number VARCHAR(80) DEFAULT '',
+  note TEXT DEFAULT '',
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_ad_wallet_user ON ad_wallet_transactions(user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS ad_analytics_daily (
+  id SERIAL PRIMARY KEY,
+  campaign_id INTEGER NOT NULL REFERENCES ad_campaigns(id) ON DELETE CASCADE,
+  stat_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  impressions INTEGER DEFAULT 0,
+  clicks INTEGER DEFAULT 0,
+  spend_inr NUMERIC(12, 2) DEFAULT 0.00,
+  UNIQUE(campaign_id, stat_date)
+);
+
+CREATE TABLE IF NOT EXISTS ad_moderation_logs (
+  id SERIAL PRIMARY KEY,
+  campaign_id INTEGER NOT NULL REFERENCES ad_campaigns(id) ON DELETE CASCADE,
+  admin_id INTEGER,
+  action VARCHAR(30) NOT NULL,
+  reason TEXT DEFAULT '',
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
 `;
 
 /**

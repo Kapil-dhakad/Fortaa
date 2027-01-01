@@ -1,5 +1,6 @@
 const db = require('../db/db');
 const { handleNewMessageEmailNotification } = require('../services/email.service');
+const { getOnlineUserIds, recordHttpPresence } = require('../socket/chat.socket');
 
 /**
  * Get active conversations / contacts for a user
@@ -59,6 +60,9 @@ async function getConversations(req, res) {
     const convResult = await db.query(convQuery, [userId]);
     const existingPartnerIds = convResult.rows.map((r) => r.user_id);
 
+    recordHttpPresence(userId);
+    const onlineSet = new Set(getOnlineUserIds().map(String));
+
     const formattedConversations = convResult.rows.map((r) => {
       let previewText = r.last_message_text;
       try {
@@ -72,6 +76,7 @@ async function getConversations(req, res) {
         category: 'Direct',
         last_message_text: previewText,
         is_new_contact: false,
+        isOnline: onlineSet.has(String(r.user_id)),
       };
     });
 
@@ -96,6 +101,7 @@ async function getConversations(req, res) {
       unread_count: 0,
       is_new_contact: true,
       category: 'Direct',
+      isOnline: onlineSet.has(String(u.user_id)),
     }));
 
     // Groups stay completely separate inside the Groups section (not mixed into 1-on-1 Messages)
@@ -478,6 +484,8 @@ async function getUnreadMessagesCount(req, res) {
       return res.status(400).json({ success: false, message: 'Valid userId required', count: 0 });
     }
 
+    recordHttpPresence(userId);
+
     if (!db.isDBConnected()) {
       return res.status(200).json({ success: true, count: 0 });
     }
@@ -780,6 +788,21 @@ async function toggleReactionHttp(req, res) {
   }
 }
 
+async function getOnlineUsers(req, res) {
+  try {
+    const uid = parseInt(req.query.userId || req.userId, 10);
+    if (uid && !isNaN(uid)) {
+      recordHttpPresence(uid);
+    }
+    return res.status(200).json({
+      success: true,
+      onlineUserIds: getOnlineUserIds(),
+    });
+  } catch (error) {
+    return res.status(200).json({ success: true, onlineUserIds: [] });
+  }
+}
+
 module.exports = {
   getConversations,
   getChatHistory,
@@ -791,5 +814,6 @@ module.exports = {
   getBlockStatus,
   reportChat,
   toggleReactionHttp,
+  getOnlineUsers,
 };
 

@@ -158,6 +158,7 @@ async function getActiveCampaigns(platform = 'all') {
     `SELECT id, title, headline, description, advertiser_name, advertiser_badge,
             advertiser_avatar_url, media_url, media_type, cta_text, target_url,
             placement, platform, priority, is_active, impressions_count, clicks_count,
+            ad_format, carousel_items, source_campaign_id,
             starts_at, ends_at, created_at
      FROM sponsored_campaigns
      WHERE is_active = TRUE

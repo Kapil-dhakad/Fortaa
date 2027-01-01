@@ -1,0 +1,1 @@
+var e=`/assets/opp_victory_skyline-dKp3EwYZ.jpg`;export{e as t};

@@ -48,7 +48,7 @@ import {
   unfollowUser,
   fetchFollowingIds,
 } from '../../services/follow.service';
-import { joinChat, subscribeToFollowEvents, getSocket } from '../../services/socket.service';
+import { joinChat, subscribeToFollowEvents, subscribeToOnlineUsers, getSocket } from '../../services/socket.service';
 import { fetchUnreadMessageCount } from '../../services/message.service';
 import { fetchUnreadCount } from '../../services/notification.service';
 
@@ -882,6 +882,7 @@ export default function UserDashboard() {
   const [activeTab, setActiveTab] = useState('Home');
   const [postText, setPostText] = useState('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [onlineUserIds, setOnlineUserIds] = useState([]);
 
   // Logged in user from localStorage
   const storedUser = JSON.parse(localStorage.getItem('fortaa_user') || '{}');
@@ -1241,6 +1242,9 @@ export default function UserDashboard() {
 
     const socket = getSocket();
     socket?.on('feed_privacy_updated', refreshFeedAndStories);
+    const unsubOnline = subscribeToOnlineUsers((ids) => {
+      setOnlineUserIds(Array.isArray(ids) ? ids.map(String) : []);
+    });
 
     // Subscribe to live follow events (when another user accepts your follow request)
     const unsubFollow = myId
@@ -1291,6 +1295,7 @@ export default function UserDashboard() {
     return () => {
       isMounted = false;
       socket?.off('feed_privacy_updated', refreshFeedAndStories);
+      unsubOnline?.();
       unsubFollow?.();
       if (pollInterval) clearInterval(pollInterval);
     };
@@ -1953,7 +1958,9 @@ export default function UserDashboard() {
                               e.currentTarget.src = userAvatarImg;
                             }}
                           />
-                          <span className="ud-post-online-dot"></span>
+                          {onlineUserIds.includes(String(post.user_id)) && (
+                            <span className="ud-post-online-dot" title="Online"></span>
+                          )}
                         </div>
                         <div className="ud-post-author-meta">
                           <div className="ud-post-author-name-row">
@@ -2128,6 +2135,24 @@ export default function UserDashboard() {
                           </span>
                           <span>Share</span>
                         </button>
+                        {Number(post.user_id || post.author_id) === Number(profile?.id || storedUser?.id) && (
+                          <button
+                            type="button"
+                            className="ud-interact-btn"
+                            style={{ color: '#7135EE', fontWeight: 700 }}
+                            onClick={() => {
+                              const params = new URLSearchParams({
+                                boostPostId: String(post.id),
+                                boostText: String(post.content || '').slice(0, 300),
+                                boostMedia: String(post.media_url || post.image_url || ''),
+                              });
+                              navigate(`/promotions?${params.toString()}`);
+                            }}
+                            title="Promote this post via Fortaa Ads"
+                          >
+                            <span>🚀 Boost Post</span>
+                          </button>
+                        )}
                       </div>
 
                       {/* Expandable Comments Drawer */}
@@ -2691,7 +2716,9 @@ export default function UserDashboard() {
                             e.currentTarget.src = userAvatarImg;
                           }}
                         />
-                        <span className="ud-mob-online-dot" />
+                        {onlineUserIds.includes(String(post.user_id)) && (
+                          <span className="ud-mob-online-dot" title="Online" />
+                        )}
                       </div>
                       <div className="ud-mob-author-meta">
                         <div className="ud-mob-author-name-row">
@@ -3380,6 +3407,7 @@ export default function UserDashboard() {
         isOpen={Boolean(aboutAccountPost)}
         onClose={() => setAboutAccountPost(null)}
         post={aboutAccountPost}
+        isOnline={Boolean(aboutAccountPost && onlineUserIds.includes(String(aboutAccountPost.user_id)))}
         onViewProfile={handleAuthorClick}
       />
 

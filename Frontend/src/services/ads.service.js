@@ -213,3 +213,134 @@ export async function deleteAdminSponsoredCampaign(id) {
   clearCachedAdConfig();
   return data;
 }
+
+// ============================================================================
+// SELF-SERVICE FORTAA ADS SERVICE (Web Advertiser & Admin Moderation Queue)
+// ============================================================================
+function getCurrentUserId() {
+  try {
+    const u = JSON.parse(localStorage.getItem('fortaa_user') || '{}');
+    return u?.id || '';
+  } catch {
+    return '';
+  }
+}
+
+export async function fetchAdPackagesMeta() {
+  try {
+    const res = await fetch(`${API_BASE}/packages`, { method: 'GET' });
+    return await res.json();
+  } catch {
+    return { success: false, categories: [], packages: [], rates: { cpmInr: 60, cpcInr: 4 }, formats: [] };
+  }
+}
+
+export async function fetchMyAdvertiserOverview() {
+  const userId = getCurrentUserId();
+  const qs = userId ? `?userId=${encodeURIComponent(userId)}` : '';
+  const res = await fetch(`${API_BASE}/advertiser/me${qs}`, {
+    method: 'GET',
+    headers: buildAuthHeaders(false),
+    credentials: 'include',
+  });
+  return await res.json();
+}
+
+export async function submitAdvertiserKyc(payload) {
+  const userId = getCurrentUserId();
+  const res = await fetch(`${API_BASE}/advertiser/kyc`, {
+    method: 'POST',
+    headers: buildAuthHeaders(false),
+    credentials: 'include',
+    body: JSON.stringify({ ...payload, userId }),
+  });
+  return await res.json();
+}
+
+export async function saveAdCampaignDraft(payload) {
+  const userId = getCurrentUserId();
+  const res = await fetch(`${API_BASE}/campaigns`, {
+    method: 'POST',
+    headers: buildAuthHeaders(false),
+    credentials: 'include',
+    body: JSON.stringify({ ...payload, userId }),
+  });
+  return await res.json();
+}
+
+export async function checkoutAdCampaign(campaignId, payload) {
+  const userId = getCurrentUserId();
+  const res = await fetch(`${API_BASE}/campaigns/${campaignId}/checkout`, {
+    method: 'POST',
+    headers: buildAuthHeaders(false),
+    credentials: 'include',
+    body: JSON.stringify({ ...payload, userId }),
+  });
+  clearCachedAdConfig();
+  return await res.json();
+}
+
+export async function controlAdCampaign(campaignId, payload) {
+  const userId = getCurrentUserId();
+  const res = await fetch(`${API_BASE}/campaigns/${campaignId}/control`, {
+    method: 'PATCH',
+    headers: buildAuthHeaders(false),
+    credentials: 'include',
+    body: JSON.stringify({ ...payload, userId }),
+  });
+  clearCachedAdConfig();
+  return await res.json();
+}
+
+export async function topUpAdWallet(payload) {
+  const userId = getCurrentUserId();
+  const res = await fetch(`${API_BASE}/wallet/topup`, {
+    method: 'POST',
+    headers: buildAuthHeaders(false),
+    credentials: 'include',
+    body: JSON.stringify({ ...payload, userId }),
+  });
+  return await res.json();
+}
+
+export function trackSelfServeAdEvent({ eventType, campaignId, placement = 'home_feed', platform = 'web' }) {
+  if (!eventType || !campaignId) return;
+  const userId = getCurrentUserId();
+  fetch(`${API_BASE}/events/track`, {
+    method: 'POST',
+    headers: buildAuthHeaders(false),
+    credentials: 'include',
+    keepalive: true,
+    body: JSON.stringify({ eventType, campaignId, placement, platform, userId }),
+  }).catch(() => {});
+}
+
+export async function fetchAdminSelfServeOverview() {
+  const res = await fetch(`${API_BASE}/admin/self-serve`, {
+    method: 'GET',
+    headers: buildAuthHeaders(true),
+    credentials: 'include',
+  });
+  return await res.json();
+}
+
+export async function moderateSelfServeCampaign(campaignId, payload) {
+  const res = await fetch(`${API_BASE}/admin/self-serve/${campaignId}/moderate`, {
+    method: 'PATCH',
+    headers: buildAuthHeaders(true),
+    credentials: 'include',
+    body: JSON.stringify(payload),
+  });
+  clearCachedAdConfig();
+  return await res.json();
+}
+
+export async function moderateAdvertiserKyc(profileId, payload) {
+  const res = await fetch(`${API_BASE}/admin/kyc/${profileId}/moderate`, {
+    method: 'PATCH',
+    headers: buildAuthHeaders(true),
+    credentials: 'include',
+    body: JSON.stringify(payload),
+  });
+  return await res.json();
+}

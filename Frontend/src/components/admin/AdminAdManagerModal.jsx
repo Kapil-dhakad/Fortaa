@@ -14,6 +14,9 @@ import {
   FiExternalLink,
   FiUpload,
   FiShield,
+  FiCheckCircle,
+  FiXCircle,
+  FiPauseCircle,
 } from 'react-icons/fi';
 import {
   fetchAdminAdsOverview,
@@ -21,6 +24,9 @@ import {
   createAdminSponsoredCampaign,
   updateAdminSponsoredCampaign,
   deleteAdminSponsoredCampaign,
+  fetchAdminSelfServeOverview,
+  moderateSelfServeCampaign,
+  moderateAdvertiserKyc,
 } from '../../services/ads.service';
 import { uploadSingleImage } from '../../services/upload.service';
 
@@ -83,14 +89,26 @@ export default function AdminAdManagerModal({ isOpen, onClose }) {
 
   const [campaigns, setCampaigns] = useState([]);
   const [newCampaign, setNewCampaign] = useState(EMPTY_CAMPAIGN_FORM);
+  const [selfServeCampaigns, setSelfServeCampaigns] = useState([]);
+  const [advertiserProfiles, setAdvertiserProfiles] = useState([]);
+  const [selfServeMetrics, setSelfServeMetrics] = useState({ gross_ad_revenue: 0, total_refunds: 0 });
+  const [rejectDraft, setRejectDraft] = useState({ id: null, reason: '' });
 
   const loadOverview = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await fetchAdminAdsOverview();
+      const [data, ssData] = await Promise.all([
+        fetchAdminAdsOverview(),
+        fetchAdminSelfServeOverview().catch(() => null),
+      ]);
       if (data.config) setConfig((prev) => ({ ...prev, ...data.config }));
       if (data.analytics) setAnalytics(data.analytics);
       setCampaigns(Array.isArray(data.campaigns) ? data.campaigns : []);
+      if (ssData?.success) {
+        setSelfServeCampaigns(ssData.campaigns || []);
+        setAdvertiserProfiles(ssData.advertiserProfiles || []);
+        setSelfServeMetrics(ssData.metrics || { gross_ad_revenue: 0, total_refunds: 0 });
+      }
     } catch (err) {
       toast.error(err.message || 'Failed to load Ad Monetization data');
     } finally {
@@ -309,6 +327,16 @@ export default function AdminAdManagerModal({ isOpen, onClose }) {
               id: 'campaigns',
               label: `Sponsored Feed & Story Ads (${campaigns.length})`,
               icon: <FiLayers size={14} />,
+            },
+            {
+              id: 'moderation',
+              label: `Ad Review Queue (${selfServeCampaigns.filter((c) => c.status === 'PENDING_REVIEW').length})`,
+              icon: <FiShield size={14} />,
+            },
+            {
+              id: 'kyc',
+              label: `KYC Queue (${advertiserProfiles.filter((p) => p.kyc_status === 'pending').length})`,
+              icon: <FiCheckCircle size={14} />,
             },
           ].map((tab) => (
             <button
@@ -789,7 +817,7 @@ export default function AdminAdManagerModal({ isOpen, onClose }) {
                 </button>
               </div>
             </form>
-          ) : (
+          ) : activeTab === 'campaigns' ? (
             <div>
               {/* Create New Sponsored Campaign */}
               <form onSubmit={handleCreateCampaign} style={{ ...sectionBoxStyle, marginBottom: 18 }}>
@@ -1051,6 +1079,177 @@ export default function AdminAdManagerModal({ isOpen, onClose }) {
                   );
                 })}
               </div>
+            </div>
+          ) : activeTab === 'moderation' ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                <div>
+                  <h4 style={{ margin: 0, fontSize: 16, color: '#0F172A' }}>
+                    Self-Serve Fortaa Ads Moderation Queue
+                  </h4>
+                  <span style={{ fontSize: 12.5, color: '#64748B' }}>
+                    Gross Revenue: ₹{Number(selfServeMetrics.gross_ad_revenue || 0).toFixed(0)} · Auto-Refunds: ₹{Number(selfServeMetrics.total_refunds || 0).toFixed(0)}
+                  </span>
+                </div>
+              </div>
+
+              {selfServeCampaigns.length === 0 ? (
+                <div style={cardStyle}>No self-serve advertiser campaigns submitted yet.</div>
+              ) : (
+                selfServeCampaigns.map((c) => (
+                  <div key={c.id} style={cardStyle}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
+                      <div>
+                        <strong style={{ fontSize: 15, color: '#111A45' }}>{c.headline}</strong>
+                        <div style={{ fontSize: 12, color: '#64748B', marginTop: 3 }}>
+                          By {c.business_name || c.owner_name} ({c.owner_email}) · {c.advertiser_category} · Format: {c.ad_format} · Budget: ₹{c.total_budget_inr}
+                        </div>
+                        {c.body_copy && (
+                          <p style={{ margin: '6px 0 0', fontSize: 13, color: '#334155' }}>{c.body_copy}</p>
+                        )}
+                      </div>
+                      <span style={badgeStyle(c.status === 'ACTIVE' ? '#DCFCE7' : c.status === 'REJECTED' ? '#FEE2E2' : '#FEF3C7', c.status === 'ACTIVE' ? '#15803D' : c.status === 'REJECTED' ? '#B91C1C' : '#B45309')}>
+                        {c.status}
+                      </span>
+                    </div>
+
+                    {rejectDraft.id === c.id && (
+                      <div style={{ marginTop: 10, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <input
+                          type="text"
+                          style={{ ...inputStyle, flex: 1, minWidth: 200 }}
+                          placeholder="Mandatory rejection reason (e.g. misleading claim, low-res media)"
+                          value={rejectDraft.reason}
+                          onChange={(e) => setRejectDraft({ id: c.id, reason: e.target.value })}
+                        />
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (!rejectDraft.reason.trim()) {
+                              toast.error('Please enter rejection reason');
+                              return;
+                            }
+                            const res = await moderateSelfServeCampaign(c.id, {
+                              action: 'REJECTED',
+                              reason: rejectDraft.reason,
+                            });
+                            if (res?.success) {
+                              toast.success('Campaign rejected & refunded to Ad Wallet');
+                              setRejectDraft({ id: null, reason: '' });
+                              loadOverview();
+                            } else {
+                              toast.error(res?.message || 'Reject failed');
+                            }
+                          }}
+                          style={{ padding: '8px 14px', borderRadius: 8, border: 'none', background: '#DC2626', color: '#FFF', fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          Confirm Reject
+                        </button>
+                      </div>
+                    )}
+
+                    <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+                      {c.status !== 'ACTIVE' && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await moderateSelfServeCampaign(c.id, { action: 'APPROVED' });
+                            if (res?.success) {
+                              toast.success('Campaign approved & live on Feeds!');
+                              loadOverview();
+                            } else {
+                              toast.error(res?.message || 'Approve failed');
+                            }
+                          }}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '7px 12px', borderRadius: 8, border: 'none', background: '#16A34A', color: '#FFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          <FiCheckCircle size={13} /> Approve &amp; Go Live
+                        </button>
+                      )}
+                      {c.status !== 'REJECTED' && (
+                        <button
+                          type="button"
+                          onClick={() => setRejectDraft({ id: c.id, reason: '' })}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '7px 12px', borderRadius: 8, border: '1px solid #FCA5A5', background: '#FEF2F2', color: '#B91C1C', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          <FiXCircle size={13} /> Reject &amp; Refund
+                        </button>
+                      )}
+                      {c.status === 'ACTIVE' && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await moderateSelfServeCampaign(c.id, {
+                              action: 'PAUSED',
+                              reason: 'Paused by Admin Compliance',
+                            });
+                            if (res?.success) {
+                              toast.success('Campaign paused');
+                              loadOverview();
+                            }
+                          }}
+                          style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '7px 12px', borderRadius: 8, border: '1px solid #CBD5E1', background: '#F8FAFC', color: '#334155', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          <FiPauseCircle size={13} /> Pause
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <h4 style={{ margin: 0, fontSize: 16, color: '#0F172A' }}>
+                Advertiser KYC &amp; Compliance Profiles ({advertiserProfiles.length})
+              </h4>
+              {advertiserProfiles.length === 0 ? (
+                <div style={cardStyle}>No advertiser KYC submissions yet.</div>
+              ) : (
+                advertiserProfiles.map((prof) => (
+                  <div key={prof.id} style={cardStyle}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                      <div>
+                        <strong style={{ fontSize: 14.5 }}>{prof.business_name}</strong>
+                        <div style={{ fontSize: 12, color: '#64748B' }}>
+                          {prof.owner_name} ({prof.owner_email}) · {prof.category} ({prof.verification_level})
+                        </div>
+                        <div style={{ fontSize: 12, color: '#475569', marginTop: 3 }}>
+                          GST/Reg: <strong>{prof.gst_or_reg_number || 'N/A'}</strong> · Risk Disclosure:{' '}
+                          <strong>{prof.risk_disclosure_accepted ? 'Accepted' : 'No'}</strong> · Wallet: ₹{prof.wallet_balance}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                        <span style={badgeStyle(prof.kyc_status === 'approved' ? '#DCFCE7' : prof.kyc_status === 'rejected' ? '#FEE2E2' : '#FEF3C7', prof.kyc_status === 'approved' ? '#15803D' : prof.kyc_status === 'rejected' ? '#B91C1C' : '#B45309')}>
+                          {prof.kyc_status}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await moderateAdvertiserKyc(prof.id, { kycStatus: 'approved' });
+                            toast.success('KYC Approved');
+                            loadOverview();
+                          }}
+                          style={{ padding: '6px 10px', borderRadius: 8, border: 'none', background: '#16A34A', color: '#FFF', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await moderateAdvertiserKyc(prof.id, { kycStatus: 'rejected', reviewNote: 'Invalid proof' });
+                            toast.success('KYC Rejected');
+                            loadOverview();
+                          }}
+                          style={{ padding: '6px 10px', borderRadius: 8, border: '1px solid #FCA5A5', background: '#FEF2F2', color: '#B91C1C', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           )}
         </div>

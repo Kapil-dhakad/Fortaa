@@ -20,6 +20,8 @@ const LeaderProfilePage = lazy(() => import('./pages/user/LeaderProfilePage'));
 const OpportunitiesPage = lazy(() => import('./pages/user/OpportunitiesPage'));
 const OpportunityDetailPage = lazy(() => import('./pages/user/OpportunityDetailPage'));
 const ServicesPage = lazy(() => import('./pages/user/ServicesPage'));
+const CompaniesPage = lazy(() => import('./pages/user/CompaniesPage'));
+const CompanyDetailPage = lazy(() => import('./pages/user/CompanyDetailPage'));
 const ServiceProviderProfilePage = lazy(() => import('./pages/user/ServiceProviderProfilePage'));
 const ServiceOfferingDetailPage = lazy(() => import('./pages/user/ServiceOfferingDetailPage'));
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
@@ -235,6 +237,10 @@ export default function App() {
           <Route path="/opportunities/:id" element={<ProtectedRoute><OpportunityDetailPage /></ProtectedRoute>} />
           <Route path="/opportunity" element={<Navigate to="/opportunities" replace />} />
           <Route path="/services" element={<ProtectedRoute><ServicesPage /></ProtectedRoute>} />
+          <Route path="/companies" element={<ProtectedRoute><CompaniesPage initialView="all" /></ProtectedRoute>} />
+          <Route path="/companies/my" element={<ProtectedRoute><CompaniesPage initialView="my" /></ProtectedRoute>} />
+          <Route path="/companies/create" element={<ProtectedRoute><CompaniesPage initialView="create" /></ProtectedRoute>} />
+          <Route path="/companies/:id" element={<ProtectedRoute><CompanyDetailPage /></ProtectedRoute>} />
           <Route path="/services/provider/:id" element={<ProtectedRoute><ServiceProviderProfilePage /></ProtectedRoute>} />
           <Route path="/services/offering/:providerId/:offeringId" element={<ProtectedRoute><ServiceOfferingDetailPage /></ProtectedRoute>} />
           <Route path="/dashboard" element={<ProtectedRoute><UserDashboard /></ProtectedRoute>} />

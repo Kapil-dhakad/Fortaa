@@ -18,6 +18,7 @@ import {
   FiPlusCircle,
   FiX,
   FiPlay,
+  FiExternalLink,
 } from 'react-icons/fi';
 import { FaHeart } from 'react-icons/fa';
 import {
@@ -26,6 +27,11 @@ import {
   deletePostApi,
   submitPost,
 } from '../../services/dashboard.service';
+import {
+  fetchPublicAdConfig,
+  trackAdEvent,
+  trackSelfServeAdEvent,
+} from '../../services/ads.service';
 import {
   sendFollowRequest,
   cancelFollowRequest,
@@ -64,7 +70,9 @@ function extractHashtags(post) {
     const clean = String(raw || '').trim();
     if (!clean) return;
     const normalized = clean.startsWith('#') ? clean : `#${clean}`;
-    if (!collected.some((t) => t.toLowerCase() === normalized.toLowerCase())) {
+    const lower = normalized.toLowerCase();
+    if (lower === '#fortaa' || lower === '#reels') return;
+    if (!collected.some((t) => t.toLowerCase() === lower)) {
       collected.push(normalized);
     }
   };
@@ -75,7 +83,6 @@ function extractHashtags(post) {
   }
   const contentMatches = String(post?.content || '').match(/#[a-zA-Z0-9_]+/g);
   if (contentMatches) contentMatches.forEach(pushTag);
-  if (collected.length === 0) collected.push('#Fortaa', '#Reels');
   return collected.slice(0, 4);
 }
 
@@ -308,6 +315,8 @@ export default function ReelsPage() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [reelsMenuOpen, setReelsMenuOpen] = useState(false);
   const [reels, setReels] = useState([]);
+  const [sponsoredCampaigns, setSponsoredCampaigns] = useState([]);
+  const trackedReelAdsRef = useRef(new Set());
   const [loading, setLoading] = useState(true);
   const [activeIndex, setActiveIndex] = useState(0);
   const [isMuted, setIsMuted] = useState(false);
@@ -361,7 +370,7 @@ export default function ReelsPage() {
   const [reelFile, setReelFile] = useState(null);
   const [reelPreviewUrl, setReelPreviewUrl] = useState('');
   const [reelCaption, setReelCaption] = useState('');
-  const [reelTags, setReelTags] = useState('#Fortaa #Reels');
+  const [reelTags, setReelTags] = useState('');
   const [uploadingReel, setUploadingReel] = useState(false);
   const videoInputRef = useRef(null);
 
@@ -403,7 +412,55 @@ export default function ReelsPage() {
     };
   }, [currentUserId, activeTab, targetPostId]);
 
-  const displayedReels = reels;
+  useEffect(() => {
+    let mounted = true;
+    fetchPublicAdConfig('web')
+      .then((res) => {
+        if (!mounted || !res?.enabled) return;
+        const list = Array.isArray(res.campaigns) ? res.campaigns : [];
+        const eligible = list.filter((c) => {
+          const pl = String(c.placement || 'all').toLowerCase();
+          return (pl === 'reels' || pl === 'all' || pl === 'feed') && (c.video_url || c.image_url);
+        });
+        setSponsoredCampaigns(eligible);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const displayedReels = useMemo(() => {
+    if (!reels.length || !sponsoredCampaigns.length) return reels;
+    const merged = [];
+    let adIdx = 0;
+    reels.forEach((item, idx) => {
+      merged.push(item);
+      if ((idx === 2 || (idx > 2 && (idx - 2) % 5 === 0)) && adIdx < sponsoredCampaigns.length) {
+        const ad = sponsoredCampaigns[adIdx % sponsoredCampaigns.length];
+        adIdx += 1;
+        merged.push({
+          id: `sponsored-reel-${ad.id}-${idx}`,
+          isSponsoredAd: true,
+          adCampaign: ad,
+          author_id: ad.created_by || 0,
+          author_name: ad.advertiser_name || ad.title || 'Sponsored Partner',
+          author_username: ad.advertiser_name || 'Sponsored',
+          author_avatar: ad.image_url || userAvatarImg,
+          video_url: ad.video_url || '',
+          image_url: ad.image_url || '',
+          content: ad.description || ad.title || '',
+          cta_text: ad.cta_text || 'Learn More',
+          target_url: ad.target_url || '',
+          likes_count: 0,
+          comments_count: 0,
+          shares_count: 0,
+          has_liked: false,
+        });
+      }
+    });
+    return merged;
+  }, [reels, sponsoredCampaigns]);
 
   const getFollowState = (authorId) => {
     const numId = Number(authorId || 0);
@@ -512,7 +569,7 @@ export default function ReelsPage() {
         authorRole: storedUser?.designation || 'Leader',
         authorAvatar: storedUser?.avatarUrl || null,
         content: reelCaption.trim() || 'Shared a new Fortaa Reel!',
-        tags: reelTags.trim() || '#Fortaa #Reels',
+        tags: reelTags.trim(),
         videoUrl,
         mediaType: 'video',
       });
@@ -687,8 +744,85 @@ export default function ReelsPage() {
 
   const activeReel = displayedReels[activeIndex] || null;
 
+  useEffect(() => {
+    const camp = activeReel?.adCampaign;
+    if (!activeReel?.isSponsoredAd || !camp?.id) return;
+    const key = String(camp.id);
+    if (trackedReelAdsRef.current.has(key)) return;
+    trackedReelAdsRef.current.add(key);
+    trackAdEvent({
+      eventType: 'impression',
+      source: 'sponsored',
+      placement: 'reels',
+      campaignId: camp.id,
+      userId: currentUserId || null,
+    });
+    if (camp.source_campaign_id) {
+      trackSelfServeAdEvent({
+        eventType: 'impression',
+        campaignId: camp.source_campaign_id,
+        userId: currentUserId || null,
+      });
+    }
+  }, [activeReel, currentUserId]);
+
+  const handleOpenSponsoredReel = (reel) => {
+    const camp = reel?.adCampaign;
+    if (!camp) return;
+    trackAdEvent({
+      eventType: 'click',
+      source: 'sponsored',
+      placement: 'reels',
+      campaignId: camp.id || null,
+      userId: currentUserId || null,
+    });
+    if (camp.source_campaign_id) {
+      trackSelfServeAdEvent({
+        eventType: 'click',
+        campaignId: camp.source_campaign_id,
+        userId: currentUserId || null,
+      });
+    }
+    const url = String(camp.target_url || reel.target_url || '').trim();
+    if (!url) return;
+    if (/^https?:\/\//i.test(url)) {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    } else if (url.startsWith('/')) {
+      navigate(url);
+    } else {
+      window.open(`https://${url}`, '_blank', 'noopener,noreferrer');
+    }
+  };
+
   const renderActionRail = (reel, variantClass) => {
     if (!reel) return null;
+    if (reel.isSponsoredAd) {
+      return (
+        <div className={`reels-right-rail ${variantClass}`}>
+          {reel.target_url && (
+            <div className="reels-rail-item">
+              <button
+                type="button"
+                className="reels-rail-btn"
+                onClick={() => handleOpenSponsoredReel(reel)}
+                aria-label="Open sponsored link"
+              >
+                <FiExternalLink size={24} color="#FFFFFF" />
+              </button>
+              <span className="reels-rail-count">Visit</span>
+            </div>
+          )}
+          <button
+            type="button"
+            className="reels-music-disc"
+            onClick={handleToggleMute}
+            aria-label={isMuted ? 'Unmute video' : 'Mute video'}
+          >
+            {isMuted ? <FiVolumeX size={18} /> : <FiVolume2 size={18} />}
+          </button>
+        </div>
+      );
+    }
     return (
       <div className={`reels-right-rail ${variantClass}`}>
         <div className="reels-rail-item">
@@ -983,28 +1117,43 @@ export default function ReelsPage() {
                       className={`reels-slide ${holdingThis ? 'reels-slide--holding' : ''}`}
                     >
                       {isNear ? (
-                        <WebReelVideo
-                          src={reel.video_url}
-                          isActive={isActive}
-                          isPreload={isPreload}
-                          isPaused={pausedReelId === reel.id}
-                          onTogglePause={() =>
-                            setPausedReelId((prev) => (prev === reel.id ? null : reel.id))
-                          }
-                          isMuted={isMuted}
-                          onAutoplayMuted={() => {
-                            setIsMuted(true);
-                            if (!userMutedRef.current) setAutoplayBlocked(true);
-                          }}
-                          onHoldChange={(holding) => {
-                            if (idx === activeIndex) setIsHoldingReel(holding);
-                          }}
-                          seekRequest={idx === activeIndex ? seekRequest : null}
-                          onDoubleTap={() => handleToggleLike(reel, true)}
-                          onProgress={(ratio) => {
-                            if (idx === activeIndex) setProgress(ratio);
-                          }}
-                        />
+                        reel.isSponsoredAd && !reel.video_url && reel.image_url ? (
+                          <div
+                            className="reels-video-stage"
+                            onClick={() => handleOpenSponsoredReel(reel)}
+                            style={{ cursor: 'pointer' }}
+                          >
+                            <img
+                              src={reel.image_url}
+                              alt={reel.author_name || 'Sponsored'}
+                              className="reels-video-el centered"
+                              style={{ objectFit: 'contain' }}
+                            />
+                          </div>
+                        ) : (
+                          <WebReelVideo
+                            src={reel.video_url}
+                            isActive={isActive}
+                            isPreload={isPreload}
+                            isPaused={pausedReelId === reel.id}
+                            onTogglePause={() =>
+                              setPausedReelId((prev) => (prev === reel.id ? null : reel.id))
+                            }
+                            isMuted={isMuted}
+                            onAutoplayMuted={() => {
+                              setIsMuted(true);
+                              if (!userMutedRef.current) setAutoplayBlocked(true);
+                            }}
+                            onHoldChange={(holding) => {
+                              if (idx === activeIndex) setIsHoldingReel(holding);
+                            }}
+                            seekRequest={idx === activeIndex ? seekRequest : null}
+                            onDoubleTap={() => !reel.isSponsoredAd && handleToggleLike(reel, true)}
+                            onProgress={(ratio) => {
+                              if (idx === activeIndex) setProgress(ratio);
+                            }}
+                          />
+                        )
                       ) : (
                         <div className="reels-video-stage" />
                       )}
@@ -1020,11 +1169,14 @@ export default function ReelsPage() {
                       <div className="reels-bottom-author-row">
                         <div
                           className="reels-bottom-author-left"
-                          onClick={() =>
-                            isOwnReel
-                              ? navigate('/profile')
-                              : navigate(`/leader/${reelAuthorId}`, { state: { leader: reel } })
-                          }
+                          onClick={() => {
+                            if (reel.isSponsoredAd) {
+                              handleOpenSponsoredReel(reel);
+                              return;
+                            }
+                            if (isOwnReel) navigate('/profile');
+                            else navigate(`/leader/${reelAuthorId}`, { state: { leader: reel } });
+                          }}
                         >
                           <img
                             src={reel.author_avatar || userAvatarImg}
@@ -1038,9 +1190,25 @@ export default function ReelsPage() {
                           <span className="reels-bottom-author-name">
                             {reel.author_username || reel.author_name || 'Fortaa Leader'}
                           </span>
+                          {reel.isSponsoredAd && (
+                            <span
+                              style={{
+                                marginLeft: 8,
+                                padding: '2px 8px',
+                                borderRadius: 999,
+                                background: 'rgba(139, 92, 246, 0.85)',
+                                color: '#fff',
+                                fontSize: 10,
+                                fontWeight: 700,
+                                letterSpacing: 0.4,
+                              }}
+                            >
+                              Sponsored
+                            </span>
+                          )}
                         </div>
 
-                        {!isOwnReel && reelAuthorId > 0 && reelFollowState !== 'accepted' && (
+                        {!reel.isSponsoredAd && !isOwnReel && reelAuthorId > 0 && reelFollowState !== 'accepted' && (
                           <button
                             type="button"
                             className={`reels-follow-btn ${reelFollowState !== 'none' ? 'active' : ''}`}
@@ -1050,6 +1218,33 @@ export default function ReelsPage() {
                           </button>
                         )}
                       </div>
+
+                      {reel.isSponsoredAd && reel.target_url && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenSponsoredReel(reel)}
+                          style={{
+                            marginTop: 8,
+                            marginBottom: 6,
+                            width: '100%',
+                            padding: '9px 14px',
+                            borderRadius: 10,
+                            border: 'none',
+                            background: 'linear-gradient(90deg, #9F21FE 0%, #5321E8 100%)',
+                            color: '#FFFFFF',
+                            fontWeight: 700,
+                            fontSize: 13,
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            cursor: 'pointer',
+                            pointerEvents: 'auto',
+                          }}
+                        >
+                          <span>{reel.cta_text || 'Learn More'}</span>
+                          <FiExternalLink size={15} />
+                        </button>
+                      )}
 
                       {reel.content && (
                         <p
@@ -1062,13 +1257,19 @@ export default function ReelsPage() {
                         </p>
                       )}
 
-                      <div className="reels-tags-row">
-                        {extractHashtags(reel).map((tag) => (
-                          <span key={tag} className="reels-tag-chip">
-                            {tag}
-                          </span>
-                        ))}
-                      </div>
+                      {(() => {
+                        const reelHashtags = extractHashtags(reel);
+                        if (reelHashtags.length === 0) return null;
+                        return (
+                          <div className="reels-tags-row">
+                            {reelHashtags.map((tag) => (
+                              <span key={tag} className="reels-tag-chip">
+                                {tag}
+                              </span>
+                            ))}
+                          </div>
+                        );
+                      })()}
 
                       <div className="reels-audio-row">
                         <div className="reels-audio-left">

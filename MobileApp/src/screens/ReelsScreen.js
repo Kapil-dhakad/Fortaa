@@ -44,6 +44,9 @@ import {
   getLeadersApi,
   sendMessageApi,
   getFullAvatarUrl,
+  getPublicAdConfigApi,
+  trackAdEventApi,
+  trackSelfServeAdEventApi,
 } from '../services/api';
 
 const { height: WINDOW_HEIGHT } = Dimensions.get('window');
@@ -70,7 +73,9 @@ function extractHashtags(post) {
     const clean = String(raw || '').trim();
     if (!clean) return;
     const normalized = clean.startsWith('#') ? clean : `#${clean}`;
-    if (!collected.some((t) => t.toLowerCase() === normalized.toLowerCase())) {
+    const lower = normalized.toLowerCase();
+    if (lower === '#fortaa' || lower === '#reels') return;
+    if (!collected.some((t) => t.toLowerCase() === lower)) {
       collected.push(normalized);
     }
   };
@@ -81,7 +86,6 @@ function extractHashtags(post) {
   }
   const contentMatches = String(post?.content || '').match(/#[a-zA-Z0-9_]+/g);
   if (contentMatches) contentMatches.forEach(pushTag);
-  if (collected.length === 0) collected.push('#Fortaa', '#Reels');
   return collected.slice(0, 4);
 }
 
@@ -497,6 +501,8 @@ export default function ReelsScreen({
   // Follow maps
   const [followingIds, setFollowingIds] = useState(new Set());
   const [pendingIds, setPendingIds] = useState(new Set());
+  const [sponsoredCampaigns, setSponsoredCampaigns] = useState([]);
+  const trackedReelAdsRef = useRef(new Set());
 
   // Modals: Comments, Likers, Leader Profile, Action Menu
   const [commentsReel, setCommentsReel] = useState(null);
@@ -751,7 +757,108 @@ export default function ReelsScreen({
     loadReels();
   }, [loadReels, feedRefreshKey]);
 
-  const displayedReels = reels;
+  useEffect(() => {
+    let mounted = true;
+    getPublicAdConfigApi('mobile')
+      .then((res) => {
+        if (!mounted || !res?.enabled) return;
+        const list = Array.isArray(res.campaigns) ? res.campaigns : [];
+        const eligible = list.filter((c) => {
+          const pl = String(c.placement || 'all').toLowerCase();
+          return (pl === 'reels' || pl === 'all' || pl === 'feed') && (c.video_url || c.image_url);
+        });
+        setSponsoredCampaigns(eligible);
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const displayedReels = React.useMemo(() => {
+    if (!reels.length || !sponsoredCampaigns.length) return reels;
+    const merged = [];
+    let adIdx = 0;
+    reels.forEach((r, idx) => {
+      merged.push(r);
+      if ((idx === 2 || (idx > 2 && (idx - 2) % 5 === 0)) && adIdx < sponsoredCampaigns.length) {
+        const ad = sponsoredCampaigns[adIdx % sponsoredCampaigns.length];
+        adIdx += 1;
+        merged.push({
+          id: `sponsored-reel-${ad.id}-${idx}`,
+          isSponsoredAd: true,
+          adCampaign: ad,
+          author_id: ad.created_by || 0,
+          author_name: ad.advertiser_name || ad.title || 'Sponsored Partner',
+          author_username: ad.advertiser_name || 'Sponsored',
+          author_avatar: ad.image_url || '',
+          video_url: ad.video_url || '',
+          image_url: ad.image_url || '',
+          content: ad.description || ad.title || '',
+          cta_text: ad.cta_text || 'Learn More',
+          target_url: ad.target_url || '',
+          likes_count: 0,
+          comments_count: 0,
+          shares_count: 0,
+          has_liked: false,
+        });
+      }
+    });
+    return merged;
+  }, [reels, sponsoredCampaigns]);
+
+  reelsCountRef.current = displayedReels.length;
+
+  useEffect(() => {
+    const activeItem = displayedReels[activeIndex];
+    const camp = activeItem?.adCampaign;
+    if (!activeItem?.isSponsoredAd || !camp?.id) return;
+    const key = String(camp.id);
+    if (trackedReelAdsRef.current.has(key)) return;
+    trackedReelAdsRef.current.add(key);
+    trackAdEventApi({
+      eventType: 'impression',
+      source: 'sponsored',
+      placement: 'reels',
+      campaignId: camp.id,
+      userId: user?.id || null,
+    });
+    if (camp.source_campaign_id) {
+      trackSelfServeAdEventApi({
+        eventType: 'impression',
+        campaignId: camp.source_campaign_id,
+        userId: user?.id || null,
+        placement: 'reels',
+      });
+    }
+  }, [displayedReels, activeIndex, user?.id]);
+
+  const handleOpenSponsoredReel = useCallback(
+    (item) => {
+      const camp = item?.adCampaign;
+      if (!camp) return;
+      trackAdEventApi({
+        eventType: 'click',
+        source: 'sponsored',
+        placement: 'reels',
+        campaignId: camp.id || null,
+        userId: user?.id || null,
+      });
+      if (camp.source_campaign_id) {
+        trackSelfServeAdEventApi({
+          eventType: 'click',
+          campaignId: camp.source_campaign_id,
+          userId: user?.id || null,
+          placement: 'reels',
+        });
+      }
+      const rawUrl = String(camp.target_url || item.target_url || '').trim();
+      if (!rawUrl) return;
+      const finalUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl.replace(/^\/+/, 'fortaa.com/')}`;
+      Linking.openURL(finalUrl).catch(() => {});
+    },
+    [user?.id]
+  );
 
   const getFollowState = (authorId) => {
     const numId = Number(authorId || 0);
@@ -1225,29 +1332,43 @@ export default function ReelsScreen({
               ]}
             >
               {isNear ? (
-                <ReelVideoLayer
-                  videoUrl={item.video_url}
-                  isActive={isActive}
-                  isPreload={isPreload}
-                  isPaused={pausedReelId === item.id}
-                  onTogglePause={() =>
-                    setPausedReelId((prev) => (prev === item.id ? null : item.id))
-                  }
-                  isMuted={isMuted}
-                  onAutoplayMuted={() => {
-                    setIsMuted(true);
-                    if (!userMutedRef.current) setAutoplayBlocked(true);
-                  }}
-                  onHoldChange={(holding) => {
-                    if (index === activeIndex) setIsHoldingReel(holding);
-                  }}
-                  seekRequest={index === activeIndex ? seekRequest : null}
-                  suppressPressUntilRef={suppressPressUntilRef}
-                  onDoubleTap={() => handleToggleLike(item, true)}
-                  onProgress={(ratio) => {
-                    if (index === activeIndex) setPlaybackProgress(ratio);
-                  }}
-                />
+                item.isSponsoredAd && !item.video_url && item.image_url ? (
+                  <TouchableOpacity
+                    activeOpacity={0.92}
+                    onPress={() => handleOpenSponsoredReel(item)}
+                    style={styles.videoTouchWrap}
+                  >
+                    <Image
+                      source={{ uri: item.image_url }}
+                      style={{ width: '100%', height: '100%' }}
+                      resizeMode="contain"
+                    />
+                  </TouchableOpacity>
+                ) : (
+                  <ReelVideoLayer
+                    videoUrl={item.video_url}
+                    isActive={isActive}
+                    isPreload={isPreload}
+                    isPaused={pausedReelId === item.id}
+                    onTogglePause={() =>
+                      setPausedReelId((prev) => (prev === item.id ? null : item.id))
+                    }
+                    isMuted={isMuted}
+                    onAutoplayMuted={() => {
+                      setIsMuted(true);
+                      if (!userMutedRef.current) setAutoplayBlocked(true);
+                    }}
+                    onHoldChange={(holding) => {
+                      if (index === activeIndex) setIsHoldingReel(holding);
+                    }}
+                    seekRequest={index === activeIndex ? seekRequest : null}
+                    suppressPressUntilRef={suppressPressUntilRef}
+                    onDoubleTap={() => !item.isSponsoredAd && handleToggleLike(item, true)}
+                    onProgress={(ratio) => {
+                      if (index === activeIndex) setPlaybackProgress(ratio);
+                    }}
+                  />
+                )
               ) : (
                 <View style={styles.videoTouchWrap} />
               )}
@@ -1266,6 +1387,28 @@ export default function ReelsScreen({
 
               {/* ── Right Instagram Action Rail ── */}
               <View style={[styles.rightRail, hideChrome && { opacity: 0 }]} pointerEvents={hideChrome ? 'none' : 'auto'}>
+                {item.isSponsoredAd ? (
+                  <>
+                    {!!item.target_url && (
+                      <TouchableOpacity
+                        style={styles.railBtn}
+                        onPress={() => handleOpenSponsoredReel(item)}
+                        activeOpacity={0.8}
+                      >
+                        <Feather name="external-link" size={25} color="#FFFFFF" />
+                        <Text style={styles.railCount}>Visit</Text>
+                      </TouchableOpacity>
+                    )}
+                    <TouchableOpacity
+                      style={styles.musicDiscBtn}
+                      onPress={handleToggleMute}
+                      activeOpacity={0.85}
+                    >
+                      <Feather name={isMuted ? 'volume-x' : 'volume-2'} size={18} color="#FFFFFF" />
+                    </TouchableOpacity>
+                  </>
+                ) : (
+                  <>
                 <TouchableOpacity
                   style={styles.railBtn}
                   onPress={() => handleToggleLike(item)}
@@ -1332,6 +1475,8 @@ export default function ReelsScreen({
                 >
                   <Feather name="more-vertical" size={20} color="#FFFFFF" />
                 </TouchableOpacity>
+                  </>
+                )}
               </View>
 
               {/* ── Bottom Left Creator Profile + Follow + Clean Description ── */}
@@ -1339,7 +1484,11 @@ export default function ReelsScreen({
                 <View style={styles.bottomAuthorRow}>
                   <TouchableOpacity
                     style={styles.bottomAuthorLeft}
-                    onPress={() => openAuthorProfile(item)}
+                    onPress={() =>
+                      item.isSponsoredAd
+                        ? handleOpenSponsoredReel(item)
+                        : openAuthorProfile(item)
+                    }
                     activeOpacity={0.85}
                   >
                     {authorAvatarUrl ? (
@@ -1354,9 +1503,24 @@ export default function ReelsScreen({
                     <Text style={styles.bottomAuthorName} numberOfLines={1}>
                       {item.author_username || item.author_name || 'Fortaa Leader'}
                     </Text>
+                    {item.isSponsoredAd && (
+                      <View
+                        style={{
+                          marginLeft: 8,
+                          paddingHorizontal: 8,
+                          paddingVertical: 2,
+                          borderRadius: 999,
+                          backgroundColor: 'rgba(139, 92, 246, 0.9)',
+                        }}
+                      >
+                        <Text style={{ color: '#FFFFFF', fontSize: 10, fontWeight: '800' }}>
+                          Sponsored
+                        </Text>
+                      </View>
+                    )}
                   </TouchableOpacity>
 
-                  {!isOwnItem && itemAuthorId > 0 && itemFollowStatus !== 'accepted' && (
+                  {!item.isSponsoredAd && !isOwnItem && itemAuthorId > 0 && itemFollowStatus !== 'accepted' && (
                     <TouchableOpacity
                       style={[
                         styles.followPillBtn,
@@ -1372,6 +1536,33 @@ export default function ReelsScreen({
                   )}
                 </View>
 
+                {item.isSponsoredAd && !!item.target_url && (
+                  <TouchableOpacity
+                    activeOpacity={0.88}
+                    onPress={() => handleOpenSponsoredReel(item)}
+                    style={{ marginTop: 8, marginBottom: 4 }}
+                  >
+                    <LinearGradient
+                      colors={['#9F21FE', '#5321E8']}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 0 }}
+                      style={{
+                        borderRadius: 10,
+                        paddingHorizontal: 14,
+                        paddingVertical: 9,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                      }}
+                    >
+                      <Text style={{ color: '#FFFFFF', fontWeight: '800', fontSize: 13 }}>
+                        {item.cta_text || 'Learn More'}
+                      </Text>
+                      <Feather name="external-link" size={14} color="#FFFFFF" />
+                    </LinearGradient>
+                  </TouchableOpacity>
+                )}
+
                 {!!item.content && (
                   <TouchableOpacity
                     activeOpacity={0.85}
@@ -1385,13 +1576,19 @@ export default function ReelsScreen({
                   </TouchableOpacity>
                 )}
 
-                <View style={styles.tagsRow}>
-                  {extractHashtags(item).map((tag) => (
-                    <View key={tag} style={styles.tagChip}>
-                      <Text style={styles.tagText}>{tag}</Text>
+                {(() => {
+                  const itemHashtags = extractHashtags(item);
+                  if (itemHashtags.length === 0) return null;
+                  return (
+                    <View style={styles.tagsRow}>
+                      {itemHashtags.map((tag) => (
+                        <View key={tag} style={styles.tagChip}>
+                          <Text style={styles.tagText}>{tag}</Text>
+                        </View>
+                      ))}
                     </View>
-                  ))}
-                </View>
+                  );
+                })()}
 
                 <View style={styles.audioRow}>
                   <View style={styles.audioBadgeLeft}>

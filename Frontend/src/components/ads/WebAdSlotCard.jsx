@@ -4,6 +4,7 @@ import { FiExternalLink } from 'react-icons/fi';
 import {
   ensureAdSenseScriptLoaded,
   trackAdEvent,
+  trackSelfServeAdEvent,
 } from '../../services/ads.service';
 import './WebAdSlotCard.css';
 
@@ -37,6 +38,7 @@ export default function WebAdSlotCard({
   const pushedAdSenseRef = useRef(false);
   const trackedImpressionRef = useRef(false);
   const [adsenseUnfilled, setAdsenseUnfilled] = useState(false);
+  const [carouselIdx, setCarouselIdx] = useState(0);
 
   const isEnabled = Boolean(config?.adsEnabled && config?.webAdsEnabled);
 
@@ -124,6 +126,14 @@ export default function WebAdSlotCard({
             campaignId,
             userId: currentUserId,
           });
+          if (!shouldUseLiveAdSense && activeCampaign?.source_campaign_id) {
+            trackSelfServeAdEvent({
+              eventType: 'impression',
+              campaignId: activeCampaign.source_campaign_id,
+              placement: placement === 'sidebar' ? 'promotions_feed' : 'home_feed',
+              platform: 'web',
+            });
+          }
           observer.disconnect();
         }
       },
@@ -132,7 +142,7 @@ export default function WebAdSlotCard({
 
     observer.observe(node);
     return () => observer.disconnect();
-  }, [isEnabled, shouldUseLiveAdSense, activeCampaign?.id, placement, currentUserId]);
+  }, [isEnabled, shouldUseLiveAdSense, activeCampaign?.id, activeCampaign?.source_campaign_id, placement, currentUserId]);
 
   if (!isEnabled) return null;
 
@@ -151,6 +161,14 @@ export default function WebAdSlotCard({
       campaignId: activeCampaign.id || null,
       userId: currentUserId,
     });
+    if (activeCampaign.source_campaign_id) {
+      trackSelfServeAdEvent({
+        eventType: 'click',
+        campaignId: activeCampaign.source_campaign_id,
+        placement: placement === 'sidebar' ? 'promotions_feed' : 'home_feed',
+        platform: 'web',
+      });
+    }
 
     const target = activeCampaign.target_url || '/promotions';
     if (target.startsWith('/') && !target.startsWith('//')) {
@@ -237,23 +255,102 @@ export default function WebAdSlotCard({
       </div>
 
       <div className="was-media-wrap">
-        {activeCampaign?.media_url ? (
-          <img
-            src={activeCampaign.media_url}
-            alt={activeCampaign.title}
-            className="was-media-img"
-          />
-        ) : (
-          <div className="was-creative-banner">
-            <span className="was-creative-kicker">Featured Promotion</span>
-            <h4 className="was-creative-title">
-              {activeCampaign?.headline || activeCampaign?.title}
-            </h4>
-            {placement !== 'sidebar' && activeCampaign?.description && (
-              <p className="was-creative-desc">{activeCampaign.description}</p>
-            )}
-          </div>
-        )}
+        {(() => {
+          const slides = Array.isArray(activeCampaign?.carousel_items)
+            ? activeCampaign.carousel_items.filter(Boolean)
+            : [];
+          const displayMedia =
+            slides.length > 0
+              ? slides[carouselIdx % slides.length]
+              : activeCampaign?.media_url;
+
+          if (!displayMedia) {
+            return (
+              <div className="was-creative-banner">
+                <span className="was-creative-kicker">
+                  {placement === 'banner' ? 'Sponsored Banner' : 'Featured Promotion'}
+                </span>
+                <h4 className="was-creative-title">
+                  {activeCampaign?.headline || activeCampaign?.title}
+                </h4>
+                {placement !== 'sidebar' && activeCampaign?.description && (
+                  <p className="was-creative-desc">{activeCampaign.description}</p>
+                )}
+              </div>
+            );
+          }
+
+          const isVideo =
+            activeCampaign?.media_type === 'video' || /\.(mp4|mov|webm)$/i.test(String(displayMedia));
+
+          return (
+            <div style={{ position: 'relative' }}>
+              {isVideo ? (
+                <video src={displayMedia} className="was-media-img" controls muted playsInline />
+              ) : (
+                <img src={displayMedia} alt={activeCampaign.title} className="was-media-img" />
+              )}
+              {slides.length > 1 && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    bottom: 8,
+                    left: 8,
+                    right: 8,
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setCarouselIdx((i) => (i === 0 ? slides.length - 1 : i - 1))}
+                    style={{
+                      border: 'none',
+                      borderRadius: 999,
+                      background: 'rgba(15,23,42,0.72)',
+                      color: '#FFF',
+                      width: 28,
+                      height: 28,
+                      cursor: 'pointer',
+                    }}
+                    aria-label="Previous slide"
+                  >
+                    ‹
+                  </button>
+                  <span
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      padding: '2px 8px',
+                      borderRadius: 999,
+                      background: 'rgba(15,23,42,0.72)',
+                      color: '#FFF',
+                    }}
+                  >
+                    {(carouselIdx % slides.length) + 1}/{slides.length}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setCarouselIdx((i) => (i + 1) % slides.length)}
+                    style={{
+                      border: 'none',
+                      borderRadius: 999,
+                      background: 'rgba(15,23,42,0.72)',
+                      color: '#FFF',
+                      width: 28,
+                      height: 28,
+                      cursor: 'pointer',
+                    }}
+                    aria-label="Next slide"
+                  >
+                    ›
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </div>
 
       {activeCampaign?.media_url && (

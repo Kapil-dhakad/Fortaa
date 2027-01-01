@@ -2158,6 +2158,182 @@ export async function updateGroupDetailsApi(groupId, { actorUserId, name, descri
   return data;
 }
 
+// ============================================================================
+// COMPANIES SECTION APIs (All Companies, My Companies, Wizard, LinkedIn Detail)
+// ============================================================================
+export async function getCompaniesApi({ tab = 'all', search = '', category = '', page = 1, limit = 20, userId = null } = {}) {
+  try {
+    const params = new URLSearchParams({
+      tab,
+      search,
+      category,
+      page: String(page),
+      limit: String(limit),
+    });
+    if (userId) params.set('userId', String(userId));
+    const res = await fetch(`${BASE_URL}/api/companies?${params.toString()}`);
+    const data = await parseJsonSafe(res);
+    return data || { success: false, companies: [] };
+  } catch (err) {
+    console.warn('getCompaniesApi error:', err);
+    return { success: false, companies: [] };
+  }
+}
+
+export async function getCompanyDetailApi(companyId, userId = null) {
+  try {
+    const qs = userId ? `?userId=${encodeURIComponent(userId)}` : '';
+    const res = await fetch(`${BASE_URL}/api/companies/${encodeURIComponent(companyId)}${qs}`);
+    return (await parseJsonSafe(res)) || { success: false };
+  } catch (err) {
+    console.warn('getCompanyDetailApi error:', err);
+    return { success: false };
+  }
+}
+
+export async function createCompanyApi(payload) {
+  const res = await fetch(`${BASE_URL}/api/companies`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return (await parseJsonSafe(res)) || { success: false };
+}
+
+export async function joinCompanyApi(companyId, userId) {
+  const res = await fetch(`${BASE_URL}/api/companies/${encodeURIComponent(companyId)}/join`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId }),
+  });
+  return (await parseJsonSafe(res)) || { success: false };
+}
+
+export async function toggleFollowCompanyApi(companyId, userId) {
+  const res = await fetch(`${BASE_URL}/api/companies/${encodeURIComponent(companyId)}/follow`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId }),
+  });
+  return (await parseJsonSafe(res)) || { success: false };
+}
+
+export async function toggleInterestCompanyApi(companyId, userId) {
+  const res = await fetch(`${BASE_URL}/api/companies/${encodeURIComponent(companyId)}/interest`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId }),
+  });
+  return (await parseJsonSafe(res)) || { success: false };
+}
+
+export async function createCompanyUpdateApi(companyId, { userId, content }) {
+  const res = await fetch(`${BASE_URL}/api/companies/${encodeURIComponent(companyId)}/updates`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId, content }),
+  });
+  return (await parseJsonSafe(res)) || { success: false };
+}
+
+export async function toggleCompanyUpdateLikeApi(companyId, updateId, userId) {
+  const res = await fetch(`${BASE_URL}/api/companies/${encodeURIComponent(companyId)}/updates/${encodeURIComponent(updateId)}/like`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ userId }),
+  });
+  return (await parseJsonSafe(res)) || { success: false };
+}
+
+export async function addCompanyProductApi(companyId, payload) {
+  const res = await fetch(`${BASE_URL}/api/companies/${encodeURIComponent(companyId)}/products`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return (await parseJsonSafe(res)) || { success: false };
+}
+
+// ============================================================================
+// FORTAA ADS (SELF-SERVE NATIVE ADVERTISING) APIs
+// ============================================================================
+
+export async function getAdPackagesMetaApi() {
+  const res = await fetch(`${BASE_URL}/api/ads/packages`);
+  return (await parseJsonSafe(res)) || { success: false };
+}
+
+export async function getMyAdvertiserOverviewApi(userId) {
+  const res = await fetch(`${BASE_URL}/api/ads/advertiser/me?userId=${encodeURIComponent(userId)}`);
+  return (await parseJsonSafe(res)) || { success: false };
+}
+
+export async function submitAdvertiserKycApi(payload) {
+  const res = await fetch(`${BASE_URL}/api/ads/advertiser/kyc`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return (await parseJsonSafe(res)) || { success: false };
+}
+
+export async function saveAdCampaignDraftApi(payload) {
+  const res = await fetch(`${BASE_URL}/api/ads/campaigns`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return (await parseJsonSafe(res)) || { success: false };
+}
+
+export async function checkoutAdCampaignApi(campaignId, payload) {
+  const res = await fetch(`${BASE_URL}/api/ads/campaigns/${encodeURIComponent(campaignId)}/checkout`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return (await parseJsonSafe(res)) || { success: false };
+}
+
+export async function controlAdCampaignApi(campaignId, payload) {
+  const res = await fetch(`${BASE_URL}/api/ads/campaigns/${encodeURIComponent(campaignId)}/control`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return (await parseJsonSafe(res)) || { success: false };
+}
+
+export async function topUpAdWalletApi(payload) {
+  const res = await fetch(`${BASE_URL}/api/ads/wallet/topup`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return (await parseJsonSafe(res)) || { success: false };
+}
+
+export async function trackSelfServeAdEventApi({ eventType, campaignId, userId = null, source = 'self_serve', placement = 'feed' }) {
+  return fetch(`${BASE_URL}/api/ads/events/track`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ eventType, campaignId, userId, source, placement }),
+  }).catch(() => {});
+}
+
+export async function fetchOnlineUsersApi(userId = null) {
+  try {
+    const qs = userId ? `?userId=${encodeURIComponent(userId)}` : '';
+    const res = await fetch(`${BASE_URL}/api/messages/online-users${qs}`);
+    const data = await parseJsonSafe(res);
+    return Array.isArray(data?.onlineUserIds) ? data.onlineUserIds.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
+
+
 
 
 

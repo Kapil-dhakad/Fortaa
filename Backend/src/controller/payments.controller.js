@@ -174,6 +174,56 @@ async function finalizePaidOrder(client, orderRow, razorpayPaymentId, razorpaySi
         interested_count: updatedCount,
       };
     }
+  } else if (updatedOrder.entity_type === 'ad_campaign') {
+    const campaignId = parsePositiveInt(updatedOrder.entity_id || meta.campaignId);
+    if (campaignId) {
+      const invoiceNumber = `INV-FT-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${updatedOrder.id}`;
+      await client.query(
+        `UPDATE ad_campaigns
+         SET status = 'PENDING_REVIEW',
+             payment_method = 'razorpay',
+             payment_status = 'paid',
+             invoice_number = $1,
+             updated_at = NOW()
+         WHERE id = $2`,
+        [invoiceNumber, campaignId]
+      );
+      await client.query(
+        `INSERT INTO ad_wallet_transactions (
+          user_id, campaign_id, tx_type, amount_inr, balance_after, payment_order_id, gateway_ref, invoice_number, note
+        ) VALUES ($1, $2, 'direct_checkout', $3, (SELECT COALESCE(wallet_balance, 0) FROM advertiser_profiles WHERE user_id = $1), $4, $5, $6, $7)`,
+        [
+          updatedOrder.user_id,
+          campaignId,
+          updatedOrder.amount_inr,
+          updatedOrder.id,
+          razorpayPaymentId || null,
+          invoiceNumber,
+          `Razorpay Checkout for Campaign #${campaignId}`,
+        ]
+      );
+      entityResult = { type: 'ad_campaign', campaignId, invoiceNumber };
+    }
+  } else if (updatedOrder.entity_type === 'ad_wallet_topup') {
+    const activeUserId = updatedOrder.user_id;
+    if (activeUserId) {
+      const invoiceNumber = `INV-FT-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${updatedOrder.id}`;
+      const profUpd = await client.query(
+        `UPDATE advertiser_profiles
+         SET wallet_balance = COALESCE(wallet_balance, 0) + $1, updated_at = NOW()
+         WHERE user_id = $2
+         RETURNING wallet_balance`,
+        [updatedOrder.amount_inr, activeUserId]
+      );
+      const nextBalance = Number(profUpd.rows[0]?.wallet_balance || updatedOrder.amount_inr);
+      await client.query(
+        `INSERT INTO ad_wallet_transactions (
+          user_id, tx_type, amount_inr, balance_after, payment_order_id, gateway_ref, invoice_number, note
+        ) VALUES ($1, 'wallet_topup', $2, $3, $4, $5, $6, 'Fortaa Ad Wallet Top-Up')`,
+        [activeUserId, updatedOrder.amount_inr, nextBalance, updatedOrder.id, razorpayPaymentId || null, invoiceNumber]
+      );
+      entityResult = { type: 'ad_wallet_topup', walletBalance: nextBalance, invoiceNumber };
+    }
   }
 
   return { alreadyPaid: false, order: updatedOrder, entityResult };

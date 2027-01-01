@@ -15,6 +15,7 @@ export default function AboutAccountModal({
   isOpen,
   onClose,
   post,
+  isOnline = false,
   onViewProfile,
 }) {
   useEffect(() => {
@@ -67,7 +68,7 @@ export default function AboutAccountModal({
         <div className="aam-profile-card">
           <div className="aam-avatar-wrap">
             <img src={authorAvatar} alt={authorName} className="aam-avatar" />
-            <span className="aam-online-dot" />
+            {isOnline && <span className="aam-online-dot" title="Online" />}
           </div>
           <h4 className="aam-author-name">{authorName}</h4>
           <span className="aam-author-role">{authorRole}</span>

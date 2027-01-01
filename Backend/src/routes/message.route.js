@@ -14,6 +14,7 @@ const {
   getBlockStatus,
   reportChat,
   toggleReactionHttp,
+  getOnlineUsers,
 } = require('../controller/message.controller');
 
 // Local storage for chat media (photos, videos, documents)
@@ -50,6 +51,7 @@ router.post('/upload', upload.single('file'), (req, res) => {
   });
 });
 
+router.get('/online-users', getOnlineUsers);
 router.get('/unread-count/:userId', getUnreadMessagesCount);
 router.get('/conversations/:userId', getConversations);
 router.get('/history/:userId/:otherUserId', getChatHistory);

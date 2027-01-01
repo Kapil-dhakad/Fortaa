@@ -3,7 +3,30 @@ const { handleNewMessageEmailNotification } = require('../services/email.service
 
 // In-memory tracking of active online users: userId -> Set of socketIds
 const onlineUsers = new Map();
+// Short-TTL HTTP heartbeat tracking for mobile/HTTP clients polling unread counts (45s TTL)
+const httpActiveUsers = new Map();
+const HTTP_PRESENCE_TTL_MS = 45000;
 let ioInstance = null;
+
+function recordHttpPresence(userId) {
+  if (!userId) return;
+  const uidStr = String(userId).trim();
+  if (!uidStr || uidStr === 'undefined' || uidStr === 'null') return;
+  httpActiveUsers.set(uidStr, Date.now() + HTTP_PRESENCE_TTL_MS);
+}
+
+function getOnlineUserIds() {
+  const now = Date.now();
+  const active = new Set();
+  for (const [uid, sockets] of onlineUsers.entries()) {
+    if (sockets && sockets.size > 0) active.add(String(uid));
+  }
+  for (const [uid, exp] of httpActiveUsers.entries()) {
+    if (exp > now) active.add(String(uid));
+    else httpActiveUsers.delete(uid);
+  }
+  return Array.from(active);
+}
 
 function setupChatSocket(io) {
   ioInstance = io;
@@ -531,4 +554,4 @@ function getIO() {
   return ioInstance;
 }
 
-module.exports = { setupChatSocket, getIO };
+module.exports = { setupChatSocket, getIO, getOnlineUserIds, recordHttpPresence };

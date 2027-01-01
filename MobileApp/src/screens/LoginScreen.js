@@ -340,7 +340,7 @@ export default function LoginScreen({
             <Text style={styles.forgotText}>Forget Password?</Text>
           </TouchableOpacity>
 
-          {/* Social Buttons Stack: Google + LinkedIn (Exact Match to Screenshot) */}
+          {/* Social Buttons Stack: Google */}
           <View style={styles.socialStack}>
             {/* Google Button: Vibrant Blue BG, White Text, White circle with G icon */}
             <TouchableOpacity
@@ -352,18 +352,6 @@ export default function LoginScreen({
                 <Ionicons name="logo-google" size={13} color="#EA4335" />
               </View>
               <Text style={styles.btnGoogleText}>Continue with Google</Text>
-            </TouchableOpacity>
-
-            {/* LinkedIn Button: White BG, Sky Blue Border, 'in' badge, Dark Text */}
-            <TouchableOpacity
-              style={styles.btnLinkedIn}
-              activeOpacity={0.85}
-              onPress={() => Alert.alert('LinkedIn Sign-In', 'LinkedIn authentication is available on Fortaa Web Portal.')}
-            >
-              <View style={styles.linkedInIconBox}>
-                <Ionicons name="logo-linkedin" size={13} color="#FFFFFF" />
-              </View>
-              <Text style={styles.btnLinkedInText}>Continue with LinkedIn</Text>
             </TouchableOpacity>
           </View>
 
@@ -666,31 +654,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600',
     color: '#FFFFFF',
-  },
-  btnLinkedIn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 46,
-    borderRadius: 10,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1.2,
-    borderColor: '#CBD5E1',
-    paddingHorizontal: 16,
-    gap: 10,
-  },
-  linkedInIconBox: {
-    width: 18,
-    height: 18,
-    borderRadius: 3,
-    backgroundColor: '#0A66C2',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  btnLinkedInText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#232356',
   },
   dividerRow: {
     flexDirection: 'row',

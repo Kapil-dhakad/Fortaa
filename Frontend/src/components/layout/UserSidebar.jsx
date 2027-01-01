@@ -32,7 +32,7 @@ const NAV_ITEMS = [
   { label: 'Opportunities', path: '/opportunities', isOpportunities: true },
   { label: 'Services', icon: navServicesIcon, path: '/services' },
   // { label: 'Market Place', icon: navMarketplaceIcon },
-  // { label: 'Companies', icon: navCompaniesIcon },
+  { label: 'Companies', icon: navCompaniesIcon, path: '/companies' },
   // { label: 'Products', icon: navProductsIcon },
   { label: 'Leaders', icon: navLeadersIcon, path: '/leaders' },
   { label: 'Promotions', icon: navPromotionsIcon, path: '/promotions' },
