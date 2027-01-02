@@ -6,6 +6,7 @@ export async function loginAdmin(email, password) {
   try {
     const res = await fetch(`${BASE_URL}/login`, {
       method: 'POST',
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
       },

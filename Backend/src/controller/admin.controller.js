@@ -24,8 +24,13 @@ async function adminLogin(req, res) {
         const token = jwt.sign(
           { id: 1, email: envEmail, role: 'admin' },
           process.env.JWT_SECRET || 'fortaa_super_secret_jwt_key_2026',
-          { expiresIn: '7d' }
+          { expiresIn: '30d' }
         );
+        res.cookie('admin_token', token, {
+          httpOnly: true,
+          sameSite: 'lax',
+          maxAge: 30 * 24 * 60 * 60 * 1000,
+        });
         return res.status(200).json({
           success: true,
           message: 'Admin logged in successfully',
@@ -66,13 +71,13 @@ async function adminLogin(req, res) {
     const token = jwt.sign(
       { id: user.id, email: user.email, role: 'admin', memberId: user.member_id },
       process.env.JWT_SECRET || 'fortaa_super_secret_jwt_key_2026',
-      { expiresIn: '7d' }
+      { expiresIn: '30d' }
     );
 
     res.cookie('admin_token', token, {
       httpOnly: true,
       sameSite: 'lax',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
+      maxAge: 30 * 24 * 60 * 60 * 1000,
     });
 
     return res.status(200).json({

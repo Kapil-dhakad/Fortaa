@@ -17,6 +17,9 @@ import {
   FiPlay,
   FiCopy,
   FiRefreshCw,
+  FiImage,
+  FiLayers,
+  FiMonitor,
 } from 'react-icons/fi';
 import UserHeader from '../../components/layout/UserHeader';
 import UserSidebar from '../../components/layout/UserSidebar';
@@ -997,13 +1000,15 @@ export default function PromotionsPage() {
                       LIVE MOBILE &amp; FEED PREVIEW ({wizard.adFormat.replace('_', ' ').toUpperCase()})
                     </div>
 
-                    {wizard.adFormat === 'reel_video' ? (
+                        {wizard.adFormat === 'reel_video' ? (
                       <div className="fa-preview-reel-box">
                         {primaryPreviewMedia ? (
                           <video src={primaryPreviewMedia} className="fa-preview-media" style={{ height: '100%' }} muted autoPlay loop />
                         ) : (
-                          <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#E2E8F0', fontSize: 13 }}>
-                            9:16 Reel Video Preview
+                          <div style={{ height: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 6, color: '#E2E8F0', fontSize: 13 }}>
+                            <FiPlay size={26} color="#C4B5FD" />
+                            <strong>9:16 Reel Video Preview</strong>
+                            <span style={{ fontSize: 11, color: '#94A3B8' }}>Full-screen vertical video slot</span>
                           </div>
                         )}
                         <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, padding: 14, background: 'linear-gradient(transparent, rgba(0,0,0,0.8))', color: '#FFFFFF' }}>
@@ -1012,6 +1017,121 @@ export default function PromotionsPage() {
                             {wizard.headline || 'Your Reel Ad Headline'}
                           </div>
                           <button type="button" className="fa-preview-cta-btn" style={{ marginTop: 8, width: '100%' }}>
+                            {wizard.ctaLabel}
+                          </button>
+                        </div>
+                      </div>
+                    ) : wizard.adFormat === 'banner' ? (
+                      <div className="fa-preview-card" style={{ borderColor: '#DDD6FE' }}>
+                        {primaryPreviewMedia ? (
+                          <img src={primaryPreviewMedia} alt="Banner Preview" className="fa-preview-media" style={{ height: 118, objectFit: 'cover' }} />
+                        ) : (
+                          <div
+                            style={{
+                              minHeight: 118,
+                              padding: 16,
+                              background: 'linear-gradient(135deg, #2E0362 0%, #5A2CE4 55%, #9F21FE 100%)',
+                              color: '#FFFFFF',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              justifyContent: 'space-between',
+                              gap: 10,
+                            }}
+                          >
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                              <span style={{ fontSize: 10, fontWeight: 700, background: 'rgba(255,255,255,0.18)', padding: '3px 8px', borderRadius: 99 }}>
+                                SPONSORED BANNER · 16:5 WIDE
+                              </span>
+                              <FiMonitor size={15} color="#E9D5FF" />
+                            </div>
+                            <div>
+                              <strong style={{ display: 'block', fontSize: 14.5 }}>
+                                {wizard.headline || '16:5 Wide Display Banner Preview'}
+                              </strong>
+                              <span style={{ fontSize: 11.5, color: '#EDE9FE' }}>
+                                {wizard.bodyCopy || 'Shown cleanly across Dashboard, Feed breaks & Promotions headers'}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                        <div className="fa-preview-cta-bar">
+                          <span style={{ fontSize: 11.5, color: '#64748B' }}>
+                            {overview.advertiserProfile?.business_name || 'Your Brand'} · fortaa.com
+                          </span>
+                          <button type="button" className="fa-preview-cta-btn">
+                            {wizard.ctaLabel}
+                          </button>
+                        </div>
+                      </div>
+                    ) : wizard.adFormat === 'carousel' ? (
+                      <div className="fa-preview-card">
+                        <div className="fa-preview-head">
+                          <div className="fa-preview-avatar">AD</div>
+                          <div>
+                            <strong style={{ display: 'block', fontSize: 13.5 }}>
+                              {overview.advertiserProfile?.business_name || 'Your Brand Name'}
+                            </strong>
+                            <span style={{ fontSize: 11.5, color: '#7135EE', fontWeight: 600 }}>
+                              Sponsored Carousel · {wizard.advertiserCategory}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', gap: 10, overflowX: 'auto', padding: '0 14px 12px' }}>
+                          {(wizard.mediaUrls.length > 0 ? wizard.mediaUrls : [null, null, null]).map((slide, sIdx) => {
+                            const slideUrl = typeof slide === 'string' ? slide : slide?.url || '';
+                            return (
+                              <div
+                                key={sIdx}
+                                style={{
+                                  minWidth: 138,
+                                  borderRadius: 10,
+                                  border: '1px solid #E2E8F0',
+                                  overflow: 'hidden',
+                                  background: '#F8FAFC',
+                                  flexShrink: 0,
+                                }}
+                              >
+                                {slideUrl ? (
+                                  <img src={slideUrl} alt={`Slide ${sIdx + 1}`} style={{ width: '100%', height: 108, objectFit: 'cover', display: 'block' }} />
+                                ) : (
+                                  <div
+                                    style={{
+                                      height: 108,
+                                      background: 'linear-gradient(135deg, #1E0B4B 0%, #5B21B6 100%)',
+                                      color: '#EDE9FE',
+                                      display: 'flex',
+                                      flexDirection: 'column',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      gap: 4,
+                                      fontSize: 11.5,
+                                    }}
+                                  >
+                                    <FiLayers size={18} color="#C4B5FD" />
+                                    <strong>Slide {sIdx + 1} (1:1)</strong>
+                                  </div>
+                                )}
+                                <div style={{ padding: '7px 9px', fontSize: 11, fontWeight: 700, color: '#1E293B' }}>
+                                  {(typeof slide === 'object' && slide?.title) || `Card ${sIdx + 1} Offer →`}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        <div className="fa-preview-body" style={{ paddingTop: 0 }}>
+                          <strong style={{ display: 'block', fontSize: 14.5, marginBottom: 4 }}>
+                            {wizard.headline || 'Swipeable Carousel Ad Preview'}
+                          </strong>
+                          <p style={{ margin: 0, fontSize: 12.5, color: '#475569', lineHeight: 1.4 }}>
+                            {wizard.bodyCopy || 'Showcase 2–5 products or services with horizontal swipe cards.'}
+                          </p>
+                        </div>
+
+                        <div className="fa-preview-cta-bar">
+                          <span style={{ fontSize: 11.5, color: '#64748B' }}>fortaa.com</span>
+                          <button type="button" className="fa-preview-cta-btn">
                             {wizard.ctaLabel}
                           </button>
                         </div>
@@ -1030,8 +1150,33 @@ export default function PromotionsPage() {
                           </div>
                         </div>
 
-                        {primaryPreviewMedia && (
-                          <img src={primaryPreviewMedia} alt="Ad Preview" className="fa-preview-media" />
+                        {primaryPreviewMedia ? (
+                          /\.(mp4|mov|webm)$/i.test(primaryPreviewMedia) ? (
+                            <video src={primaryPreviewMedia} className="fa-preview-media" muted autoPlay loop />
+                          ) : (
+                            <img src={primaryPreviewMedia} alt="Ad Preview" className="fa-preview-media" />
+                          )
+                        ) : (
+                          <div
+                            style={{
+                              height: 158,
+                              background: 'linear-gradient(135deg, #12093A 0%, #31107B 55%, #5B21B6 100%)',
+                              color: '#F5F3FF',
+                              display: 'flex',
+                              flexDirection: 'column',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: 6,
+                              padding: 16,
+                              textAlign: 'center',
+                            }}
+                          >
+                            <FiImage size={26} color="#C4B5FD" />
+                            <strong style={{ fontSize: 13 }}>1:1 / 16:9 Native Feed Media Preview</strong>
+                            <span style={{ fontSize: 11, color: '#DDD6FE' }}>
+                              Your uploaded photo or video will appear right here inside the feed
+                            </span>
+                          </div>
                         )}
 
                         <div className="fa-preview-body">
@@ -1041,11 +1186,6 @@ export default function PromotionsPage() {
                           <p style={{ margin: 0, fontSize: 13, color: '#475569', lineHeight: 1.45 }}>
                             {wizard.bodyCopy || 'Your promotional description and offer details will appear cleanly in the feed.'}
                           </p>
-                          {wizard.adFormat === 'carousel' && wizard.mediaUrls.length > 1 && (
-                            <div style={{ fontSize: 11.5, color: '#7135EE', marginTop: 6, fontWeight: 600 }}>
-                              {wizard.mediaUrls.length} Carousel Slides Ready
-                            </div>
-                          )}
                         </div>
 
                         <div className="fa-preview-cta-bar">

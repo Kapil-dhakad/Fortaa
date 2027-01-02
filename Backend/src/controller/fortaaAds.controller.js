@@ -122,22 +122,21 @@ function resolveUserId(req) {
 }
 
 function isAdminAuthorized(req) {
-  const token =
-    req.cookies?.admin_token ||
-    req.cookies?.token ||
-    (req.headers.authorization?.startsWith('Bearer ')
-      ? req.headers.authorization.split(' ')[1]
-      : null);
-  if (!token) return false;
-  try {
-    const decoded = jwt.verify(
-      token,
-      process.env.JWT_SECRET || 'fortaa_super_secret_jwt_key_2026'
-    );
-    return decoded?.role === 'admin';
-  } catch {
-    return false;
+  const secret = process.env.JWT_SECRET || 'fortaa_super_secret_jwt_key_2026';
+  const bearerToken = req.headers.authorization?.startsWith('Bearer ')
+    ? req.headers.authorization.split(' ')[1]
+    : null;
+  // Check explicit Bearer / admin_token first so a regular user `token` cookie in another tab never shadows Admin auth
+  const candidates = [bearerToken, req.cookies?.admin_token, req.cookies?.token].filter(Boolean);
+  for (const token of candidates) {
+    try {
+      const decoded = jwt.verify(token, secret);
+      if (decoded?.role === 'admin') return true;
+    } catch {
+      // try next candidate token
+    }
   }
+  return false;
 }
 
 function estimateReachAndClicks(pricingModel, totalBudgetInr, packageId = '') {
@@ -1058,7 +1057,7 @@ async function moderateSelfServeCampaign(req, res) {
        FROM ad_campaigns ac
        JOIN users u ON u.id = ac.user_id
        LEFT JOIN advertiser_profiles ap ON ap.id = ac.advertiser_profile_id
-       WHERE ac.id = $1 FOR UPDATE`,
+       WHERE ac.id = $1 FOR UPDATE OF ac`,
       [campaignId]
     );
     if (campRes.rows.length === 0) {

@@ -93,13 +93,15 @@ export default function AdminAdManagerModal({ isOpen, onClose }) {
   const [advertiserProfiles, setAdvertiserProfiles] = useState([]);
   const [selfServeMetrics, setSelfServeMetrics] = useState({ gross_ad_revenue: 0, total_refunds: 0 });
   const [rejectDraft, setRejectDraft] = useState({ id: null, reason: '' });
+  const [loadError, setLoadError] = useState('');
 
   const loadOverview = useCallback(async () => {
     setLoading(true);
+    setLoadError('');
     try {
       const [data, ssData] = await Promise.all([
         fetchAdminAdsOverview(),
-        fetchAdminSelfServeOverview().catch(() => null),
+        fetchAdminSelfServeOverview().catch((e) => ({ success: false, message: e?.message || 'Auth error' })),
       ]);
       if (data.config) setConfig((prev) => ({ ...prev, ...data.config }));
       if (data.analytics) setAnalytics(data.analytics);
@@ -108,9 +110,13 @@ export default function AdminAdManagerModal({ isOpen, onClose }) {
         setSelfServeCampaigns(ssData.campaigns || []);
         setAdvertiserProfiles(ssData.advertiserProfiles || []);
         setSelfServeMetrics(ssData.metrics || { gross_ad_revenue: 0, total_refunds: 0 });
+      } else if (ssData?.message) {
+        setLoadError(ssData.message);
       }
     } catch (err) {
-      toast.error(err.message || 'Failed to load Ad Monetization data');
+      const msg = err?.message || 'Failed to load Ad Monetization data';
+      setLoadError(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
@@ -365,6 +371,48 @@ export default function AdminAdManagerModal({ isOpen, onClose }) {
 
         {/* Content Body */}
         <div style={{ padding: 22, overflowY: 'auto', flex: 1 }}>
+          {loadError && (
+            <div
+              style={{
+                marginBottom: 14,
+                padding: '10px 14px',
+                borderRadius: 10,
+                background: '#FEF2F2',
+                border: '1px solid #FECACA',
+                color: '#B91C1C',
+                fontSize: 13,
+                fontWeight: 600,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                flexWrap: 'wrap',
+              }}
+            >
+              <span>
+                {loadError} (Please re-login at Admin Login if your admin token expired or a user session is active in another tab.)
+              </span>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button
+                  type="button"
+                  onClick={loadOverview}
+                  style={{ padding: '5px 10px', borderRadius: 7, border: '1px solid #FCA5A5', background: '#FFFFFF', color: '#B91C1C', fontWeight: 700, cursor: 'pointer' }}
+                >
+                  Retry
+                </button>
+                <a
+                  href="/admin/login"
+                  onClick={() => {
+                    localStorage.removeItem('fortaa_admin');
+                    localStorage.removeItem('fortaa_admin_token');
+                  }}
+                  style={{ padding: '5px 10px', borderRadius: 7, background: '#DC2626', color: '#FFFFFF', fontWeight: 700, textDecoration: 'none' }}
+                >
+                  Re-Login Admin
+                </a>
+              </div>
+            </div>
+          )}
           {loading ? (
             <p style={{ textAlign: 'center', padding: 40, color: '#64748B' }}>
               Loading Monetization settings &amp; analytics...

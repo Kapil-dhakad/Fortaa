@@ -900,6 +900,40 @@ export default function PromotionsScreen({
                     );
                   })}
                 </View>
+
+                <View style={styles.inlineFormatPreviewBox}>
+                  <Text style={styles.inlineFormatPreviewLabel}>
+                    LIVE LAYOUT PREVIEW ({form.adFormat.replace('_', ' ').toUpperCase()})
+                  </Text>
+                  {form.adFormat === 'reel_video' ? (
+                    <LinearGradient colors={['#0F0728', '#2E0362']} style={styles.inlineReelMock}>
+                      <Feather name="play-circle" size={26} color="#C4B5FD" />
+                      <Text style={styles.inlineMockTitle}>9:16 Reel Video Preview</Text>
+                      <Text style={styles.inlineMockSub}>Full-screen vertical video + CTA overlay</Text>
+                    </LinearGradient>
+                  ) : form.adFormat === 'banner' ? (
+                    <LinearGradient colors={['#2E0362', '#5A2CE4', '#9F21FE']} style={styles.inlineBannerMock}>
+                      <Text style={styles.inlineMockBadge}>SPONSORED BANNER · 16:5 WIDE</Text>
+                      <Text style={styles.inlineMockTitle}>16:5 Wide Display Banner Preview</Text>
+                      <Text style={styles.inlineMockSub}>Dashboard, Feed breaks &amp; Promotions slot</Text>
+                    </LinearGradient>
+                  ) : form.adFormat === 'carousel' ? (
+                    <View style={styles.inlineCarouselRow}>
+                      {[1, 2, 3].map((n) => (
+                        <LinearGradient key={n} colors={['#1E0B4B', '#5B21B6']} style={styles.inlineCarouselTile}>
+                          <Feather name="layers" size={16} color="#DDD6FE" />
+                          <Text style={styles.inlineCarouselTileText}>Slide {n}</Text>
+                        </LinearGradient>
+                      ))}
+                    </View>
+                  ) : (
+                    <LinearGradient colors={['#12093A', '#4C1D95']} style={styles.inlineBannerMock}>
+                      <Feather name="image" size={20} color="#C4B5FD" />
+                      <Text style={styles.inlineMockTitle}>1:1 / 16:9 Feed Media Preview</Text>
+                      <Text style={styles.inlineMockSub}>Image/Video + Headline + CTA inside feed</Text>
+                    </LinearGradient>
+                  )}
+                </View>
               </View>
             )}
 
@@ -1401,8 +1435,41 @@ export default function PromotionsScreen({
                   </Text>
                 </View>
               </View>
-              {!!form.imageUrl && (
+              {form.imageUrl ? (
                 <Image source={{ uri: form.imageUrl }} style={styles.previewImg} resizeMode="cover" />
+              ) : form.adFormat === 'carousel' ? (
+                <View style={styles.inlineCarouselRow}>
+                  {(form.carouselItems?.length ? form.carouselItems : [1, 2, 3]).map((s, idx) => (
+                    <LinearGradient key={idx} colors={['#1E0B4B', '#5B21B6']} style={styles.inlineCarouselTile}>
+                      <Feather name="layers" size={16} color="#DDD6FE" />
+                      <Text style={styles.inlineCarouselTileText}>
+                        {typeof s === 'object' && s?.title ? s.title : `Slide ${idx + 1}`}
+                      </Text>
+                    </LinearGradient>
+                  ))}
+                </View>
+              ) : (
+                <LinearGradient
+                  colors={
+                    form.adFormat === 'banner'
+                      ? ['#2E0362', '#5A2CE4', '#9F21FE']
+                      : ['#12093A', '#4C1D95']
+                  }
+                  style={form.adFormat === 'reel_video' ? styles.inlineReelMock : styles.inlineBannerMock}
+                >
+                  <Feather
+                    name={form.adFormat === 'reel_video' ? 'play-circle' : form.adFormat === 'banner' ? 'monitor' : 'image'}
+                    size={22}
+                    color="#DDD6FE"
+                  />
+                  <Text style={styles.inlineMockTitle}>
+                    {form.adFormat === 'reel_video'
+                      ? '9:16 Reel Video Preview'
+                      : form.adFormat === 'banner'
+                      ? '16:5 Wide Display Banner Preview'
+                      : '1:1 / 16:9 Native Feed Media Preview'}
+                  </Text>
+                </LinearGradient>
               )}
               <Text style={styles.previewHeadline}>
                 {form.headline || 'Your Compelling Ad Headline Here'}
@@ -1837,4 +1904,52 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   previewCtaText: { color: '#FFFFFF', fontSize: 11.5, fontWeight: '700' },
+  inlineFormatPreviewBox: {
+    marginTop: 6,
+    padding: 10,
+    borderRadius: 12,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    gap: 8,
+  },
+  inlineFormatPreviewLabel: { fontSize: 11, fontWeight: '800', color: '#5321E8', letterSpacing: 0.4 },
+  inlineBannerMock: {
+    borderRadius: 10,
+    padding: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    minHeight: 110,
+  },
+  inlineReelMock: {
+    borderRadius: 12,
+    padding: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    minHeight: 160,
+  },
+  inlineMockBadge: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: '#F5F3FF',
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 99,
+  },
+  inlineMockTitle: { fontSize: 13, fontWeight: '800', color: '#FFFFFF', textAlign: 'center' },
+  inlineMockSub: { fontSize: 11, color: '#DDD6FE', textAlign: 'center' },
+  inlineCarouselRow: { flexDirection: 'row', gap: 8 },
+  inlineCarouselTile: {
+    flex: 1,
+    minHeight: 92,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    padding: 8,
+  },
+  inlineCarouselTileText: { fontSize: 11, fontWeight: '700', color: '#FFFFFF' },
 });
