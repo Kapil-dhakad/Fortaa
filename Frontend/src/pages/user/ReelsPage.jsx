@@ -416,11 +416,18 @@ export default function ReelsPage() {
     let mounted = true;
     fetchPublicAdConfig('web')
       .then((res) => {
-        if (!mounted || !res?.enabled) return;
-        const list = Array.isArray(res.campaigns) ? res.campaigns : [];
+        if (!mounted || res?.config?.adsEnabled === false || res?.config?.webAdsEnabled === false) return;
+        const list = Array.isArray(res?.campaigns) ? res.campaigns : [];
         const eligible = list.filter((c) => {
+          if (!c || c.is_active === false) return false;
+          const places = Array.isArray(c.placements)
+            ? c.placements.map((p) => String(p).toLowerCase())
+            : [];
           const pl = String(c.placement || 'all').toLowerCase();
-          return (pl === 'reels' || pl === 'all' || pl === 'feed') && (c.video_url || c.image_url);
+          if (places.length > 0) {
+            return places.includes('reels') || places.includes('all');
+          }
+          return ['reels', 'all', 'both', 'feed'].includes(pl) || c.ad_format === 'reel_video';
         });
         setSponsoredCampaigns(eligible);
       })
@@ -434,24 +441,41 @@ export default function ReelsPage() {
     if (!reels.length || !sponsoredCampaigns.length) return reels;
     const merged = [];
     let adIdx = 0;
+    const firstInjectIdx = Math.min(2, reels.length - 1);
     reels.forEach((item, idx) => {
       merged.push(item);
-      if ((idx === 2 || (idx > 2 && (idx - 2) % 5 === 0)) && adIdx < sponsoredCampaigns.length) {
+      if (
+        (idx === firstInjectIdx || (idx > firstInjectIdx && (idx - firstInjectIdx) % 5 === 0)) &&
+        adIdx < sponsoredCampaigns.length
+      ) {
         const ad = sponsoredCampaigns[adIdx % sponsoredCampaigns.length];
         adIdx += 1;
+        const slides = Array.isArray(ad.carousel_items) ? ad.carousel_items.filter(Boolean) : [];
+        const firstSlide = slides[0];
+        const slideUrl =
+          typeof firstSlide === 'string'
+            ? firstSlide
+            : firstSlide?.url || firstSlide?.imageUrl || '';
+        const primaryMedia = ad.video_url || ad.media_url || ad.image_url || slideUrl || '';
+        const isVideoMedia =
+          ad.media_type === 'video' ||
+          ad.ad_format === 'reel_video' ||
+          Boolean(ad.video_url) ||
+          /\.(mp4|mov|webm)(\?|$)/i.test(String(primaryMedia));
         merged.push({
           id: `sponsored-reel-${ad.id}-${idx}`,
           isSponsoredAd: true,
           adCampaign: ad,
           author_id: ad.created_by || 0,
-          author_name: ad.advertiser_name || ad.title || 'Sponsored Partner',
+          author_name: ad.advertiser_name || ad.headline || ad.title || 'Sponsored Partner',
           author_username: ad.advertiser_name || 'Sponsored',
-          author_avatar: ad.image_url || userAvatarImg,
-          video_url: ad.video_url || '',
-          image_url: ad.image_url || '',
-          content: ad.description || ad.title || '',
+          author_avatar:
+            ad.advertiser_avatar_url || ad.image_url || (!isVideoMedia ? primaryMedia : '') || userAvatarImg,
+          video_url: isVideoMedia ? primaryMedia : '',
+          image_url: !isVideoMedia ? primaryMedia : ad.image_url || '',
+          content: ad.description || ad.headline || ad.title || '',
           cta_text: ad.cta_text || 'Learn More',
-          target_url: ad.target_url || '',
+          target_url: ad.target_url || '/promotions',
           likes_count: 0,
           comments_count: 0,
           shares_count: 0,
@@ -761,6 +785,7 @@ export default function ReelsPage() {
       trackSelfServeAdEvent({
         eventType: 'impression',
         campaignId: camp.source_campaign_id,
+        placement: 'reels',
         userId: currentUserId || null,
       });
     }
@@ -780,6 +805,7 @@ export default function ReelsPage() {
       trackSelfServeAdEvent({
         eventType: 'click',
         campaignId: camp.source_campaign_id,
+        placement: 'reels',
         userId: currentUserId || null,
       });
     }
@@ -1117,18 +1143,51 @@ export default function ReelsPage() {
                       className={`reels-slide ${holdingThis ? 'reels-slide--holding' : ''}`}
                     >
                       {isNear ? (
-                        reel.isSponsoredAd && !reel.video_url && reel.image_url ? (
+                        reel.isSponsoredAd && !reel.video_url ? (
                           <div
                             className="reels-video-stage"
                             onClick={() => handleOpenSponsoredReel(reel)}
                             style={{ cursor: 'pointer' }}
                           >
-                            <img
-                              src={reel.image_url}
-                              alt={reel.author_name || 'Sponsored'}
-                              className="reels-video-el centered"
-                              style={{ objectFit: 'contain' }}
-                            />
+                            {reel.image_url ? (
+                              <img
+                                src={reel.image_url}
+                                alt={reel.author_name || 'Sponsored'}
+                                className="reels-video-el centered"
+                                style={{ objectFit: 'contain' }}
+                              />
+                            ) : (
+                              <div
+                                style={{
+                                  width: '100%',
+                                  height: '100%',
+                                  background: 'linear-gradient(135deg, #1E0B4B 0%, #5321E8 55%, #9F21FE 100%)',
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  padding: '84px 28px 200px',
+                                  textAlign: 'center',
+                                  color: '#FFFFFF',
+                                }}
+                              >
+                                <span
+                                  style={{
+                                    padding: '4px 12px',
+                                    borderRadius: 999,
+                                    background: 'rgba(255,255,255,0.18)',
+                                    fontSize: 12,
+                                    fontWeight: 700,
+                                    marginBottom: 12,
+                                  }}
+                                >
+                                  Sponsored Promotion
+                                </span>
+                                <h3 style={{ margin: 0, fontSize: 22, fontWeight: 800, lineHeight: 1.35, maxWidth: 340 }}>
+                                  {reel.adCampaign?.headline || reel.author_name}
+                                </h3>
+                              </div>
+                            )}
                           </div>
                         ) : (
                           <WebReelVideo

@@ -28,6 +28,8 @@ import UserSidebar from '../../components/layout/UserSidebar';
 import UserMobileBottomNav from '../../components/layout/UserMobileBottomNav';
 import AuthGateModal from '../../components/auth/AuthGateModal';
 import ServiceChatDrawer from '../../components/services/ServiceChatDrawer';
+import WebAdSlotCard from '../../components/ads/WebAdSlotCard';
+import { fetchPublicAdConfig } from '../../services/ads.service';
 import { buildInitialsAvatarDataUri, handleAvatarImageError } from '../../utils/avatarFallback';
 import {
   fetchServiceProvidersOverview,
@@ -315,6 +317,7 @@ export default function ServicesPage() {
   // Dedicated Embedded Service Section Chat (URL-driven via ?view=chats)
   const [chatProvider, setChatProvider] = useState(null);
   const [serviceChatUnread, setServiceChatUnread] = useState(0);
+  const [adBundle, setAdBundle] = useState({ config: null, campaigns: [] });
 
   const serviceChatOpen = searchParams.get('view') === 'chats';
   const urlProviderId = searchParams.get('providerId');
@@ -340,6 +343,12 @@ export default function ServicesPage() {
 
   useEffect(() => {
     let mounted = true;
+    fetchPublicAdConfig('web')
+      .then((res) => {
+        if (mounted && res?.config) setAdBundle(res);
+      })
+      .catch(() => {});
+
     fetchServiceProvidersOverview(currentUserId)
       .then((res) => {
         if (!mounted) return;
@@ -954,6 +963,19 @@ export default function ServicesPage() {
                       <FiList size={16} />
                     </button>
                   </div>
+
+                  {/* Sponsored Services & Marketplace Ad Slot */}
+                  {adBundle.campaigns.length > 0 && (
+                    <div style={{ marginBottom: 16 }}>
+                      <WebAdSlotCard
+                        config={adBundle.config}
+                        campaigns={adBundle.campaigns}
+                        placement="services"
+                        slotIndex={0}
+                        currentUserId={currentUserId || null}
+                      />
+                    </div>
+                  )}
 
                   {/* Providers Grid / List */}
                   <div className={`srv-providers-grid ${viewMode === 'list' ? 'list-mode' : ''}`}>

@@ -405,10 +405,12 @@ async function saveAdCampaignDraft(req, res) {
     );
 
     const mediaUrls = Array.isArray(b.mediaUrls) ? b.mediaUrls : [];
-    const placements =
+    const normalizedPlacements = (
       Array.isArray(b.placements) && b.placements.length > 0
         ? b.placements
-        : ['home_feed', 'promotions_feed'];
+        : ['home_feed', 'promotions_feed']
+    ).map((p) => (p === 'services_banner' ? 'services' : p));
+    const placements = Array.from(new Set(normalizedPlacements));
     const targetingRoles = Array.isArray(b.targetingRoles) ? b.targetingRoles : [];
 
     // Ensure an advertiser profile row exists
@@ -1070,11 +1072,16 @@ async function moderateSelfServeCampaign(req, res) {
       const mediaArr = Array.isArray(camp.media_urls) ? camp.media_urls : [];
       const primaryMedia = mediaArr[0]?.url || mediaArr[0] || '';
       const isVideo = camp.ad_format === 'reel_video' || /\.(mp4|mov|webm)$/i.test(String(primaryMedia));
-      const places = Array.isArray(camp.placements) ? camp.placements : ['home_feed'];
+      const places = (Array.isArray(camp.placements) && camp.placements.length > 0
+        ? camp.placements
+        : ['home_feed']
+      ).map((p) => (p === 'services_banner' ? 'services' : p));
       const mappedPlacement =
-        camp.ad_format === 'reel_video' || places.includes('reels')
-          ? 'both'
-          : places.includes('promotions_feed')
+        places.length > 1 ||
+        camp.ad_format === 'reel_video' ||
+        places.includes('reels') ||
+        places.includes('promotions_feed') ||
+        places.includes('services')
           ? 'both'
           : 'feed';
 
@@ -1084,8 +1091,9 @@ async function moderateSelfServeCampaign(req, res) {
           `UPDATE sponsored_campaigns
            SET title = $1, headline = $2, description = $3, advertiser_name = $4,
                media_url = $5, media_type = $6, cta_text = $7, target_url = $8,
-               placement = $9, is_active = TRUE, ad_format = $10, carousel_items = $11::jsonb
-           WHERE id = $12`,
+               placement = $9, is_active = TRUE, ad_format = $10, carousel_items = $11::jsonb,
+               placements = $12::jsonb
+           WHERE id = $13`,
           [
             camp.headline,
             camp.headline,
@@ -1098,6 +1106,7 @@ async function moderateSelfServeCampaign(req, res) {
             mappedPlacement,
             camp.ad_format || 'native_feed',
             JSON.stringify(mediaArr),
+            JSON.stringify(places),
             sponsoredId,
           ]
         );
@@ -1106,8 +1115,8 @@ async function moderateSelfServeCampaign(req, res) {
           `INSERT INTO sponsored_campaigns (
             title, headline, description, advertiser_name, advertiser_badge,
             advertiser_avatar_url, media_url, media_type, cta_text, target_url,
-            placement, platform, priority, is_active, ad_format, carousel_items, source_campaign_id
-          ) VALUES ($1,$2,$3,$4,'Sponsored',$5,$6,$7,$8,$9,$10,'all',25,TRUE,$11,$12::jsonb,$13)
+            placement, platform, priority, is_active, ad_format, carousel_items, placements, source_campaign_id
+          ) VALUES ($1,$2,$3,$4,'Sponsored',$5,$6,$7,$8,$9,$10,'all',25,TRUE,$11,$12::jsonb,$13::jsonb,$14)
           RETURNING id`,
           [
             camp.headline,
@@ -1122,6 +1131,7 @@ async function moderateSelfServeCampaign(req, res) {
             mappedPlacement,
             camp.ad_format || 'native_feed',
             JSON.stringify(mediaArr),
+            JSON.stringify(places),
             camp.id,
           ]
         );

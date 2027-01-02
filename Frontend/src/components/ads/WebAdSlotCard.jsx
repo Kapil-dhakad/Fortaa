@@ -43,14 +43,30 @@ export default function WebAdSlotCard({
   const isEnabled = Boolean(config?.adsEnabled && config?.webAdsEnabled);
 
   const feedCampaigns = useMemo(() => {
-    const validPlacement = placement === 'sidebar' ? ['feed', 'both'] : ['feed', 'both'];
-    return (campaigns || []).filter(
-      (c) =>
-        c &&
-        c.is_active !== false &&
-        validPlacement.includes(c.placement || 'both') &&
-        ['all', 'web'].includes(c.platform || 'all')
-    );
+    const targetPlacement =
+      placement === 'banner' || placement === 'promotions_feed'
+        ? 'promotions_feed'
+        : placement === 'services'
+        ? 'services'
+        : 'home_feed';
+    const legacyValid =
+      targetPlacement === 'promotions_feed'
+        ? ['feed', 'both', 'all', 'banner', 'promotions_feed']
+        : targetPlacement === 'services'
+        ? ['services', 'both', 'all', 'feed']
+        : ['feed', 'both', 'all'];
+
+    return (campaigns || []).filter((c) => {
+      if (!c || c.is_active === false) return false;
+      if (!['all', 'web'].includes(c.platform || 'all')) return false;
+      const explicitPlaces = Array.isArray(c.placements)
+        ? c.placements.map((p) => String(p).toLowerCase())
+        : [];
+      if (explicitPlaces.length > 0) {
+        return explicitPlaces.includes(targetPlacement) || explicitPlaces.includes('all');
+      }
+      return legacyValid.includes(String(c.placement || 'both').toLowerCase());
+    });
   }, [campaigns, placement]);
 
   const activeCampaign = useMemo(() => {
@@ -130,7 +146,12 @@ export default function WebAdSlotCard({
             trackSelfServeAdEvent({
               eventType: 'impression',
               campaignId: activeCampaign.source_campaign_id,
-              placement: placement === 'sidebar' ? 'promotions_feed' : 'home_feed',
+              placement:
+                placement === 'sidebar' || placement === 'banner'
+                  ? 'promotions_feed'
+                  : placement === 'services'
+                  ? 'services'
+                  : 'home_feed',
               platform: 'web',
             });
           }
@@ -165,7 +186,12 @@ export default function WebAdSlotCard({
       trackSelfServeAdEvent({
         eventType: 'click',
         campaignId: activeCampaign.source_campaign_id,
-        placement: placement === 'sidebar' ? 'promotions_feed' : 'home_feed',
+        placement:
+          placement === 'sidebar' || placement === 'banner'
+            ? 'promotions_feed'
+            : placement === 'services'
+            ? 'services'
+            : 'home_feed',
         platform: 'web',
       });
     }
@@ -259,10 +285,12 @@ export default function WebAdSlotCard({
           const slides = Array.isArray(activeCampaign?.carousel_items)
             ? activeCampaign.carousel_items.filter(Boolean)
             : [];
-          const displayMedia =
-            slides.length > 0
-              ? slides[carouselIdx % slides.length]
-              : activeCampaign?.media_url;
+          const rawSlide = slides.length > 0 ? slides[carouselIdx % slides.length] : null;
+          const slideUrl =
+            typeof rawSlide === 'string'
+              ? rawSlide
+              : rawSlide?.url || rawSlide?.imageUrl || '';
+          const displayMedia = slideUrl || activeCampaign?.media_url;
 
           if (!displayMedia) {
             return (

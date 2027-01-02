@@ -155,17 +155,19 @@ async function getActiveCampaigns(platform = 'all') {
     : 'all';
 
   const res = await db.query(
-    `SELECT id, title, headline, description, advertiser_name, advertiser_badge,
-            advertiser_avatar_url, media_url, media_type, cta_text, target_url,
-            placement, platform, priority, is_active, impressions_count, clicks_count,
-            ad_format, carousel_items, source_campaign_id,
-            starts_at, ends_at, created_at
-     FROM sponsored_campaigns
-     WHERE is_active = TRUE
-       AND (starts_at IS NULL OR starts_at <= NOW())
-       AND (ends_at IS NULL OR ends_at >= NOW())
-       AND ($1 = 'all' OR platform = 'all' OR platform = $1)
-     ORDER BY priority DESC, created_at DESC`,
+    `SELECT sc.id, sc.title, sc.headline, sc.description, sc.advertiser_name, sc.advertiser_badge,
+            sc.advertiser_avatar_url, sc.media_url, sc.media_type, sc.cta_text, sc.target_url,
+            sc.placement, sc.platform, sc.priority, sc.is_active, sc.impressions_count, sc.clicks_count,
+            sc.ad_format, sc.carousel_items, sc.source_campaign_id,
+            COALESCE(NULLIF(sc.placements, '[]'::jsonb), ac.placements, '[]'::jsonb) AS placements,
+            sc.starts_at, sc.ends_at, sc.created_at
+     FROM sponsored_campaigns sc
+     LEFT JOIN ad_campaigns ac ON ac.id = sc.source_campaign_id
+     WHERE sc.is_active = TRUE
+       AND (sc.starts_at IS NULL OR sc.starts_at <= NOW())
+       AND (sc.ends_at IS NULL OR sc.ends_at >= NOW())
+       AND ($1 = 'all' OR sc.platform = 'all' OR sc.platform = $1)
+     ORDER BY sc.priority DESC, sc.created_at DESC`,
     [normalizedPlatform]
   );
 

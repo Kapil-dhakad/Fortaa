@@ -18,6 +18,7 @@ import { Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import UserHeader from '../components/UserHeader';
+import FeedGoogleAdCard from '../components/FeedGoogleAdCard';
 import {
   getAdPackagesMetaApi,
   getMyAdvertiserOverviewApi,
@@ -27,6 +28,7 @@ import {
   controlAdCampaignApi,
   topUpAdWalletApi,
   uploadMediaApi,
+  getPublicAdConfigApi,
 } from '../services/api';
 
 const showFeedback = (title, message) => {
@@ -56,6 +58,13 @@ const OBJECTIVE_OPTIONS = [
 ];
 
 const CTA_OPTIONS = ['Learn More', 'Join Now', 'Sign Up', 'Visit Website', 'Contact Us'];
+
+const PLACEMENT_OPTIONS = [
+  { id: 'home_feed', label: 'Home Feed' },
+  { id: 'promotions_feed', label: 'Promotions Feed' },
+  { id: 'reels', label: 'Reels Vertical Feed' },
+  { id: 'services', label: 'Services & Marketplace' },
+];
 
 const STATUS_STYLE_MAP = {
   ACTIVE: { bg: '#ECFDF5', text: '#047857', label: 'LIVE' },
@@ -89,6 +98,7 @@ const INITIAL_WIZARD = {
   whatsappNumber: '',
   targetingLocation: 'Pan-India',
   targetingRolesText: 'Leaders, Business Builders, Direct Sellers',
+  placements: ['home_feed', 'promotions_feed', 'reels', 'services'],
   pricingModel: 'fixed', // 'fixed' | 'cpm' | 'cpc'
   packageId: 'growth_pro',
   totalBudgetInr: '999',
@@ -119,6 +129,7 @@ export default function PromotionsScreen({
   const [categories, setCategories] = useState([]);
   const [rates, setRates] = useState({ cpmInr: 60, cpcInr: 4 });
   const [overview, setOverview] = useState(null);
+  const [adBundle, setAdBundle] = useState({ config: null, campaigns: [] });
 
   const [form, setForm] = useState(INITIAL_WIZARD);
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -140,10 +151,12 @@ export default function PromotionsScreen({
       if (isPull) setRefreshing(true);
       else setLoading(true);
       try {
-        const [metaRes, meRes] = await Promise.all([
+        const [metaRes, meRes, pubAds] = await Promise.all([
           getAdPackagesMetaApi(),
           getMyAdvertiserOverviewApi(userId),
+          getPublicAdConfigApi(isPull).catch(() => null),
         ]);
+        if (pubAds?.config) setAdBundle(pubAds);
         if (metaRes?.success) {
           setPackages(Array.isArray(metaRes.packages) ? metaRes.packages : []);
           setCategories(Array.isArray(metaRes.categories) ? metaRes.categories : []);
@@ -368,10 +381,8 @@ export default function PromotionsScreen({
     }
 
     const placements =
-      form.adFormat === 'reel_video'
-        ? ['reels', 'home_feed', 'promotions_feed']
-        : form.adFormat === 'banner'
-        ? ['home_feed', 'promotions_feed', 'services_banner']
+      Array.isArray(form.placements) && form.placements.length > 0
+        ? form.placements
         : ['home_feed', 'promotions_feed'];
 
     return {
@@ -492,6 +503,10 @@ export default function PromotionsScreen({
         targetingRolesText: Array.isArray(campaign.targeting_roles)
           ? campaign.targeting_roles.join(', ')
           : '',
+        placements:
+          Array.isArray(campaign.placements) && campaign.placements.length > 0
+            ? campaign.placements.map((p) => (p === 'services_banner' ? 'services' : p))
+            : ['home_feed', 'promotions_feed'],
         pricingModel: campaign.pricing_model || 'fixed',
         packageId: campaign.package_id || 'growth_pro',
         totalBudgetInr: String(campaign.total_budget_inr || 999),
@@ -655,6 +670,16 @@ export default function PromotionsScreen({
                 </TouchableOpacity>
               </View>
             </LinearGradient>
+
+            {adBundle?.campaigns?.length > 0 && (
+              <FeedGoogleAdCard
+                config={adBundle.config}
+                campaigns={adBundle.campaigns}
+                placement="promotions_feed"
+                slotIndex={0}
+                currentUserId={userId || null}
+              />
+            )}
 
             <View style={styles.kpiGrid}>
               {[
@@ -1098,6 +1123,34 @@ export default function PromotionsScreen({
                   value={form.targetingRolesText}
                   onChangeText={(v) => setForm((p) => ({ ...p, targetingRolesText: v }))}
                 />
+
+                <Text style={styles.fieldLabel}>Target Placements</Text>
+                <View style={styles.chipsWrap}>
+                  {PLACEMENT_OPTIONS.map((pl) => {
+                    const active = (form.placements || []).includes(pl.id);
+                    return (
+                      <TouchableOpacity
+                        key={pl.id}
+                        style={[styles.choiceChip, active && styles.choiceChipActive]}
+                        onPress={() =>
+                          setForm((p) => {
+                            const cur = Array.isArray(p.placements) ? p.placements : [];
+                            const exists = cur.includes(pl.id);
+                            if (exists && cur.length <= 1) return p;
+                            return {
+                              ...p,
+                              placements: exists ? cur.filter((x) => x !== pl.id) : [...cur, pl.id],
+                            };
+                          })
+                        }
+                      >
+                        <Text style={[styles.choiceChipText, active && styles.choiceChipTextActive]}>
+                          {pl.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
               </View>
             )}
 

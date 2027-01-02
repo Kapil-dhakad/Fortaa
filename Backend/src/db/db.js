@@ -993,6 +993,7 @@ CREATE TABLE IF NOT EXISTS company_update_likes (
 ALTER TABLE sponsored_campaigns ADD COLUMN IF NOT EXISTS ad_format VARCHAR(30) DEFAULT 'native_feed';
 ALTER TABLE sponsored_campaigns ADD COLUMN IF NOT EXISTS carousel_items JSONB DEFAULT '[]'::jsonb;
 ALTER TABLE sponsored_campaigns ADD COLUMN IF NOT EXISTS source_campaign_id INTEGER;
+ALTER TABLE sponsored_campaigns ADD COLUMN IF NOT EXISTS placements JSONB DEFAULT '[]'::jsonb;
 
 CREATE TABLE IF NOT EXISTS advertiser_profiles (
   id SERIAL PRIMARY KEY,

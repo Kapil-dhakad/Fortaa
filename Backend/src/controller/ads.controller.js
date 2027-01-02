@@ -15,12 +15,12 @@ const {
 } = require('../services/ads.service');
 
 const VALID_STORY_MODES = ['native_slide', 'interstitial', 'hybrid'];
-const VALID_PLACEMENTS = ['feed', 'story', 'both', 'reels', 'banner'];
+const VALID_PLACEMENTS = ['feed', 'story', 'both', 'reels', 'banner', 'services', 'promotions_feed'];
 const VALID_PLATFORMS = ['all', 'web', 'mobile'];
 const VALID_MEDIA_TYPES = ['image', 'video'];
 const VALID_EVENT_TYPES = ['impression', 'click'];
 const VALID_SOURCES = ['adsense', 'admob', 'sponsored'];
-const VALID_EVENT_PLACEMENTS = ['feed', 'story', 'sidebar', 'banner', 'reels'];
+const VALID_EVENT_PLACEMENTS = ['feed', 'story', 'sidebar', 'banner', 'reels', 'services', 'promotions_feed'];
 const VALID_EVENT_PLATFORMS = ['web', 'android', 'ios'];
 
 function isAdminAuthorized(req) {

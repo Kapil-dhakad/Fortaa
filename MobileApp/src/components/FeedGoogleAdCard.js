@@ -34,6 +34,7 @@ function getInitials(name = 'AD') {
 export default function FeedGoogleAdCard({
   config,
   campaigns = [],
+  placement = 'feed',
   slotIndex = 0,
   currentUserId = null,
   onNavigateTab,
@@ -46,15 +47,39 @@ export default function FeedGoogleAdCard({
   const hasNativeBinary = isAdMobNativeAvailable();
   const sdk = hasNativeBinary ? getGoogleMobileAdsSdk() : null;
 
+  const targetSelfServePlacement =
+    placement === 'services'
+      ? 'services'
+      : placement === 'promotions_feed' || placement === 'banner'
+      ? 'promotions_feed'
+      : 'home_feed';
+  const trackEventPlacement =
+    placement === 'services'
+      ? 'services'
+      : placement === 'promotions_feed' || placement === 'banner'
+      ? 'promotions_feed'
+      : 'feed';
+
   const matchingCampaigns = useMemo(() => {
-    return (campaigns || []).filter(
-      (c) =>
-        c &&
-        c.is_active !== false &&
-        ['feed', 'both'].includes(c.placement || 'both') &&
-        ['all', 'mobile'].includes(c.platform || 'all')
-    );
-  }, [campaigns]);
+    const legacyValid =
+      targetSelfServePlacement === 'services'
+        ? ['services', 'both', 'all', 'feed']
+        : targetSelfServePlacement === 'promotions_feed'
+        ? ['promotions_feed', 'banner', 'both', 'all', 'feed']
+        : ['feed', 'both', 'all'];
+
+    return (campaigns || []).filter((c) => {
+      if (!c || c.is_active === false) return false;
+      if (!['all', 'mobile'].includes(c.platform || 'all')) return false;
+      const explicitPlaces = Array.isArray(c.placements)
+        ? c.placements.map((p) => String(p).toLowerCase())
+        : [];
+      if (explicitPlaces.length > 0) {
+        return explicitPlaces.includes(targetSelfServePlacement) || explicitPlaces.includes('all');
+      }
+      return legacyValid.includes(String(c.placement || 'both').toLowerCase());
+    });
+  }, [campaigns, targetSelfServePlacement]);
 
   const activeCampaign = useMemo(() => {
     if (!matchingCampaigns.length) return null;
@@ -130,7 +155,7 @@ export default function FeedGoogleAdCard({
     trackAdEventApi({
       eventType: 'impression',
       source: 'sponsored',
-      placement: 'feed',
+      placement: trackEventPlacement,
       campaignId: activeCampaign.id || null,
       userId: currentUserId,
     });
@@ -138,10 +163,11 @@ export default function FeedGoogleAdCard({
       trackSelfServeAdEventApi({
         eventType: 'impression',
         campaignId: activeCampaign.source_campaign_id,
+        placement: targetSelfServePlacement,
         userId: currentUserId,
       });
     }
-  }, [isEnabled, nativeAd, activeCampaign, currentUserId]);
+  }, [isEnabled, nativeAd, activeCampaign, currentUserId, trackEventPlacement, targetSelfServePlacement]);
 
   if (!isEnabled) return null;
 
@@ -224,7 +250,14 @@ export default function FeedGoogleAdCard({
 
   const advertiserName = activeCampaign.advertiser_name || 'Fortaa Partner';
   const carouselSlides = Array.isArray(activeCampaign.carousel_items)
-    ? activeCampaign.carousel_items.filter((s) => s && (s.imageUrl || s.title))
+    ? activeCampaign.carousel_items
+        .map((s) =>
+          typeof s === 'string'
+            ? { imageUrl: s, title: activeCampaign.headline || activeCampaign.title }
+            : s
+        )
+        .filter((s) => s && (s.imageUrl || s.url || s.title))
+        .map((s) => ({ ...s, imageUrl: s.imageUrl || s.url || '' }))
     : [];
   const isCarousel = String(activeCampaign.ad_format || '').toLowerCase() === 'carousel' && carouselSlides.length > 0;
   const primaryImage = activeCampaign.media_url || activeCampaign.image_url || '';
@@ -233,7 +266,7 @@ export default function FeedGoogleAdCard({
     trackAdEventApi({
       eventType: 'click',
       source: 'sponsored',
-      placement: 'feed',
+      placement: trackEventPlacement,
       campaignId: activeCampaign.id || null,
       userId: currentUserId,
     });
@@ -241,6 +274,7 @@ export default function FeedGoogleAdCard({
       trackSelfServeAdEventApi({
         eventType: 'click',
         campaignId: activeCampaign.source_campaign_id,
+        placement: targetSelfServePlacement,
         userId: currentUserId,
       });
     }

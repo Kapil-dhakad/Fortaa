@@ -22,8 +22,10 @@ import * as ImagePicker from 'expo-image-picker';
 import UserHeader from '../components/UserHeader';
 import ServiceChatModal from '../components/ServiceChatModal';
 import FortaaShareModal from '../components/FortaaShareModal';
+import FeedGoogleAdCard from '../components/FeedGoogleAdCard';
 import {
   getServiceProvidersApi,
+  getPublicAdConfigApi,
   getServiceProviderDetailApi,
   registerServiceProviderApi,
   updateServiceProviderApi,
@@ -401,6 +403,7 @@ export default function ServicesScreen({
   const [chatProvider, setChatProvider] = useState(null);
   const [serviceChatUnread, setServiceChatUnread] = useState(0);
   const [checkoutEnabled, setCheckoutEnabled] = useState(false);
+  const [adBundle, setAdBundle] = useState({ config: null, campaigns: [] });
   const heroFadeAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -436,6 +439,11 @@ export default function ServicesScreen({
 
   useEffect(() => {
     loadProviders(false);
+    getPublicAdConfigApi()
+      .then((res) => {
+        if (res?.config) setAdBundle(res);
+      })
+      .catch(() => {});
     if (currentUserId) {
       getServiceConversationsApi(currentUserId)
         .then((res) => setServiceChatUnread(res.unreadTotal || 0))
@@ -1221,6 +1229,18 @@ export default function ServicesScreen({
           </TouchableOpacity>
         )}
       </View>
+
+      {adBundle?.campaigns?.length > 0 && (
+        <View style={{ paddingHorizontal: 14, paddingTop: 10 }}>
+          <FeedGoogleAdCard
+            config={adBundle.config}
+            campaigns={adBundle.campaigns}
+            placement="services"
+            slotIndex={0}
+            currentUserId={currentUserId || null}
+          />
+        </View>
+      )}
     </View>
   );
 
